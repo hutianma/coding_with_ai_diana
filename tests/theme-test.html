@@ -1,6 +1,7 @@
 <!--
   Automated theme tests (M11): switching between Daily and Christmas from the shelf, what
-  the Christmas theme changes (colors, snow, bunny), and the Christmas stickers.
+  the Christmas theme changes (always dark, snow, crayon lights and trees, bunny), and the
+  crayon Christmas stickers.
   Run:  python3 -m http.server 8765   (from the project folder)
   Open: http://localhost:8765/tests/theme-test.html  → every line should say PASS.
   Runs with ?memory (no saved data touched).
@@ -60,6 +61,7 @@ try {
     img.src = builtinUrl(key);
   })));
   check('every Christmas sticker is a picture that draws', pictures.every(Boolean), pictures.join());
+  check('the Christmas stickers are drawn in crayon (wobbly, grainy)', xmas.every((key) => BUILTIN_STICKERS[key].svg.includes('feDisplacementMap')));
   check('a placed Christmas sticker is named for screen readers', createSticker({ id: 's', kind: 'builtin', name: 'santaBunny', x: 0.5, y: 0.5, scale: 1, rotation: 0 }).dataset.name === 'Santa bunny sticker');
 
   // ---------- Daily, then Christmas from the shelf ----------
@@ -79,9 +81,15 @@ try {
   check('choosing Christmas switches the theme and the colors', theme() === 'christmas' && bg() !== dailyBg, `${theme()} ${bg()}`);
   check('Christmas: the bunny in a Santa hat is by the title', win.getComputedStyle(doc.querySelector('.shelf-view__mascot')).display !== 'none');
   const snow = win.getComputedStyle(doc.body, '::before');
+  check('Christmas is always dark', win.getComputedStyle(doc.documentElement).colorScheme === 'dark' && bg() === '#142019', bg());
+  const decor = doc.querySelector('.theme-decor--christmas');
+  check('Christmas: crayon string lights and trees around the shelf', !!decor && win.getComputedStyle(decor).display === 'block'
+    && decor.querySelectorAll('.xmas-lights svg').length > 0 && decor.querySelectorAll('.xmas-tree').length === 4);
+  check('Christmas: the lights twinkle', win.getComputedStyle(decor.querySelector('.xmas-glow')).animationName === 'xmas-twinkle');
   check('Christmas: snow falls behind the shelf', snow.content !== 'none' && snow.animationName === 'snow-fall', `${snow.content} ${snow.animationName}`);
   check('the phone\'s status bar color follows the theme', doc.querySelector('meta[name="theme-color"]').content === bg());
 
+  // Inside a binder: the colors stay, the decorations don't
   // The Christmas stickers come first when decorating at Christmas
   doc.querySelector('.shelf__binder').click(); await wait(100); doc.querySelector('.shelf__binder').click();
   await until(() => doc.querySelector('.book'), 3000);
@@ -90,14 +98,16 @@ try {
   await until(() => doc.querySelector('dialog.cover-editor[open] .sticker-palette'));
   const first = () => doc.querySelector('dialog.cover-editor[open] .sticker-palette__item').dataset.sticker;
   check('at Christmas, the sticker palette starts with the Christmas stickers', xmas.includes(first()), first());
+  check('inside a binder: Christmas colors, but no lights or trees', theme() === 'christmas'
+    && win.getComputedStyle(doc.querySelector('.theme-decor')).display === 'none');
   doc.querySelector('.cover-editor__cancel').click();
   await until(() => !doc.querySelector('dialog[open]'));
 
   // Back to Daily
   await toShelf();
   await chooseTheme('daily');
-  check('choosing Daily switches back', theme() === 'daily' && bg() === dailyBg
-    && win.getComputedStyle(doc.body, '::before').content === 'none');
+  check('choosing Daily switches back (no snow, lights or trees)', theme() === 'daily' && bg() === dailyBg
+    && win.getComputedStyle(doc.body, '::before').content === 'none' && !doc.querySelector('.theme-decor'));
 
   // A link can try a theme (and an unknown theme is Daily)
   await load('&theme=christmas');
