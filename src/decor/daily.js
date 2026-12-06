@@ -79,18 +79,21 @@ function bunnyPeekSticker() {
   );
 }
 
-// Wired earphones: two earbuds, their wires joining, a little heart loop, and the plug
-const CABLE = 'M36 44 C36 56 46 58 50 64 M64 44 C64 56 54 58 50 64 C50 70 38 70 40 78 C42 84 50 82 50 76 C50 82 58 84 60 78 C62 70 50 70 50 86';
+// Wired earphones: two earbuds at the top, their wires joining, and the long cord tangled into
+// a big heart, then curling once on its way to the plug
+const CABLE = 'M30 27 C30 36 40 38 46 44 M62 27 C62 36 52 38 46 44 '
+  + 'L46 50 C40 40 14 40 14 60 C14 74 32 80 46 92 C60 80 78 74 78 60 C78 40 52 40 46 54 '
+  + 'C42 64 54 70 62 64 C70 58 64 50 60 56 C56 64 72 72 84 70';
 function cable(d, width = 1, ink = INK) {
   return line(d, { width: 4.4 * width, ink }) + line(d, { width: 2 * width, ink: '#ffffff' });
 }
 function earphonesSticker() {
-  const buds = '<circle cx="30" cy="22" r="11"/><circle cx="70" cy="22" r="11"/><rect x="32" y="26" width="7" height="20" rx="3.5"/><rect x="61" y="26" width="7" height="20" rx="3.5"/>';
-  const plug = '<rect x="45.5" y="85" width="9" height="9" rx="2"/>';
+  const buds = '<circle cx="28" cy="12" r="8.5"/><circle cx="64" cy="12" r="8.5"/><rect x="26.5" y="15" width="6" height="14" rx="3"/><rect x="59.5" y="15" width="6" height="14" rx="3"/>';
+  const plug = '<rect x="84" y="65" width="8" height="10" rx="2" transform="rotate(-70 88 70)"/>';
   return sticker(
-    cable(CABLE) + pen(buds, WHITE) + dot(27, 21, 3.2, '#d7d3d6') + dot(73, 21, 3.2, '#d7d3d6')
-    + pen(plug, SILVER) + line('M50 94 L50 99', { width: 2.6 }),
-    buds + plug + `<path fill="none" stroke-width="16" d="${CABLE}"/>`,
+    cable(CABLE, 0.85) + pen(buds, WHITE, { width: 1.9 }) + dot(26, 11, 2.6, '#d7d3d6') + dot(66, 11, 2.6, '#d7d3d6')
+    + pen(plug, SILVER, { width: 1.9 }) + line('M93 66 L97 64.5', { width: 2.4 }),
+    buds + plug + `<path fill="none" stroke-width="15" d="${CABLE}"/>`,
   );
 }
 
