@@ -1,11 +1,14 @@
 /* ---------- The bookshelf (Shelf.js) ----------
-   Binders stand in a row you swipe along, in 3D. The one in the middle faces you and comes
-   forward; the others stand sideways, spines out, and fade further away. Shelf.js sets, on
-   each place in the row: --d (-1 left … 0 middle … 1 right), --near (1 in the middle, 0 one
-   binder away) and --far (0 … 3 binders away). */
+   Binders in a column you swipe up and down, in 3D. The one in the middle faces you and comes
+   forward; the ones above and below tip back, showing their edge (name and number of cards),
+   and fade further away. Shelf.js sets, on each place in the column: --d (-1 above … 0 middle
+   … 1 below), --near (1 in the middle, 0 one binder away) and --far (0 … 3 binders away). */
 
 .shelf-view {
-  --cover-w: min(56vw, 250px, (var(--screen-h) - 370px - var(--safe-top) - var(--safe-bottom)) / 1.45);
+  /* The column's height: the screen, less the title, the caption, the arrows and spacing */
+  --track-h: calc(var(--screen-h) - 215px - var(--safe-top) - var(--safe-bottom));
+  --cover-w: min(62vw, 260px, var(--track-h) * 0.5 / 1.45);
+  --cover-h: calc(var(--cover-w) * 1.45);
   width: 100%;
   display: grid;
   justify-items: center;
@@ -24,14 +27,17 @@
 .shelf-view .toolbar { grid-template-columns: 1fr auto 1fr; }
 .shelf-view .toolbar__title { display: block; }
 
+/* The arrows point up and down */
+.shelf-view .page-nav__btn { rotate: 90deg; }
+
 .shelf {
   position: relative;
   width: 100vw;
   margin-inline: calc(50% - 50vw);
 }
 
-/* Behind the shelf: a soft gray that turns blue-violet lower down */
-/* (Not "fixed": iPhone Safari ignores that. Below the end of the screen, the last color.) */
+/* Behind the shelf: a soft gray that turns blue-violet lower down.
+   (Not "fixed": iPhone Safari ignores that. Below the end of the screen, the last color.) */
 body:has(.shelf-view) {
   background: #cfd2ea linear-gradient(180deg, #f1eff3 0%, #e4e2ee 40%, #cfd2ea 100%) no-repeat;
 }
@@ -43,18 +49,20 @@ body:has(.shelf-view) {
 }
 
 .shelf__track {
-  /* Each binder takes this much room in the row; the sideways ones overlap into it. The ones
-     next to the middle are pushed out of its way by --shift (times its width). */
-  --slot-w: calc(var(--cover-w) * 0.5);
-  --shift: 0.32;
+  /* Each binder takes this much room in the column; the tipped ones overlap into it. The ones
+     next to the middle are pushed out of its way by --shift (times its height). */
+  --slot-h: calc(var(--cover-h) * 0.24);
+  --shift: 0.36;
+  height: var(--track-h);
   display: flex;
-  align-items: flex-end;
-  gap: 0;
+  flex-direction: column;
   margin: 0;
-  padding: calc(var(--cover-w) * 0.22 + 16px) calc(50vw - var(--slot-w) / 2) 0; /* room above for a binder to lift */
+  padding: calc((var(--track-h) - var(--slot-h)) / 2) 0;
   list-style: none;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   -webkit-user-select: none;
@@ -73,28 +81,29 @@ body:has(.shelf-view) {
   scroll-snap-type: none;
 }
 
-/* One place in the row. The binder in it is wider than the place, and spills over both sides. */
+/* One place in the column. The binder in it is taller than the place, and spills over above
+   and below. */
 .shelf__slot {
   --d: 0;
   --near: 0;
   --far: 1;
   position: relative;
   flex: none;
-  width: var(--slot-w);
+  height: var(--slot-h);
   display: flex;
-  flex-direction: column;
   align-items: center;
-  perspective: calc(var(--cover-w) * 3.2);
+  justify-content: center;
+  perspective: calc(var(--cover-h) * 3);
+  /* Seen straight on from where its binder is (it's pushed away from its place) */
+  perspective-origin: 50% calc(50% + var(--d) * var(--cover-h) * var(--shift));
   scroll-snap-align: center;
-  text-align: center;
   opacity: max(0.3, 1 - var(--far) * 0.22);
   transition: opacity 0.12s linear;
 }
 
-/* A binder: a box with a cover in front and a spine on each side. Turned by how far it is
-   from the middle (--d): the middle one faces you, the others stand sideways, spines out,
-   pushed out of its way. --lift (the mouse is on it) turns it a little towards you and pulls
-   it out. */
+/* A binder: a box with a cover in front and an edge at the top and the bottom. Tipped by how
+   far it is from the middle (--d): the middle one faces you, the others lean back, edge out,
+   pushed out of its way. --lift (the mouse is on the middle one) brings it forward. */
 .shelf__binder,
 .shelf__new {
   --lift: 0;
@@ -102,7 +111,7 @@ body:has(.shelf-view) {
   position: relative;
   flex: none;
   width: var(--cover-w);
-  aspect-ratio: 1 / 1.45;
+  height: var(--cover-h);
   padding: 0;
   border: 0;
   border-radius: 4px 14px 14px 4px;
@@ -111,19 +120,21 @@ body:has(.shelf-view) {
   cursor: pointer;
   transform-style: preserve-3d;
   transform:
-    translateX(calc(var(--d) * var(--cover-w) * var(--shift)))
-    translateY(calc(var(--lift) * -14px))
-    translateZ(calc(var(--near) * 36px - var(--far) * 26px + var(--lift) * 24px))
-    rotateY(calc(var(--d) * (var(--lift) * 26deg - 72deg)));
+    translateY(calc(var(--d) * var(--cover-h) * var(--shift)))
+    translateZ(calc(var(--near) * 30px - var(--far) * 26px + var(--lift) * 30px))
+    rotateX(calc(var(--d) * (80deg - var(--lift) * 30deg)));
   transition: transform 0.12s linear;
 }
 
-/* (The hover is on its place in the row, which stays still: the binder itself moves as it
-   turns, and could turn away from under the mouse.) */
+/* With a mouse: the binder in the middle comes towards you; one above or below gets clearer.
+   (Those don't turn: turning, they could slip out from under the mouse and back.) */
 @media (hover: hover) {
-  .shelf__track:not(.is-dragging) .shelf__slot:hover > .shelf__binder,
-  .shelf__track:not(.is-dragging) .shelf__slot:hover > .shelf__new {
+  .shelf__track:not(.is-dragging) .shelf__slot.is-centered > .shelf__binder:hover,
+  .shelf__track:not(.is-dragging) .shelf__slot.is-centered > .shelf__new:hover {
     --lift: 1;
+  }
+  .shelf__track:not(.is-dragging) .shelf__slot:not(.is-centered):has(> :hover) {
+    opacity: 1;
   }
 }
 
@@ -152,27 +163,26 @@ body:has(.shelf-view) {
   pointer-events: none;
 }
 
-/* The spines: as thick as the binder, standing on its left and right edges, with its name
-   written down them and the number of cards at the bottom */
+/* The edges: as thick as the binder, at its top and bottom, with its name along them and
+   the number of cards at the end */
 .shelf__spine {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(50% - var(--thick) / 2);
-  width: var(--thick);
+  left: 0;
+  right: 0;
+  top: calc(50% - var(--thick) / 2);
+  height: var(--thick);
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 14px 0 10px;
+  gap: 8px;
+  padding: 0 12px 0 16px;
   overflow: hidden;
   border-radius: 3px;
   color: #4a2a3a;
-  font-size: max(9px, calc(var(--thick) * 0.42));
+  font-size: max(9px, calc(var(--thick) * 0.45));
   font-weight: 700;
   background:
-    linear-gradient(90deg, rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.18) 45%, rgba(0, 0, 0, 0.12)),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.18), rgba(255, 255, 255, 0.18) 45%, rgba(0, 0, 0, 0.12)),
     var(--cover-color);
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
@@ -180,19 +190,19 @@ body:has(.shelf-view) {
 
 .shelf__spine.is-dark { color: #f6eef2; }
 
-.shelf__spine--left { transform: rotateY(-90deg) translateZ(calc(var(--cover-w) / 2)); }
-.shelf__spine--right { transform: rotateY(90deg) translateZ(calc(var(--cover-w) / 2)); }
+.shelf__spine--top { transform: rotateX(90deg) translateZ(calc(var(--cover-h) / 2)); }
+.shelf__spine--bottom { transform: rotateX(-90deg) translateZ(calc(var(--cover-h) / 2)); }
 
 .shelf__spine-name {
-  min-height: 0;
+  min-width: 0;
   overflow: hidden;
-  writing-mode: vertical-rl;
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 1;
 }
 
 .shelf__spine-count {
+  flex: none;
   font-size: 0.8em;
   font-weight: 600;
   opacity: 0.75;
@@ -212,14 +222,13 @@ body:has(.shelf-view) {
   transition: opacity 0.3s ease;
 }
 
-/* The space for a new binder: a dashed outline. It has no spine to show, so it turns only
+/* The space for a new binder: a dashed outline. It has no edge to show, so it tips only
    halfway. */
 .shelf__new {
   transform:
-    translateX(calc(var(--d) * var(--cover-w) * var(--shift)))
-    translateY(calc(var(--lift) * -14px))
-    translateZ(calc(var(--near) * 36px - var(--far) * 26px + var(--lift) * 24px))
-    rotateY(calc(var(--d) * (var(--lift) * 15deg - 35deg)));
+    translateY(calc(var(--d) * var(--cover-h) * var(--shift)))
+    translateZ(calc(var(--near) * 30px - var(--far) * 26px + var(--lift) * 30px))
+    rotateX(calc(var(--d) * (35deg - var(--lift) * 15deg)));
   display: grid;
   place-content: center;
   gap: 6px;
@@ -235,21 +244,22 @@ body:has(.shelf-view) {
   line-height: 1;
 }
 
+/* Under the column: the name and number of cards of the binder in the middle */
+.shelf__caption {
+  max-width: min(90vw, 360px);
+  text-align: center;
+}
+
 .shelf__name,
 .shelf__count {
-  max-width: var(--cover-w);
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: var(--near);
-  transition: opacity 0.12s linear;
 }
 
-/* Fixed heights, so the floor (below) lines up with the bottom of the binders */
 .shelf__name {
   height: 22px;
-  margin-top: 22px;
   line-height: 22px;
   font-weight: 600;
 }
@@ -259,30 +269,6 @@ body:has(.shelf-view) {
   line-height: 18px;
   font-size: 0.85rem;
   color: var(--muted);
-}
-
-/* A soft, shiny floor the binders stand on: its top edge is at the bottom of the binders
-   (62px above the bottom: name + its margin + count) */
-.shelf__floor {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 22px;
-  height: 40px;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 45% 100% at 50% 0%, rgba(255, 255, 255, 0.7), transparent 70%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent);
-  border-top: 1px solid rgba(255, 255, 255, 0.6);
-}
-
-@media (prefers-color-scheme: dark) {
-  .shelf__floor {
-    background:
-      radial-gradient(ellipse 45% 100% at 50% 0%, rgba(160, 165, 255, 0.18), transparent 70%),
-      linear-gradient(180deg, rgba(255, 255, 255, 0.06), transparent);
-    border-top-color: rgba(255, 255, 255, 0.12);
-  }
 }
 
 /* Dots on the right: which binder is in the middle (the long one) */
@@ -324,26 +310,14 @@ body:has(.shelf-view) {
   opacity: 0.9;
 }
 
-/* Phones: the binders closer together, so the spines next to the middle one stay on the
-   screen. No dots (the arrows below do the same). */
-@media (max-width: 600px) {
-  .shelf-view { --cover-w: min(52vw, 250px, (var(--screen-h) - 370px - var(--safe-top) - var(--safe-bottom)) / 1.45); }
-  .shelf__track {
-    --slot-w: calc(var(--cover-w) * 0.42);
-    --shift: 0.2;
-  }
-  .shelf__dots { display: none; }
-}
-
-/* Reduce Motion: no turning in 3D. The binders lie flat in a row, the middle one bigger. */
+/* Reduce Motion: no tipping in 3D. The binders lie flat in a column, the middle one bigger. */
 @media (prefers-reduced-motion: reduce) {
   .shelf-view { animation: none; }
-  .shelf__track { --slot-w: calc(var(--cover-w) * 1.15); }
+  .shelf__track { --slot-h: calc(var(--cover-h) * 1.06); }
   .shelf__slot { perspective: none; }
   .shelf__binder,
   .shelf__new {
     transform: scale(calc(0.8 + var(--near) * 0.2));
-    transform-origin: 50% 100%; /* still standing on the floor */
     transform-style: flat;
   }
   .shelf__cover { transform: none; }
@@ -351,7 +325,5 @@ body:has(.shelf-view) {
   .shelf__slot,
   .shelf__binder,
   .shelf__new,
-  .shelf__name,
-  .shelf__count,
   .shelf__dot::before { transition: none; }
 }

@@ -46,7 +46,7 @@ async function makeCard(hue) {
 
 const label = () => doc.querySelector('.page-nav__label')?.textContent;
 const shelf = () => doc.querySelector('.shelf-view');
-const shelfNames = () => [...doc.querySelectorAll('.shelf__name')].map((n) => n.textContent.trim()).filter(Boolean);
+const shelfNames = () => [...doc.querySelectorAll('.shelf__spine--top .shelf__spine-name')].map((n) => n.textContent.trim());
 const editor = () => doc.querySelector('dialog.cover-editor[open]');
 
 // Close the binder (if it's open), then put it back on the shelf
@@ -118,28 +118,30 @@ try {
 
   await toShelf();
   check('back on the shelf: two binders, the one you were in is in the middle', shelfNames().join() === 'My Photocards,Seventeen' && label() === '2 of 2'
-    && doc.querySelector('.shelf__slot.is-centered .shelf__count').textContent === '1 card', `${shelfNames()} ${label()}`);
+    && doc.querySelector('.shelf__slot.is-centered .shelf__spine-count').textContent === '1'
+    && doc.querySelector('.shelf__caption .shelf__name').textContent === 'Seventeen'
+    && doc.querySelector('.shelf__caption .shelf__count').textContent === '1 card', `${shelfNames()} ${label()}`);
   doc.querySelector('[data-dir="prev"]').click();
   check('the arrows look along the shelf', label() === '1 of 2');
 
-  // A mouse can drag the shelf; letting go settles on the nearest binder, and isn't a tap
+  // A mouse can drag the shelf up and down; letting go settles on the nearest binder, and isn't a tap
   const track = doc.querySelector('.shelf__track');
   const first = doc.querySelector('.shelf__binder');
   const r = first.getBoundingClientRect();
-  const mouse = (type, x) => first.dispatchEvent(new win.PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'mouse', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: r.top + 20 }));
-  mouse('pointerdown', r.left + 100);
-  mouse('pointermove', r.left + 60);
-  check('dragging with a mouse slides the shelf', track.classList.contains('is-dragging') && track.scrollLeft > 30, String(track.scrollLeft));
-  const step = doc.querySelector('.shelf__slot').offsetWidth; // one binder along
-  mouse('pointermove', r.left + 100 - step * 0.8);
-  mouse('pointerup', r.left + 100 - step * 0.8);
+  const mouse = (type, y) => first.dispatchEvent(new win.PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'mouse', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: r.left + 20, clientY: y }));
+  mouse('pointerdown', r.top + 100);
+  mouse('pointermove', r.top + 60);
+  check('dragging with a mouse slides the shelf', track.classList.contains('is-dragging') && track.scrollTop > 30, String(track.scrollTop));
+  const step = doc.querySelector('.shelf__slot').offsetHeight; // one binder along
+  mouse('pointermove', r.top + 100 - step * 0.8);
+  mouse('pointerup', r.top + 100 - step * 0.8);
   first.click(); // the click that comes with letting go
   await wait(1200); // (snapping comes back once the glide is over)
   check('letting go settles on the nearest binder (and doesn\'t open one)', label() === '2 of 2' && !track.classList.contains('is-dragging') && !!shelf(), label());
-  const before = track.scrollLeft;
-  mouse('pointerdown', r.left + 100);
-  first.dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, pointerId: 7, pointerType: 'mouse', isPrimary: true, buttons: 0, clientX: r.left - 100, clientY: r.top }));
-  check('after letting go outside the shelf, moving the mouse doesn\'t drag it', track.scrollLeft === before && !track.classList.contains('is-dragging'));
+  const before = track.scrollTop;
+  mouse('pointerdown', r.top + 100);
+  first.dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, pointerId: 7, pointerType: 'mouse', isPrimary: true, buttons: 0, clientX: r.left, clientY: r.top - 100 }));
+  check('after letting go outside the shelf, moving the mouse doesn\'t drag it', track.scrollTop === before && !track.classList.contains('is-dragging'));
   doc.querySelector('[data-dir="prev"]').click();
 
   // Open the first binder
@@ -174,7 +176,7 @@ try {
   editor().querySelector('.cover-editor__delete').click();
   await until(() => shelf(), 3000);
   check('deleting it goes back to the shelf with one binder left', shelfNames().join() === 'My Photocards', shelfNames().join());
-  check('its cards weren\'t deleted', doc.querySelector('.shelf__count').textContent === '1 card');
+  check('its cards weren\'t deleted', doc.querySelector('.shelf__caption .shelf__count').textContent === '1 card');
   doc.querySelector('.shelf__binder').click();
   await until(() => doc.querySelector('.book'), 3000);
   await wait(500);
