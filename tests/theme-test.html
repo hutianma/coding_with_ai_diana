@@ -83,13 +83,54 @@ try {
   const snow = win.getComputedStyle(doc.body, '::before');
   check('Christmas is always dark', win.getComputedStyle(doc.documentElement).colorScheme === 'dark' && bg() === '#142019', bg());
   const decor = doc.querySelector('.theme-decor--christmas');
-  check('Christmas: crayon string lights and trees around the shelf', !!decor && win.getComputedStyle(decor).display === 'block'
-    && decor.querySelectorAll('.xmas-lights svg').length > 0 && decor.querySelectorAll('.xmas-tree').length === 4);
+  const letters = decor ? [...decor.querySelectorAll('.xmas-wall .xmas-bulb')].map((b) => b.dataset.letter).join('') : '';
+  check('Christmas: an alphabet wall of lights (A–Z, a bulb on each letter) and trees around the shelf', !!decor && win.getComputedStyle(decor).display === 'block'
+    && letters === 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' && decor.querySelectorAll('.xmas-wall__row').length === 3 && decor.querySelectorAll('.xmas-tree').length === 4, letters);
   const still = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
   check(`Christmas: the lights flicker on and off${still ? ' (not here: Reduce Motion is on)' : ''}`,
     win.getComputedStyle(decor.querySelector('.xmas-bulb')).animationName === (still ? 'none' : 'xmas-flicker'));
   check('Christmas: snow falls behind the shelf, drifting side to side', snow.content !== 'none' && snow.animationName === (still ? 'none' : 'snow-fall, snow-drift'), `${snow.content} ${snow.animationName}`);
   check('the phone\'s status bar color follows the theme', doc.querySelector('meta[name="theme-color"]').content === bg());
+
+  // The lights spell HAPPY CHRISTMAS (with Reduce Motion: its letters just stay lit)
+  const wall = () => doc.querySelector('.xmas-wall');
+  const lit = () => [...wall().querySelectorAll('.xmas-bulb.is-lit')].map((b) => b.dataset.letter).join('');
+  if (still) {
+    await until(() => wall().classList.contains('is-spelling'), 6000);
+    check('Reduce Motion: the message\'s letters stay lit', lit() === 'ACHIMPRSTY', lit());
+  } else {
+    await until(() => lit() !== '', 6000);
+    const first = lit();
+    await until(() => lit() !== '' && lit() !== first, 3000);
+    check('the lights spell the message, a letter at a time (H, then A…), the others dark',
+      first === 'H' && lit() === 'A' && wall().classList.contains('is-spelling'), `${first} ${lit()}`);
+  }
+
+  // Your own message, from the Theme menu
+  doc.querySelector('.toolbar__theme').click();
+  await until(() => menu());
+  const messageOption = menu().querySelector('[data-make="message"]');
+  check('at Christmas, Theme offers the lights message (showing it)', !!messageOption && messageOption.textContent.includes('HAPPY CHRISTMAS'));
+  messageOption.click();
+  await until(() => doc.querySelector('dialog.lights-message[open]'));
+  const field = doc.querySelector('dialog.lights-message input');
+  field.value = 'love  you, 2!';
+  field.dispatchEvent(new win.InputEvent('input'));
+  check('the message keeps only letters A–Z and spaces', field.value === 'love you ', field.value);
+  field.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter' }));
+  await wait(100);
+  check('Enter saves it (in capitals) and starts the lights again, spelling it', !doc.querySelector('dialog[open]') && !!wall());
+  if (still) {
+    await until(() => wall().classList.contains('is-spelling'), 6000);
+    check('…its letters lit (Reduce Motion)', lit() === 'ELOUVY', lit());
+  } else {
+    await until(() => lit() !== '', 6000);
+    check('…starting with its first letter', lit() === 'L', lit());
+  }
+  doc.querySelector('.toolbar__theme').click();
+  await until(() => menu());
+  check('the menu shows the new message', menu().querySelector('[data-make="message"]').textContent.includes('LOVE YOU'));
+  menu().querySelector('.make-menu__cancel').click();
 
   // Inside a binder: the colors stay, the decorations don't
   // The Christmas stickers come first when decorating at Christmas
@@ -102,6 +143,8 @@ try {
   check('at Christmas, the sticker palette starts with the Christmas stickers', xmas.includes(first()), first());
   check('inside a binder: Christmas colors, but no lights or trees', theme() === 'christmas'
     && win.getComputedStyle(doc.querySelector('.theme-decor')).display === 'none');
+  await wait(2500);
+  check('inside a binder, the lights stop spelling (nobody can see them)', !wall().classList.contains('is-spelling') && lit() === '', lit());
   doc.querySelector('.cover-editor__cancel').click();
   await until(() => !doc.querySelector('dialog[open]'));
 
