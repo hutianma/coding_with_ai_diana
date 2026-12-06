@@ -220,10 +220,16 @@
 
 :root:not([data-theme]) {
   --polka: rgba(196, 122, 140, 0.16);
+  --pen: #4a3f45; /* the cord's pen line */
+  --star-pen: #8f8a99;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) { --polka: rgba(255, 255, 255, 0.06); }
+  :root:not([data-theme]) {
+    --polka: rgba(255, 255, 255, 0.06);
+    --pen: #b9adb5;
+    --star-pen: #b5b2c0;
+  }
 }
 
 /* Two grids of dots, the second half a step off, over the shelf's background */
@@ -243,13 +249,15 @@
   pointer-events: none;
 }
 
-/* The cord: as wide as the screen, the earbuds hanging a little right of the middle */
+/* The cord: as wide as the screen, the earbuds hanging a little left of the middle (taller
+   on screens wider than its drawing, so the earbuds aren't cut off) */
 .daily-cord {
   position: absolute;
   top: var(--safe-top);
   left: 0;
   width: 100%;
-  height: 92px;
+  height: max(92px, 100vw * 92 / 1600);
+  color: var(--pen);
 }
 
 :root:not([data-theme]) .shelf-view {
@@ -259,6 +267,7 @@
 
 .daily-star {
   position: absolute;
+  color: var(--star-pen);
   height: auto;
   aspect-ratio: 1;
   animation: daily-twinkle 3.6s ease-in-out var(--wait, 0s) infinite;

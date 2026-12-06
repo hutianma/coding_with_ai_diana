@@ -11,6 +11,7 @@ const MINT = '#cdeadf';
 const MATCHA = '#c9dbad';
 const PLUM = '#7d4e6d';
 const BLUSH = '#f4b8c4';
+const PEN = 'currentColor'; // the decorations' pen: colored by the CSS (themes.css)
 
 // Shapes (SVG elements with no fill or stroke of their own) drawn in pen, colored in with
 // fill (the color a little off the line, as if colored in by hand)
@@ -80,8 +81,8 @@ function bunnyPeekSticker() {
 
 // Wired earphones: two earbuds, their wires joining, a little heart loop, and the plug
 const CABLE = 'M36 44 C36 56 46 58 50 64 M64 44 C64 56 54 58 50 64 C50 70 38 70 40 78 C42 84 50 82 50 76 C50 82 58 84 60 78 C62 70 50 70 50 86';
-function cable(d, width = 1) {
-  return line(d, { width: 4.4 * width }) + line(d, { width: 2 * width, ink: '#ffffff' });
+function cable(d, width = 1, ink = INK) {
+  return line(d, { width: 4.4 * width, ink }) + line(d, { width: 2 * width, ink: '#ffffff' });
 }
 function earphonesSticker() {
   const buds = '<circle cx="30" cy="22" r="11"/><circle cx="70" cy="22" r="11"/><rect x="32" y="26" width="7" height="20" rx="3.5"/><rect x="61" y="26" width="7" height="20" rx="3.5"/>';
@@ -157,14 +158,15 @@ export const DAILY_STICKERS = {
 
 // The earphone cord along the top of the screen (1600 wide; cut to the screen's width), drooping,
 // with a heart loop, then splitting to the two earbuds a little left of the middle (on a
-// phone: at the left, out of the way of the toolbar)
+// phone: at the left, out of the way of the title). Its pen line is currentColor, so the CSS
+// can make it lighter in dark mode.
 function cord() {
   const d = 'M0 12 C120 30 220 2 340 14 S 520 30 600 18 C630 12 652 18 658 26 C664 36 650 42 645 34 C640 26 656 20 672 28 L 700 34';
   const wires = 'M700 34 C696 42 684 44 676 48 M700 34 C706 42 718 44 724 50';
   // Hanging down: a stem from the end of each wire, the round head below it
   const buds = '<rect x="673" y="44" width="6" height="14" rx="3" transform="rotate(14 676 51)"/><rect x="721" y="46" width="6" height="14" rx="3" transform="rotate(-14 724 53)"/><circle cx="672" cy="62" r="7.5"/><circle cx="728" cy="64" r="7.5"/>';
-  return `<svg class="daily-cord" viewBox="0 0 1600 92" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><g filter="url(#daily-pen)">
-    ${cable(d, 0.8)}<g transform="translate(700 34) scale(1.45) translate(-700 -34)">${cable(wires, 0.6)}${pen(buds, '#ebe8ec', { width: 1.4 })}${dot(670.5, 63, 2.6, '#b9b2b8')}${dot(729.5, 65, 2.6, '#b9b2b8')}</g>
+  return `<svg class="daily-cord" viewBox="0 0 1600 92" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><g filter="url(#daily-pen)" transform="translate(-40 0)">
+    ${cable(d, 0.8, PEN)}<g transform="translate(700 34) scale(1.45) translate(-700 -34)">${cable(wires, 0.6, PEN)}${pen(buds, '#ebe8ec', { width: 1.4, ink: PEN })}${dot(670.5, 63, 2.6, '#b9b2b8')}${dot(729.5, 65, 2.6, '#b9b2b8')}</g>
   </g></svg>`;
 }
 
@@ -185,7 +187,7 @@ export function dailyDecor() {
     <svg class="theme-decor__defs" width="0" height="0"><defs>
       ${crayonFilter('daily-pen', { grain: false, wobble: 1.2 })}
       ${silverGradient}
-      <symbol id="daily-star" viewBox="0 0 40 40">${pen(`<path d="${starPath(20, 20, 16)}"/>`, SILVER, { width: 1.8, ink: '#8f8a99' })}</symbol>
+      <symbol id="daily-star" viewBox="0 0 40 40">${pen(`<path d="${starPath(20, 20, 16)}"/>`, SILVER, { width: 1.8, ink: PEN })}</symbol>
     </defs></svg>
     ${cord()}
     ${stars}`;
