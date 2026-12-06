@@ -37,19 +37,19 @@
   margin-inline: calc(50% - 50vw);
 }
 
-/* Behind the shelf: a soft gray that turns blue-violet lower down (themes.css changes it).
+/* Behind the shelf: a warm off-white that turns gray-pink lower down (themes.css changes it).
    (Not "fixed": iPhone Safari ignores that. Below the end of the screen, the last color.) */
 :root {
-  --shelf-top: #f1eff3;
-  --shelf-mid: #e4e2ee;
-  --shelf-end: #cfd2ea;
+  --shelf-top: #f6f4f3;
+  --shelf-mid: #efe8ea;
+  --shelf-end: #e2dce6;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --shelf-top: #1d1b22;
-    --shelf-mid: #23223a;
-    --shelf-end: #2c2f52;
+    --shelf-top: #1d1b1e;
+    --shelf-mid: #241f25;
+    --shelf-end: #2e2630;
   }
 }
 

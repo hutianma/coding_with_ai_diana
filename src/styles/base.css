@@ -1,17 +1,23 @@
 /* Colors and sizes shared by the whole app */
 :root {
-  --bg: #f6eef2;
-  --ink: #2b2230;
-  --muted: #7a6c80;
-  --accent: #d9779c;
-  --chip-bg: rgba(255, 255, 255, 0.7);
-  --page-bg: #fdfbfc;
-  --pocket-bg: #efe7ec;
-  --pocket-stripe: #e8dee5;
-  --pocket-edge: rgba(120, 90, 110, 0.18);
-  --spine-dark: #c9a3b6;
-  --spine-light: #f0d9e4;
-  --ring: #c8c4cc;
+  /* "Daily": soft Korean colors (gray-pink, gray, white, mint, matcha, plum, silver) */
+  --bg: #f4f1f1;
+  --ink: #2e2a2d;
+  --muted: #857c83;
+  --accent: #c47a8c;
+  --chip-bg: rgba(255, 255, 255, 0.75);
+  --page-bg: #fdfcfb;
+  --pocket-bg: #eeeaea;
+  --pocket-stripe: #e7e2e3;
+  --pocket-edge: rgba(110, 90, 100, 0.18);
+  --spine-dark: #c9aeb5;
+  --spine-light: #ece0e3;
+  --ring: #c8c6cc;
+  --gray-pink: #e3c3ca;
+  --mint: #bfe3d6;
+  --matcha: #b9cc9c;
+  --plum: #7d4e6d;
+  --silver: #c9ccd3;
   --radius: 14px;
   /* Space taken by the iPhone notch and home bar (0 elsewhere) */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -24,18 +30,23 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1c1720;
-    --ink: #f3eaf1;
-    --muted: #a898ad;
-    --accent: #f08fb4;
+    --bg: #1d1b1e;
+    --ink: #f2edf0;
+    --muted: #a59ba3;
+    --accent: #e39aab;
     --chip-bg: rgba(255, 255, 255, 0.1);
-    --page-bg: #2c2530;
-    --pocket-bg: #3a3140;
-    --pocket-stripe: #342c3a;
+    --page-bg: #2a272b;
+    --pocket-bg: #363237;
+    --pocket-stripe: #312d32;
     --pocket-edge: rgba(255, 255, 255, 0.12);
-    --spine-dark: #4a3a50;
-    --spine-light: #6b5574;
-    --ring: #9a95a0;
+    --spine-dark: #4a3f47;
+    --spine-light: #6a5a65;
+    --ring: #9a98a0;
+    --gray-pink: #8a6670;
+    --mint: #5f8a7c;
+    --matcha: #77885c;
+    --plum: #b07fa0;
+    --silver: #8f929b;
   }
 }
 
