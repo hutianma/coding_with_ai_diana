@@ -130,8 +130,9 @@ try {
   mouse('pointerdown', r.left + 100);
   mouse('pointermove', r.left + 60);
   check('dragging with a mouse slides the shelf', track.classList.contains('is-dragging') && track.scrollLeft > 30, String(track.scrollLeft));
-  mouse('pointermove', r.left - 120);
-  mouse('pointerup', r.left - 120);
+  const step = doc.querySelector('.shelf__slot').offsetWidth; // one binder along
+  mouse('pointermove', r.left + 100 - step * 0.8);
+  mouse('pointerup', r.left + 100 - step * 0.8);
   first.click(); // the click that comes with letting go
   await wait(1200); // (snapping comes back once the glide is over)
   check('letting go settles on the nearest binder (and doesn\'t open one)', label() === '2 of 2' && !track.classList.contains('is-dragging') && !!shelf(), label());

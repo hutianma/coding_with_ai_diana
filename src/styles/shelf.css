@@ -1,7 +1,8 @@
 /* ---------- The bookshelf (Shelf.js) ----------
-   Binders stand on a wooden shelf, covers facing out, in a row you swipe along. The one
-   in the middle (--near = 1) is bigger and in front; the others shrink and fade (--near
-   goes down to 0 one binder away). */
+   Binders stand in a row you swipe along, in 3D. The one in the middle faces you and comes
+   forward; the others stand sideways, spines out, and fade further away. Shelf.js sets, on
+   each place in the row: --d (-1 left … 0 middle … 1 right), --near (1 in the middle, 0 one
+   binder away) and --far (0 … 3 binders away). */
 
 .shelf-view {
   --cover-w: min(56vw, 250px, (var(--screen-h) - 370px - var(--safe-top) - var(--safe-bottom)) / 1.45);
@@ -29,12 +30,27 @@
   margin-inline: calc(50% - 50vw);
 }
 
+/* Behind the shelf: a soft gray that turns blue-violet lower down */
+body:has(.shelf-view) {
+  background: linear-gradient(180deg, #f1eff3 0%, #e4e2ee 40%, #cfd2ea 100%) fixed;
+}
+
+@media (prefers-color-scheme: dark) {
+  body:has(.shelf-view) {
+    background: linear-gradient(180deg, #1d1b22 0%, #23223a 55%, #2c2f52 100%) fixed;
+  }
+}
+
 .shelf__track {
+  /* Each binder takes this much room in the row; the sideways ones overlap into it. The ones
+     next to the middle are pushed out of its way by --shift (times its width). */
+  --slot-w: calc(var(--cover-w) * 0.5);
+  --shift: 0.32;
   display: flex;
   align-items: flex-end;
   gap: 0;
   margin: 0;
-  padding: calc(var(--cover-w) * 0.2 + 16px) calc(50vw - var(--cover-w) * 0.6) 0; /* room above for a binder to lift and grow */
+  padding: calc(var(--cover-w) * 0.22 + 16px) calc(50vw - var(--slot-w) / 2) 0; /* room above for a binder to lift */
   list-style: none;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
@@ -56,53 +72,74 @@
   scroll-snap-type: none;
 }
 
+/* One place in the row. The binder in it is wider than the place, and spills over both sides. */
 .shelf__slot {
+  --d: 0;
   --near: 0;
+  --far: 1;
+  position: relative;
   flex: none;
-  width: calc(var(--cover-w) * 1.2);
-  display: grid;
-  justify-items: center;
+  width: var(--slot-w);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  perspective: calc(var(--cover-w) * 3.2);
   scroll-snap-align: center;
   text-align: center;
+  opacity: max(0.3, 1 - var(--far) * 0.22);
+  transition: opacity 0.12s linear;
 }
 
-/* A binder: its cover, standing up, a little thick (the darker edge on the left is the spine) */
+/* A binder: a box with a cover in front and a spine on each side. Turned by how far it is
+   from the middle (--d): the middle one faces you, the others stand sideways, spines out,
+   pushed out of its way. --lift (the mouse is on it) turns it a little towards you and pulls
+   it out. */
 .shelf__binder,
 .shelf__new {
+  --lift: 0;
+  --thick: calc(var(--cover-w) * (0.08 + var(--fat, 0) * 0.08));
   position: relative;
+  flex: none;
   width: var(--cover-w);
   aspect-ratio: 1 / 1.45;
   padding: 0;
   border: 0;
-  border-radius: 4px 16px 16px 4px;
+  border-radius: 4px 14px 14px 4px;
   font: inherit;
+  background: none;
   cursor: pointer;
-  transform-origin: 50% 100%;
-  transform: scale(calc(0.78 + var(--near) * 0.22));
-  opacity: calc(0.55 + var(--near) * 0.45);
-  /* Following the sliding: quick. Lifting under the mouse (below): a little softer. */
-  transition: transform 0.12s linear, opacity 0.12s linear, translate 0.2s ease-out, scale 0.2s ease-out;
+  transform-style: preserve-3d;
+  transform:
+    translateX(calc(var(--d) * var(--cover-w) * var(--shift)))
+    translateY(calc(var(--lift) * -14px))
+    translateZ(calc(var(--near) * 36px - var(--far) * 26px + var(--lift) * 24px))
+    rotateY(calc(var(--d) * (var(--lift) * 26deg - 72deg)));
+  transition: transform 0.12s linear;
 }
 
-/* With a mouse: the binder under it lifts up and grows a little (on top of its size on the
-   shelf, set by transform) */
 @media (hover: hover) {
   .shelf__track:not(.is-dragging) .shelf__binder:hover,
   .shelf__track:not(.is-dragging) .shelf__new:hover {
-    translate: 0 -10px;
-    scale: 1.1;
-    opacity: 1;
+    --lift: 1;
   }
 }
 
-.shelf__binder {
+/* The cover, at the front of the box */
+.shelf__cover {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  transform: translateZ(calc(var(--thick) / 2));
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
   box-shadow:
     inset 4px 0 0 rgba(0, 0, 0, 0.1),
-    0 calc(8px + var(--near) * 10px) calc(14px + var(--near) * 14px) -8px rgba(40, 10, 30, 0.45);
+    0 calc(10px + var(--near) * 12px) calc(18px + var(--near) * 14px) -10px rgba(30, 20, 60, 0.45);
 }
 
-/* Shading along the spine edge, as on the binder's cover */
-.shelf__binder::after {
+/* Shading along the cover's spine edge */
+.shelf__cover::after {
   content: "";
   position: absolute;
   z-index: 1;
@@ -110,6 +147,52 @@
   width: 8%;
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.22), transparent);
   pointer-events: none;
+}
+
+/* The spines: as thick as the binder, standing on its left and right edges, with its name
+   written down them and the number of cards at the bottom */
+.shelf__spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - var(--thick) / 2);
+  width: var(--thick);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 14px 0 10px;
+  overflow: hidden;
+  border-radius: 3px;
+  color: #4a2a3a;
+  font-size: max(9px, calc(var(--thick) * 0.42));
+  font-weight: 700;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.18) 45%, rgba(0, 0, 0, 0.12)),
+    var(--cover-color);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.shelf__spine.is-dark { color: #f6eef2; }
+
+.shelf__spine--left { transform: rotateY(-90deg) translateZ(calc(var(--cover-w) / 2)); }
+.shelf__spine--right { transform: rotateY(90deg) translateZ(calc(var(--cover-w) / 2)); }
+
+.shelf__spine-name {
+  min-height: 0;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.shelf__spine-count {
+  font-size: 0.8em;
+  font-weight: 600;
+  opacity: 0.75;
 }
 
 .shelf__binder:focus-visible,
@@ -153,10 +236,10 @@
   transition: opacity 0.12s linear;
 }
 
-/* Fixed heights, so the plank (below) lines up with the bottom of the binders */
+/* Fixed heights, so the floor (below) lines up with the bottom of the binders */
 .shelf__name {
   height: 22px;
-  margin-top: 22px; /* below the plank */
+  margin-top: 22px;
   line-height: 22px;
   font-weight: 600;
 }
@@ -168,25 +251,95 @@
   color: var(--muted);
 }
 
-/* The plank the binders stand on: from the bottom of the binders (62px above the
-   bottom: name + its margin + count), 18px deep */
-.shelf__plank {
+/* A soft, shiny floor the binders stand on: its top edge is at the bottom of the binders
+   (62px above the bottom: name + its margin + count) */
+.shelf__floor {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 44px;
-  height: 18px;
+  bottom: 22px;
+  height: 40px;
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent 4px),
-    linear-gradient(180deg, #d9b48a, #b98d63 70%, #9c7350);
-  box-shadow: 0 10px 18px -8px rgba(40, 10, 30, 0.4);
+    radial-gradient(ellipse 45% 100% at 50% 0%, rgba(255, 255, 255, 0.7), transparent 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent);
+  border-top: 1px solid rgba(255, 255, 255, 0.6);
 }
 
+@media (prefers-color-scheme: dark) {
+  .shelf__floor {
+    background:
+      radial-gradient(ellipse 45% 100% at 50% 0%, rgba(160, 165, 255, 0.18), transparent 70%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.06), transparent);
+    border-top-color: rgba(255, 255, 255, 0.12);
+  }
+}
+
+/* Dots on the right: which binder is in the middle (the long one) */
+.shelf__dots {
+  position: absolute;
+  top: 50%;
+  right: max(10px, var(--safe-right, 0px));
+  display: grid;
+  gap: 4px;
+  translate: 0 -50%;
+}
+
+.shelf__dot {
+  width: 20px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.shelf__dot::before {
+  content: "";
+  display: block;
+  width: 7px;
+  height: 7px;
+  margin: auto;
+  border-radius: 99px;
+  background: var(--muted);
+  opacity: 0.4;
+  transition: height 0.2s ease, opacity 0.2s ease;
+}
+
+.shelf__dot.is-current { height: 26px; }
+
+.shelf__dot.is-current::before {
+  height: 18px;
+  opacity: 0.9;
+}
+
+/* Phones: the binders closer together, so the spines next to the middle one stay on the
+   screen. No dots (the arrows below do the same). */
+@media (max-width: 600px) {
+  .shelf-view { --cover-w: min(52vw, 250px, (var(--screen-h) - 370px - var(--safe-top) - var(--safe-bottom)) / 1.45); }
+  .shelf__track {
+    --slot-w: calc(var(--cover-w) * 0.42);
+    --shift: 0.2;
+  }
+  .shelf__dots { display: none; }
+}
+
+/* Reduce Motion: no turning in 3D. The binders lie flat in a row, the middle one bigger. */
 @media (prefers-reduced-motion: reduce) {
   .shelf-view { animation: none; }
+  .shelf__track { --slot-w: calc(var(--cover-w) * 1.15); }
+  .shelf__slot { perspective: none; }
+  .shelf__binder,
+  .shelf__new {
+    transform: scale(calc(0.8 + var(--near) * 0.2));
+    transform-style: flat;
+  }
+  .shelf__cover { transform: none; }
+  .shelf__spine { display: none; }
+  .shelf__slot,
   .shelf__binder,
   .shelf__new,
   .shelf__name,
-  .shelf__count { transition: none; }
+  .shelf__count,
+  .shelf__dot::before { transition: none; }
 }
