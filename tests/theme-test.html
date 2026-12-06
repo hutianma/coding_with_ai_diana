@@ -1,6 +1,7 @@
 <!--
   Automated theme tests (M11): switching between Daily and Christmas from the shelf, what
-  each theme adds (Daily: polka dots, silver stars, an earphone cord, our bunny; Christmas:
+  each theme adds (Daily: your own background — color or photo, pattern — silver stars, an
+  earphone cord, our bunny; Christmas:
   always dark, snow, crayon lights and trees, the bunny in a Santa hat), and each theme's
   stickers (pen doodles for Daily, crayon for Christmas).
   Run:  python3 -m http.server 8765   (from the project folder)
@@ -41,6 +42,19 @@ async function toShelf() {
   await wait(800);
   doc.querySelector('.toolbar__shelf').click();
   await until(() => doc.querySelector('.shelf-view'));
+}
+
+// A made-up photo (a plain color: no real photos in tests), as if picked in the photo picker
+async function givePhoto(hue) {
+  await until(() => doc.querySelector('input.photo-picker'));
+  const c = document.createElement('canvas'); c.width = 600; c.height = 900;
+  const g = c.getContext('2d'); g.fillStyle = `hsl(${hue} 70% 60%)`; g.fillRect(0, 0, 600, 900);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+  const input = doc.querySelector('input.photo-picker');
+  const dt = new win.DataTransfer();
+  dt.items.add(new win.File([blob], 'p.png', { type: 'image/png' }));
+  input.files = dt.files;
+  input.dispatchEvent(new win.Event('change'));
 }
 
 async function chooseTheme(name) {
@@ -103,16 +117,70 @@ try {
     && !!dailyDecor().querySelector('.daily-cord') && dailyDecor().querySelectorAll('.daily-star').length >= 10);
   check(`Daily: the stars twinkle${still ? ' (not here: Reduce Motion is on)' : ''}`,
     win.getComputedStyle(dailyDecor().querySelector('.daily-star')).animationName === (still ? 'none' : 'daily-twinkle'));
+
+  // ---------- Your own background (Daily) ----------
+  const rootVar = (name) => win.getComputedStyle(doc.documentElement).getPropertyValue(name).trim();
+  const bgEditor = () => doc.querySelector('dialog.background-editor[open]');
+  const tap = (selector) => bgEditor().querySelector(selector).click();
+  const photoLayer = () => doc.querySelector('.shelf-photo');
+  doc.querySelector('.toolbar__theme').click();
+  await until(() => menu());
+  check('in Daily, Theme offers Background (showing what it is now)', menu().querySelector('[data-make="background"]')?.textContent.includes('Milk · Polka dots'));
+  menu().querySelector('[data-make="background"]').click();
+  await until(() => bgEditor());
+  check('the Background window: 8 colors and your photo, 6 patterns, the cord and the stars', bgEditor().querySelectorAll('[data-color]').length === 8
+    && !!bgEditor().querySelector('[data-photo]') && bgEditor().querySelectorAll('[data-pattern]').length === 6
+    && bgEditor().querySelector('[name="cord"]').checked && bgEditor().querySelector('[name="stars"]').checked
+    && bgEditor().querySelector('[data-color="milk"]').getAttribute('aria-pressed') === 'true');
+  tap('[data-color="mint"]');
+  tap('[data-pattern="gingham"]');
+  tap('[name="cord"]');
+  await wait(50);
+  check('each choice shows on the shelf straight away (mint, gingham, no cord)', rootVar('--bg-top-l') === '#eef7f3'
+    && win.getComputedStyle(doc.body).backgroundImage.includes('linear-gradient(90deg')
+    && win.getComputedStyle(dailyDecor().querySelector('.daily-cord')).display === 'none', `${rootVar('--bg-top-l')} ${win.getComputedStyle(doc.body).backgroundImage.slice(0, 60)}`);
+  tap('.background-editor__cancel');
+  await wait(50);
+  check('Cancel puts back what was there', !bgEditor() && rootVar('--bg-top-l') === '#f6f4f3'
+    && win.getComputedStyle(doc.body).backgroundImage.includes('radial-gradient') && win.getComputedStyle(dailyDecor().querySelector('.daily-cord')).display !== 'none');
+
+  // Plum: dark enough that the words on the shelf turn light
+  const nameColor = () => win.getComputedStyle(doc.querySelector('.shelf__name')).color;
+  const darkWords = nameColor();
+  doc.querySelector('.toolbar__theme').click(); await until(() => menu());
+  menu().querySelector('[data-make="background"]').click(); await until(() => bgEditor());
+  tap('[data-color="plum"]');
+  await wait(50);
+  check('on plum, the shelf\'s words turn light', nameColor() !== darkWords && nameColor() === 'rgb(251, 244, 248)', nameColor());
+
+  // Your photo (with little stars over it), kept with Save
+  tap('[data-photo]');
+  await givePhoto(200);
+  await until(() => bgEditor()?.querySelector('[data-photo][aria-pressed="true"]'), 5000);
+  tap('[data-pattern="stars"]');
+  await wait(50);
+  check('your photo goes behind the shelf (faded, the pattern over it)', !!photoLayer() && win.getComputedStyle(photoLayer()).display === 'block'
+    && win.getComputedStyle(photoLayer()).backgroundImage.includes('blob:') && win.getComputedStyle(photoLayer()).backgroundImage.startsWith('url("data:image/svg'));
+  check('…and the plum color is no longer chosen (a photo instead)', bgEditor().querySelector('[data-color="plum"]').getAttribute('aria-pressed') === 'false' && nameColor() === darkWords);
+  tap('.workshop__primary');
+  await until(() => !bgEditor(), 5000);
+  doc.querySelector('.toolbar__theme').click(); await until(() => menu());
+  check('Save keeps it (the menu says so)', menu().querySelector('[data-make="background"]').textContent.includes('Your photo · Stars')
+    && win.getComputedStyle(photoLayer()).display === 'block');
+  menu().querySelector('.make-menu__cancel').click();
+  await until(() => !menu());
+
   doc.querySelector('.toolbar__theme').click();
   await until(() => menu());
   const options = [...menu().querySelectorAll('[data-make]')];
-  check('Theme offers Daily (on now) and Christmas', options.map((o) => o.dataset.make).join() === 'daily,christmas'
+  check('Theme offers Daily (on now) and Christmas', options.map((o) => o.dataset.make).join() === 'daily,christmas,background'
     && options[0].textContent.includes('on now'), options.map((o) => o.textContent).join(' | '));
   menu().querySelector('[data-make="christmas"]').click();
   await wait(100);
   check('choosing Christmas switches the theme and the colors', theme() === 'christmas' && bg() !== dailyBg, `${theme()} ${bg()}`);
   check('Christmas: the bunny in a Santa hat is by the title (instead of ours)', mascot('christmas') && !mascot('daily'));
-  check('Christmas: no Daily decorations or polka dots', !dailyDecor() && !win.getComputedStyle(doc.body).backgroundImage.includes('radial-gradient'));
+  check('Christmas: no Daily decorations or your background', !dailyDecor() && win.getComputedStyle(photoLayer()).display === 'none'
+    && !win.getComputedStyle(doc.body).backgroundImage.includes('data:image/svg'));
   const snow = win.getComputedStyle(doc.body, '::before');
   check('Christmas is always dark', win.getComputedStyle(doc.documentElement).colorScheme === 'dark' && bg() === '#142019', bg());
   const decor = doc.querySelector('.theme-decor--christmas');
@@ -183,8 +251,18 @@ try {
   // Back to Daily
   await toShelf();
   await chooseTheme('daily');
-  check('choosing Daily switches back (no snow, lights or trees; its own decorations again)', theme() === 'daily' && bg() === dailyBg
-    && win.getComputedStyle(doc.body, '::before').content === 'none' && !doc.querySelector('.theme-decor--christmas') && !!dailyDecor());
+  check('choosing Daily switches back (no snow, lights or trees; its own decorations and your background again)', theme() === 'daily' && bg() === dailyBg
+    && win.getComputedStyle(doc.body, '::before').content === 'none' && !doc.querySelector('.theme-decor--christmas') && !!dailyDecor()
+    && win.getComputedStyle(photoLayer()).display === 'block');
+  // Reset: back to how Daily starts
+  doc.querySelector('.toolbar__theme').click(); await until(() => menu());
+  menu().querySelector('[data-make="background"]').click(); await until(() => bgEditor());
+  tap('.background-editor__reset');
+  tap('.workshop__primary');
+  await until(() => !bgEditor(), 5000);
+  check('Reset (and Save): milk, polka dots, the cord and the stars, no photo', rootVar('--bg-top-l') === '#f6f4f3'
+    && win.getComputedStyle(doc.body).backgroundImage.includes('radial-gradient') && win.getComputedStyle(photoLayer()).display === 'none'
+    && win.getComputedStyle(dailyDecor().querySelector('.daily-cord')).display !== 'none');
 
   // A link can try a theme (and an unknown theme is Daily)
   await load('&theme=christmas');
