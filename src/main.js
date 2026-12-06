@@ -126,7 +126,8 @@ async function start() {
       onChoose: (choice) => {
         if (choice !== 'message') applyTheme(choice);
         // Saved: the decorations start again, spelling the new message
-        else openLightsMessage({ onSave: () => applyTheme('christmas') });
+        // (keep: false — a theme you're only trying out stays a try)
+        else openLightsMessage({ onSave: () => applyTheme('christmas', { keep: false }) });
       },
     });
   }

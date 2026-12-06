@@ -183,6 +183,11 @@
   padding-top: var(--decor-top);
 }
 
+/* Short screens (a phone on its side): a smaller wall */
+@media (max-height: 560px) {
+  :root[data-theme="christmas"] { --wall-w: min(100vw - 16px, 280px); }
+}
+
 /* The bunny in a Santa hat, next to "My binders" */
 :root[data-theme="christmas"] .shelf-view__mascot {
   display: inline-block;

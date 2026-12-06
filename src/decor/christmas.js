@@ -108,8 +108,19 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function spell(wall) {
   const bulbs = [...wall.querySelectorAll('.xmas-bulb')];
   const bulbFor = (letter) => bulbs.find((b) => b.dataset.letter === letter);
-  const later = (ms, next) => setTimeout(() => { if (wall.isConnected) next(); }, ms);
   const lightOnly = (letters) => bulbs.forEach((b) => b.classList.toggle('is-lit', letters.includes(b.dataset.letter)));
+  // Do next after a while: unless the wall is gone (stop), or hidden (e.g. inside a binder:
+  // wait, and start over when it's back)
+  const later = (ms, next) => setTimeout(() => {
+    if (!wall.isConnected) return;
+    if (!wall.offsetParent) {
+      wall.classList.remove('is-spelling');
+      lightOnly('');
+      later(1000, start);
+      return;
+    }
+    next();
+  }, ms);
 
   function flicker() {
     wall.classList.remove('is-spelling');
@@ -292,26 +303,42 @@ export function openLightsMessage({ onSave }) {
     <p class="make-menu__title">Lights message</p>
     <label class="workshop__text">
       <span>The lights spell it out, letter by letter</span>
-      <input type="text" name="message" maxlength="${MESSAGE_MAX}" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <input type="text" name="message" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done">
     </label>
     <p class="lights-message__hint">Letters A–Z and spaces. Leave it empty for HAPPY CHRISTMAS.</p>
     <button class="workshop__primary" type="button">Save</button>
     <button class="make-menu__cancel" type="button">Cancel</button>`;
   const input = dialog.querySelector('input');
   input.value = lightsMessage();
-  // Only what the lights can show, as you type
-  input.addEventListener('input', () => {
-    const cleaned = input.value.toUpperCase().replace(/[^A-Z ]/g, '').replace(/ +/g, ' ');
-    if (cleaned !== input.value) input.value = cleaned;
+  // Only what the lights can show, as you type: letters and single spaces, at most
+  // MESSAGE_MAX. (They show in capitals; saving makes them capitals. Not while a keyboard is
+  // still putting a character together, e.g. pinyin. The cursor stays where it was.)
+  const keep = (text) => text.replace(/[^A-Za-z ]/g, '').replace(/ +/g, ' ');
+  input.addEventListener('input', (event) => {
+    if (event.isComposing) return;
+    const cleaned = keep(input.value).slice(0, MESSAGE_MAX);
+    if (cleaned === input.value) return;
+    const caret = Math.min(cleaned.length, keep(input.value.slice(0, input.selectionStart ?? input.value.length)).length);
+    input.value = cleaned;
+    input.setSelectionRange(caret, caret);
   });
   const close = () => { dialog.close(); dialog.remove(); };
-  dialog.querySelector('.workshop__primary').addEventListener('click', () => {
+  const save = () => {
     const saved = setLightsMessage(input.value);
     close();
     onSave(saved);
+  };
+  dialog.querySelector('.workshop__primary').addEventListener('click', save);
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) save();
   });
   dialog.querySelector('.make-menu__cancel').addEventListener('click', close);
-  dialog.addEventListener('click', (event) => { if (event.target === dialog) close(); });
+  // A tap outside the window (on the dimmed page) closes it; inside it, never
+  dialog.addEventListener('click', (event) => {
+    const box = dialog.getBoundingClientRect();
+    const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+    if (event.target === dialog && outside) close();
+  });
   dialog.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
   document.body.append(dialog);
   dialog.showModal();
