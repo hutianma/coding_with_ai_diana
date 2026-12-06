@@ -86,9 +86,9 @@ try {
   check('Christmas: crayon string lights and trees around the shelf', !!decor && win.getComputedStyle(decor).display === 'block'
     && decor.querySelectorAll('.xmas-lights svg').length > 0 && decor.querySelectorAll('.xmas-tree').length === 4);
   const still = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  check(`Christmas: the lights twinkle${still ? ' (not here: Reduce Motion is on)' : ''}`,
-    win.getComputedStyle(decor.querySelector('.xmas-glow')).animationName === (still ? 'none' : 'xmas-twinkle'));
-  check('Christmas: snow falls behind the shelf', snow.content !== 'none' && snow.animationName === 'snow-fall', `${snow.content} ${snow.animationName}`);
+  check(`Christmas: the lights flicker on and off${still ? ' (not here: Reduce Motion is on)' : ''}`,
+    win.getComputedStyle(decor.querySelector('.xmas-bulb')).animationName === (still ? 'none' : 'xmas-flicker'));
+  check('Christmas: snow falls behind the shelf, drifting side to side', snow.content !== 'none' && snow.animationName === (still ? 'none' : 'snow-fall, snow-drift'), `${snow.content} ${snow.animationName}`);
   check('the phone\'s status bar color follows the theme', doc.querySelector('meta[name="theme-color"]').content === bg());
 
   // Inside a binder: the colors stay, the decorations don't

@@ -32,22 +32,29 @@ function tree(id, seed, green, edge) {
 // ---------- The decorations around the shelf ----------
 
 // One swag of string lights (200 × 56), repeated along the top of the screen. Two pictures:
-// the glows (which twinkle) and the crayon wire and bulbs (which stay still: kept apart, so
-// the twinkling doesn't make the phone draw the crayon again and again).
+// the crayon wire and bulbs (unlit: dim), and on top of them the light of each bulb (a bright
+// middle and a glow), which flickers on and off. Kept apart, so the flickering doesn't make
+// the phone draw the crayon again and again.
 function lightsSwag() {
   startDrawing(77);
   const curves = [[[0, 8], [50, 40], [100, 12]], [[100, 12], [150, 40], [200, 8]]];
   const at = ([p0, c, p1], t) => [0, 1].map((k) => (1 - t) ** 2 * p0[k] + 2 * (1 - t) * t * c[k] + t ** 2 * p1[k]);
-  const spots = curves.flatMap((curve) => [0.22, 0.5, 0.78].map((t) => at(curve, t)));
-  // The glow around each bulb: a soft round gradient (cheaper to twinkle than a blur)
-  const glows = spots.map(([x, y], i) => `<circle class="xmas-glow" style="--n:${i}" cx="${x}" cy="${y + 11}" r="15" fill="url(#xmas-glow${i % BULBS.length})"/>`).join('');
-  const bulbs = spots.map(([x, y], i) => {
-    const tilt = Math.round(jitter(14));
-    return `<g transform="rotate(${tilt} ${x} ${y})"><rect x="${x - 2.5}" y="${y}" width="5" height="4.5" rx="1" fill="#9aa3ad"/>${crayonDot(x, y + 11, 5, BULBS[i % BULBS.length])}<ellipse cx="${x}" cy="${y + 13}" rx="4" ry="5.5" fill="${BULBS[i % BULBS.length]}"/></g>`;
+  const spots = curves.flatMap((curve) => [0.22, 0.5, 0.78].map((t) => at(curve, t)))
+    .map(([x, y], i) => ({ x, y, color: BULBS[i % BULBS.length], tilt: Math.round(jitter(14)) }));
+  const bulbs = spots.map(({ x, y, color, tilt }) => `<g transform="rotate(${tilt} ${x} ${y})"><rect x="${x - 2.5}" y="${y}" width="5" height="4.5" rx="1" fill="#9aa3ad"/><g opacity=".55">${crayonDot(x, y + 11, 5, color)}<ellipse cx="${x}" cy="${y + 13}" rx="4" ry="5.5" fill="${color}"/></g></g>`).join('');
+  // Each bulb flickers in its own time and rhythm (--len, --wait)
+  const lights = spots.map(({ x, y, color, tilt }, i) => {
+    const len = (4 + (i * 1.7) % 4 + jitter(0.5)).toFixed(1);
+    const wait = (-(i * 2.3) % 7 + jitter(1)).toFixed(1);
+    return `<g class="xmas-bulb" style="--len:${len}s; --wait:${wait}s" transform="rotate(${tilt} ${x} ${y})">
+      <circle cx="${x}" cy="${y + 12}" r="15" fill="url(#xmas-glow${i % BULBS.length})"/>
+      <ellipse cx="${x}" cy="${y + 12.5}" rx="4.2" ry="6" fill="${color}" opacity=".8"/>
+      <ellipse cx="${x - 1}" cy="${y + 11}" rx="1.6" ry="2.6" fill="#fff" opacity=".75"/>
+    </g>`;
   }).join('');
   return {
-    glows: `<svg viewBox="0 0 200 56">${glows}</svg>`,
     bulbs: `<svg viewBox="0 0 200 56">${crayonLayer('xmas-crayon', crayonLine('M0 8 Q50 40 100 12 Q150 40 200 8', '#3e6b56', 2.2) + bulbs)}</svg>`,
+    lights: `<svg viewBox="0 0 200 56">${lights}</svg>`,
   };
 }
 
@@ -88,8 +95,8 @@ export function christmasDecor() {
       ${crayonFilter('xmas-crayon')}
       ${BULBS.map((color, i) => `<radialGradient id="xmas-glow${i}"><stop offset="0" stop-color="${color}" stop-opacity=".9"/><stop offset=".45" stop-color="${color}" stop-opacity=".45"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`).join('')}
     </defs></svg>
-    <div class="xmas-lights xmas-lights--glow">${row(swag.glows)}</div>
     <div class="xmas-lights">${row(swag.bulbs)}</div>
+    <div class="xmas-lights xmas-lights--lit">${row(swag.lights)}</div>
     <div class="xmas-ground">${trees}${ground()}</div>`;
   return el;
 }

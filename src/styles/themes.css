@@ -27,9 +27,10 @@
   --snow-edge: transparent;
 }
 
-/* Snow falling behind the shelf: two layers of flakes (small and fast, bigger and slower).
-   Each layer is a tile of flakes repeated down the screen, moved down by one tile and
-   started again, so it never ends. */
+/* Snow falling behind the shelf: two layers of flakes (small and fast, bigger and slower),
+   drifting from side to side as they fall. Each layer is a tile of flakes repeated down the
+   screen, moved down by one tile and started again, so it never ends. The drift is a second
+   animation (of translate), swinging back and forth. */
 :root[data-theme="christmas"] body:has(.shelf-view)::before,
 :root[data-theme="christmas"] body:has(.shelf-view)::after {
   --tile: 180px;
@@ -47,7 +48,8 @@
     radial-gradient(circle at 160px 140px, var(--snow) 2.4px, var(--snow-edge) 3.2px, transparent 4px),
     radial-gradient(circle at 64px 120px, var(--snow) 1.4px, var(--snow-edge) 2px, transparent 2.8px);
   background-size: var(--tile) var(--tile);
-  animation: snow-fall 9s linear infinite;
+  --drift: 22px;
+  animation: snow-fall 9s linear infinite, snow-drift 3.8s ease-in-out infinite alternate;
 }
 
 :root[data-theme="christmas"] body:has(.shelf-view)::after {
@@ -57,11 +59,17 @@
   background-image:
     radial-gradient(circle at 40px 60px, var(--snow) 3.2px, var(--snow-edge) 4.2px, transparent 5px),
     radial-gradient(circle at 200px 180px, var(--snow) 2.8px, var(--snow-edge) 3.8px, transparent 4.6px);
-  animation-duration: 16s;
+  --drift: -34px;
+  animation-duration: 16s, 5.5s;
 }
 
 @keyframes snow-fall {
   to { transform: translateY(var(--tile)); }
+}
+
+@keyframes snow-drift {
+  from { translate: calc(var(--drift) * -1) 0; }
+  to { translate: var(--drift) 0; }
 }
 
 /* The crayon decorations: string lights along the top, trees on snow along the bottom.
@@ -86,8 +94,12 @@
   display: flex;
 }
 
-/* The glows have a layer of their own: twinkling them redraws only them */
-.xmas-lights--glow { will-change: opacity; }
+/* The light of the bulbs has a layer of its own: flickering redraws only it. Laid over the
+   unlit crayon bulbs, it brightens them (screen). */
+.xmas-lights--lit {
+  will-change: opacity;
+  mix-blend-mode: screen;
+}
 
 .xmas-lights svg {
   flex: none;
@@ -95,15 +107,24 @@
   height: 56px;
 }
 
-/* The bulbs twinkle, each in its own time */
-.xmas-glow {
-  opacity: 0.55;
-  animation: xmas-twinkle 2.6s ease-in-out infinite;
-  animation-delay: calc((var(--n) * 0.47 + var(--k) * 0.31) * -1s);
+/* The bulbs flicker like old Christmas lights: mostly on, then a quick flicker, sometimes
+   out for a moment. Each in its own time (--wait) and rhythm (--len); the copies of the swag
+   along the top (--k) are out of step too. */
+.xmas-bulb {
+  animation: xmas-flicker var(--len) linear infinite;
+  animation-delay: calc(var(--wait) - var(--k) * 1.3s);
 }
 
-@keyframes xmas-twinkle {
-  50% { opacity: 0.95; }
+@keyframes xmas-flicker {
+  0%, 18% { opacity: 1; }
+  19% { opacity: 0.1; }
+  20% { opacity: 1; }
+  21.5% { opacity: 0.15; }
+  23%, 52% { opacity: 1; }
+  53%, 66% { opacity: 0.06; }
+  67% { opacity: 0.9; }
+  68% { opacity: 0.3; }
+  69.5%, 100% { opacity: 1; }
 }
 
 .xmas-ground {
@@ -157,5 +178,5 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="christmas"] body:has(.shelf-view)::before,
   :root[data-theme="christmas"] body:has(.shelf-view)::after,
-  .xmas-glow { animation: none; }
+  .xmas-bulb { animation: none; }
 }
