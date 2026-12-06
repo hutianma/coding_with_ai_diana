@@ -31,7 +31,9 @@ function tree(id, seed, green, edge) {
 
 // ---------- The decorations around the shelf ----------
 
-// One swag of string lights (200 × 56); repeated along the top of the screen
+// One swag of string lights (200 × 56), repeated along the top of the screen. Two pictures:
+// the glows (which twinkle) and the crayon wire and bulbs (which stay still: kept apart, so
+// the twinkling doesn't make the phone draw the crayon again and again).
 function lightsSwag() {
   startDrawing(77);
   const curves = [[[0, 8], [50, 40], [100, 12]], [[100, 12], [150, 40], [200, 8]]];
@@ -43,7 +45,10 @@ function lightsSwag() {
     const tilt = Math.round(jitter(14));
     return `<g transform="rotate(${tilt} ${x} ${y})"><rect x="${x - 2.5}" y="${y}" width="5" height="4.5" rx="1" fill="#9aa3ad"/>${crayonDot(x, y + 11, 5, BULBS[i % BULBS.length])}<ellipse cx="${x}" cy="${y + 13}" rx="4" ry="5.5" fill="${BULBS[i % BULBS.length]}"/></g>`;
   }).join('');
-  return `<svg viewBox="0 0 200 56" aria-hidden="true">${glows}${crayonLayer('xmas-crayon', crayonLine('M0 8 Q50 40 100 12 Q150 40 200 8', '#3e6b56', 2.2) + bulbs)}</svg>`;
+  return {
+    glows: `<svg viewBox="0 0 200 56">${glows}</svg>`,
+    bulbs: `<svg viewBox="0 0 200 56">${crayonLayer('xmas-crayon', crayonLine('M0 8 Q50 40 100 12 Q150 40 200 8', '#3e6b56', 2.2) + bulbs)}</svg>`,
+  };
 }
 
 // The snowy ground along the bottom of the screen: gentle hills of white, colored in with
@@ -71,6 +76,9 @@ export function christmasDecor() {
   el.className = 'theme-decor theme-decor--christmas';
   el.setAttribute('aria-hidden', 'true');
   const swag = lightsSwag();
+  // Enough swags to cross the screen, even turned sideways
+  const swags = Math.ceil((Math.max(screen.width, screen.height, innerWidth) + 30) / 200);
+  const row = (svg) => Array.from({ length: swags }, (_, k) => svg.replace('<svg ', `<svg style="--k:${k}" `)).join('');
   const trees = TREES.map((t, i) => {
     const { drawing } = tree(`xmas-tree${i}`, 11 + i * 7, t.green, t.edge);
     return `<svg class="xmas-tree" viewBox="0 0 100 130" style="${t.side}: ${t.at}; height: ${t.height}px">${crayonLayer('xmas-crayon', drawing)}</svg>`;
@@ -80,7 +88,8 @@ export function christmasDecor() {
       ${crayonFilter('xmas-crayon')}
       ${BULBS.map((color, i) => `<radialGradient id="xmas-glow${i}"><stop offset="0" stop-color="${color}" stop-opacity=".9"/><stop offset=".45" stop-color="${color}" stop-opacity=".45"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`).join('')}
     </defs></svg>
-    <div class="xmas-lights">${Array.from({ length: 12 }, (_, k) => swag.replace('<svg ', `<svg style="--k:${k}" `)).join('')}</div>
+    <div class="xmas-lights xmas-lights--glow">${row(swag.glows)}</div>
+    <div class="xmas-lights">${row(swag.bulbs)}</div>
     <div class="xmas-ground">${trees}${ground()}</div>`;
   return el;
 }

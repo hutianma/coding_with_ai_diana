@@ -85,7 +85,9 @@ try {
   const decor = doc.querySelector('.theme-decor--christmas');
   check('Christmas: crayon string lights and trees around the shelf', !!decor && win.getComputedStyle(decor).display === 'block'
     && decor.querySelectorAll('.xmas-lights svg').length > 0 && decor.querySelectorAll('.xmas-tree').length === 4);
-  check('Christmas: the lights twinkle', win.getComputedStyle(decor.querySelector('.xmas-glow')).animationName === 'xmas-twinkle');
+  const still = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  check(`Christmas: the lights twinkle${still ? ' (not here: Reduce Motion is on)' : ''}`,
+    win.getComputedStyle(decor.querySelector('.xmas-glow')).animationName === (still ? 'none' : 'xmas-twinkle'));
   check('Christmas: snow falls behind the shelf', snow.content !== 'none' && snow.animationName === 'snow-fall', `${snow.content} ${snow.animationName}`);
   check('the phone\'s status bar color follows the theme', doc.querySelector('meta[name="theme-color"]').content === bg());
 

@@ -19,6 +19,7 @@
   --pocket-edge: rgba(255, 255, 255, 0.12);
   --spine-dark: #2f4a3e;
   --spine-light: #4f7363;
+  --ring: #9a95a0;
   --shelf-top: #0f171d;
   --shelf-mid: #142428;
   --shelf-end: #1b3530;
@@ -85,6 +86,9 @@
   display: flex;
 }
 
+/* The glows have a layer of their own: twinkling them redraws only them */
+.xmas-lights--glow { will-change: opacity; }
+
 .xmas-lights svg {
   flex: none;
   width: 200px;
@@ -121,6 +125,11 @@
 .xmas-tree {
   position: absolute;
   bottom: 22px;
+}
+
+/* Short screens (a phone on its side): no trees, they'd be behind the binders */
+@media (max-height: 560px) {
+  .xmas-tree { display: none; }
 }
 
 /* Phones: just the two big trees, at the edges (the arrows are in the middle) */
