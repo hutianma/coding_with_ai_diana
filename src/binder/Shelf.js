@@ -5,20 +5,21 @@
 // Swiping, or tapping beside it, puts it back. At the end there's a space for a new binder.
 import { decorateCover, coverOf, isDark } from './CoverDesign.js';
 import { countCards, plural } from './layout.js';
+import { builtinUrl } from '../decor/stickers.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 // binders: in shelf order. cards: { id: card } (for cover windows).
 // current: the binder to start at. onOpen(binder): open it. onNew(): make a new binder.
-// fadeIn: fade the shelf in.
-export function mountShelf(root, { binders, cards, current = null, onOpen, onNew, fadeIn = true }) {
+// fadeIn: fade the shelf in. onTheme(): choose the app's theme (a button at the top).
+export function mountShelf(root, { binders, cards, current = null, onOpen, onNew, onTheme = null, fadeIn = true }) {
   const view = document.createElement('div');
   view.className = fadeIn ? 'shelf-view' : 'shelf-view shelf-view--still';
   view.innerHTML = `
     <header class="toolbar">
       <span></span>
-      <h1 class="toolbar__title shelf-view__title">My binders</h1>
-      <span></span>
+      <h1 class="toolbar__title shelf-view__title"><img class="shelf-view__mascot" alt="" src="${builtinUrl('santaBunny')}">My binders</h1>
+      <span class="shelf-view__end"></span>
     </header>
     <div class="shelf">
       <ul class="shelf__track" aria-label="Your binders"></ul>
@@ -34,6 +35,14 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
       <button class="page-nav__btn" type="button" data-dir="next" aria-label="Next binder">›</button>
     </nav>
   `;
+  if (onTheme) {
+    const themeBtn = document.createElement('button');
+    themeBtn.type = 'button';
+    themeBtn.className = 'toolbar__theme';
+    themeBtn.textContent = 'Theme';
+    themeBtn.addEventListener('click', onTheme);
+    view.querySelector('.shelf-view__end').append(themeBtn);
+  }
   const track = view.querySelector('.shelf__track');
   const label = view.querySelector('.page-nav__label');
   const captionName = view.querySelector('.shelf__name');

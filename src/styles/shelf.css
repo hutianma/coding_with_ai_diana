@@ -37,17 +37,40 @@
   margin-inline: calc(50% - 50vw);
 }
 
-/* Behind the shelf: a soft gray that turns blue-violet lower down.
+/* Behind the shelf: a soft gray that turns blue-violet lower down (themes.css changes it).
    (Not "fixed": iPhone Safari ignores that. Below the end of the screen, the last color.) */
-body:has(.shelf-view) {
-  background: #cfd2ea linear-gradient(180deg, #f1eff3 0%, #e4e2ee 40%, #cfd2ea 100%) no-repeat;
+:root {
+  --shelf-top: #f1eff3;
+  --shelf-mid: #e4e2ee;
+  --shelf-end: #cfd2ea;
 }
 
 @media (prefers-color-scheme: dark) {
-  body:has(.shelf-view) {
-    background: #2c2f52 linear-gradient(180deg, #1d1b22 0%, #23223a 55%, #2c2f52 100%) no-repeat;
+  :root {
+    --shelf-top: #1d1b22;
+    --shelf-mid: #23223a;
+    --shelf-end: #2c2f52;
   }
 }
+
+body:has(.shelf-view) {
+  background: var(--shelf-end) linear-gradient(180deg, var(--shelf-top) 0%, var(--shelf-mid) 45%, var(--shelf-end) 100%) no-repeat;
+}
+
+/* Choosing the theme: top right */
+.toolbar__theme {
+  justify-self: end;
+  border: 0;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--chip-bg);
+  cursor: pointer;
+}
+
+/* A little bunny next to the title, only in some themes (themes.css) */
+.shelf-view__mascot { display: none; }
 
 .shelf__track {
   /* Each binder takes this much room in the column; the tipped ones overlap into it. The ones
@@ -102,7 +125,7 @@ body:has(.shelf-view) {
   /* Seen straight on from where its binder is (it may be pushed away from its place) */
   perspective-origin: 50% calc(50% + (var(--d) * var(--shift) + max(var(--d), 0) * 0.1) * var(--cover-h) * var(--o));
   scroll-snap-align: center;
-  opacity: max(0.3, 1 - var(--far) * (0.1 + var(--o) * 0.12));
+  opacity: max(0.3, 1 - var(--far) * var(--o) * 0.22); /* solid in the stack; fading once one is out */
   transition: opacity 0.12s linear;
 }
 

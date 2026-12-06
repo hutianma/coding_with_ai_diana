@@ -1,0 +1,98 @@
+/* ---------- Themes (src/decor/theme.js) ----------
+   The Daily look is the one in the other files. A theme is data-theme on <html>: it changes
+   the shared colors (base.css), the shelf's background (shelf.css) and adds its own
+   decorations. Every theme has a light and a dark version. */
+
+/* ---------- Christmas: snowy white and mint, ribbon pink, snow falling on the shelf ---------- */
+
+:root[data-theme="christmas"] {
+  --bg: #f5f7f4;
+  --ink: #2c2a2b;
+  --muted: #6f7a76;
+  --accent: #e0607e;
+  --chip-bg: rgba(255, 255, 255, 0.75);
+  --page-bg: #fffefc;
+  --pocket-bg: #edf3ef;
+  --pocket-stripe: #e4ece7;
+  --pocket-edge: rgba(70, 110, 95, 0.18);
+  --spine-dark: #9ccab6;
+  --spine-light: #dcefe6;
+  --shelf-top: #f6f8f6;
+  --shelf-mid: #e3eee9;
+  --shelf-end: #bfd9ce;
+  --snow: #fff;
+  --snow-edge: rgba(120, 155, 142, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="christmas"] {
+    --bg: #142019;
+    --ink: #eef4f0;
+    --muted: #9fb3aa;
+    --accent: #ff86a3;
+    --chip-bg: rgba(255, 255, 255, 0.1);
+    --page-bg: #1f2c26;
+    --pocket-bg: #2a3a33;
+    --pocket-stripe: #25342d;
+    --pocket-edge: rgba(255, 255, 255, 0.12);
+    --spine-dark: #2f4a3e;
+    --spine-light: #4f7363;
+    --shelf-top: #111a20;
+    --shelf-mid: #16262a;
+    --shelf-end: #1d3a33;
+    --snow: rgba(255, 255, 255, 0.85);
+    --snow-edge: transparent;
+  }
+}
+
+/* Snow falling behind the shelf: two layers of flakes (small and fast, bigger and slower).
+   Each layer is a tile of flakes repeated down the screen, moved down by one tile and
+   started again, so it never ends. */
+:root[data-theme="christmas"] body:has(.shelf-view)::before,
+:root[data-theme="christmas"] body:has(.shelf-view)::after {
+  --tile: 180px;
+  content: "";
+  position: fixed;
+  z-index: -1; /* behind everything else on the page */
+  left: 0;
+  right: 0;
+  top: calc(-1 * var(--tile));
+  height: calc(100% + var(--tile));
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 24px 30px, var(--snow) 2px, var(--snow-edge) 2.8px, transparent 3.6px),
+    radial-gradient(circle at 110px 70px, var(--snow) 1.6px, var(--snow-edge) 2.3px, transparent 3px),
+    radial-gradient(circle at 160px 140px, var(--snow) 2.4px, var(--snow-edge) 3.2px, transparent 4px),
+    radial-gradient(circle at 64px 120px, var(--snow) 1.4px, var(--snow-edge) 2px, transparent 2.8px);
+  background-size: var(--tile) var(--tile);
+  animation: snow-fall 9s linear infinite;
+}
+
+:root[data-theme="christmas"] body:has(.shelf-view)::after {
+  --tile: 260px;
+  opacity: 0.85;
+  background-position: 90px 40px;
+  background-image:
+    radial-gradient(circle at 40px 60px, var(--snow) 3.2px, var(--snow-edge) 4.2px, transparent 5px),
+    radial-gradient(circle at 200px 180px, var(--snow) 2.8px, var(--snow-edge) 3.8px, transparent 4.6px);
+  animation-duration: 16s;
+}
+
+@keyframes snow-fall {
+  to { transform: translateY(var(--tile)); }
+}
+
+/* The bunny in a Santa hat, next to "My binders" */
+:root[data-theme="christmas"] .shelf-view__mascot {
+  display: inline-block;
+  width: 30px;
+  height: 30px;
+  margin: -8px 6px -8px 0;
+  vertical-align: middle;
+}
+
+/* Reduce Motion: the snow stays still */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="christmas"] body:has(.shelf-view)::before,
+  :root[data-theme="christmas"] body:has(.shelf-view)::after { animation: none; }
+}

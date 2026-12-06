@@ -10,11 +10,13 @@ import { askToKeepData, savingIsAvailable, remember, recall } from './storage/db
 import { releaseImage } from './cards/imageUrls.js';
 import { stickerImages } from './decor/stickers.js';
 import { pickPhotosForNewCards, editCard } from './workshop/Workshop.js';
-import { openMyCards, openMakeMenu } from './workshop/MyCards.js';
+import { openMyCards, openMakeMenu, openChoiceMenu } from './workshop/MyCards.js';
 import { openBadgeWorkshop, openPolaroidWorkshop } from './merch/MerchWorkshop.js';
 import { openSleeveWorkshop } from './merch/SleeveWorkshop.js';
+import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
 
 const app = document.getElementById('app');
+loadTheme();
 
 // Link options (handy for testing):
 //   ?open   opens at page 1        ?page=3  opens at page 3
@@ -109,7 +111,17 @@ async function start() {
 
   function showBookshelf() {
     view?.destroy();
-    view = mountShelf(app, { binders, cards, current: binder, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder });
+    view = mountShelf(app, { binders, cards, current: binder, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme });
+  }
+
+  // Choose the look of the app (Daily, Christmas…)
+  function chooseTheme() {
+    const now = currentTheme();
+    openChoiceMenu({
+      title: 'Theme',
+      options: THEMES.map((t) => ({ value: t.value, label: t.label, note: t.value === now ? 'on now' : t.note })),
+      onChoose: (theme) => applyTheme(theme),
+    });
   }
 
   // A new binder: design its cover (and choose its pockets), then open it
