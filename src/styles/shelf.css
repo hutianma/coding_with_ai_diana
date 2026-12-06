@@ -143,11 +143,12 @@ body:has(.shelf-view) {
   transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.3, 1);
 }
 
-/* With a mouse: in the stack, the binder under it sticks out a little more. Taken out, it
-   comes towards you (once it has arrived: .is-front); the others get clearer. (Nothing turns
-   under the mouse: turning, a binder could slip out from under it and back.) */
+/* With a mouse: in the stack, the binder under it sticks out a little more (the hover is on
+   its place in the stack, which stays still). Taken out, it comes towards you (once it has
+   arrived: .is-front); the others get clearer. (Nothing moves away from under the mouse: it
+   could slip out from under it and back, again and again.) */
 @media (hover: hover) {
-  .shelf__track:not(.is-dragging):not(.is-out) .shelf__slot > :hover,
+  .shelf__track:not(.is-dragging):not(.is-out) .shelf__slot:hover > *,
   .shelf__track.is-out:not(.is-dragging) .shelf__slot.is-centered.is-front > :hover {
     --lift: 1;
   }
@@ -172,7 +173,10 @@ body:has(.shelf-view) {
 
 /* What's on the cover (title, window, stickers) shows only when it faces you: tipped back,
    it would be squashed into scribbles */
-.shelf__cover > * { opacity: var(--up); }
+.shelf__cover > * {
+  opacity: var(--up);
+  transition: opacity 0.3s ease;
+}
 
 /* Shading along the cover's spine edge */
 .shelf__cover::after {
@@ -353,7 +357,10 @@ body:has(.shelf-view) {
   }
   .shelf__cover,
   .shelf__new-face { transform: none; }
-  .shelf__cover > * { opacity: 1; }
+  .shelf__cover > * {
+    opacity: 1;
+    transition: none;
+  }
   /* Taken out: a ring around it */
   .shelf__track.is-out .shelf__slot.is-centered :is(.shelf__cover, .shelf__new-face) {
     outline: 3px solid var(--accent);

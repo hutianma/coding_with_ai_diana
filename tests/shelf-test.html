@@ -149,8 +149,13 @@ try {
   doc.querySelector('.shelf__binder').click();
   await wait(300);
   check('tapping the binder in the middle takes it out (and doesn\'t open it yet)', track.classList.contains('is-out') && !!shelf());
+  check('it says it opens now', doc.querySelector('.shelf__binder').getAttribute('aria-label').startsWith('Open:'));
   track.click();
-  check('tapping beside it puts it back', !track.classList.contains('is-out'));
+  check('tapping beside it puts it back', !track.classList.contains('is-out')
+    && doc.querySelector('.shelf__binder').getAttribute('aria-label').startsWith('Take out:'));
+  doc.querySelector('.shelf__binder').click();
+  track.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  check('Escape puts it back', !track.classList.contains('is-out'));
   doc.querySelectorAll('.shelf__binder')[1].click();
   await wait(300);
   check('tapping another binder brings it to the middle, taken out', track.classList.contains('is-out') && label() === '2 of 2');

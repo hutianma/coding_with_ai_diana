@@ -49,7 +49,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'shelf__binder';
-    btn.setAttribute('aria-label', `Open binder: ${binder.name}, ${count}`);
+    btn.dataset.label = `${binder.name}, ${count}`; // "Take out" or "Open" goes in front (updateNav)
     // A box with thickness: the cover in front, an edge at the top and the bottom. More cards:
     // a fatter binder.
     btn.style.setProperty('--fat', Math.min(1, countCards(binder) / 60).toFixed(2));
@@ -77,7 +77,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
   const newSlot = document.createElement('li');
   newSlot.className = 'shelf__slot';
   newSlot.innerHTML = `
-    <button type="button" class="shelf__new" aria-label="New binder">
+    <button type="button" class="shelf__new" data-label="New binder">
       <span class="shelf__new-face"><span aria-hidden="true">＋</span>New binder</span>
     </button>`;
   const newBtn = newSlot.querySelector('button');
@@ -129,6 +129,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
       switchTimer = setTimeout(() => track.classList.remove('is-switching'), 500);
     }
     measure();
+    updateNav();
   }
 
   // How far each binder is from the middle, in binders: --d goes from -1 (above) to 1 (below),
@@ -181,8 +182,12 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     });
   }, { passive: true });
   // A finger or wheel takes over from a glide
+  // (Except a quick second tap on the binder it's gliding to: that tap opens it.)
   for (const type of ['pointerdown', 'wheel', 'touchstart']) {
-    track.addEventListener(type, () => { glideTo = null; }, { passive: true });
+    track.addEventListener(type, (event) => {
+      if (type !== 'wheel' && event.target.closest('.shelf__slot') === slots[centered]) return;
+      glideTo = null;
+    }, { passive: true });
   }
 
   // ---------- Sliding with a mouse ----------
@@ -229,8 +234,8 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     event.stopPropagation();
     event.preventDefault();
   }, true);
-  // Tapping beside the binder that's out puts it back
-  track.addEventListener('click', (event) => {
+  // Tapping beside the binder that's out (anywhere but a button) puts it back
+  view.addEventListener('click', (event) => {
     if (!event.target.closest('button')) setOut(false);
   });
 
@@ -241,7 +246,12 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     captionCount.textContent = binder ? plural(countCards(binder), 'card') : '';
     prevBtn.disabled = centered === 0;
     nextBtn.disabled = centered === slots.length - 1;
-    slots.forEach((slot, i) => slot.classList.toggle('is-centered', i === centered));
+    slots.forEach((slot, i) => {
+      slot.classList.toggle('is-centered', i === centered);
+      const btn = slot.querySelector('button');
+      const open = i === centered && out;
+      btn.setAttribute('aria-label', `${open ? 'Open' : 'Take out'}: ${btn.dataset.label}`);
+    });
     dots.forEach((dot, i) => dot.classList.toggle('is-current', i === centered));
   }
 
@@ -300,9 +310,9 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
       opened = true;
       open();
     };
-    // From where it stands (turned a little, maybe). Not halfway through a turn: stop that first.
-    btn.style.transition = 'none';
+    // From where it is now (maybe halfway through turning to face you), then stop the turn
     const from = getComputedStyle(btn).transform;
+    btn.style.transition = 'none';
     const base = from === 'none' ? '' : from;
     btn.animate([
       { transform: `${base} translateY(0)` },
