@@ -121,7 +121,10 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
       slot.style.setProperty('--near', (1 - Math.min(1, far)).toFixed(3));
       slot.style.setProperty('--far', far.toFixed(3));
       slot.style.zIndex = String(100 - Math.round(far * 10));
-      slot.style.filter = far > 0.6 ? `blur(${((far - 0.6) * 1.6).toFixed(1)}px)` : '';
+      // Blur in whole pixels: a new blur means drawing the binder again, so not every frame
+      const blur = Math.min(3, Math.round((far - 0.6) * 1.6));
+      const filter = blur > 0 ? `blur(${blur}px)` : '';
+      if (slot.style.filter !== filter) slot.style.filter = filter;
     });
     return best;
   }
@@ -249,7 +252,8 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
       opened = true;
       open();
     };
-    // From where it stands now (turned a little, maybe)
+    // From where it stands (turned a little, maybe). Not halfway through a turn: stop that first.
+    btn.style.transition = 'none';
     const from = getComputedStyle(btn).transform;
     const base = from === 'none' ? '' : from;
     btn.animate([

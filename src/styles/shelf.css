@@ -31,13 +31,14 @@
 }
 
 /* Behind the shelf: a soft gray that turns blue-violet lower down */
+/* (Not "fixed": iPhone Safari ignores that. Below the end of the screen, the last color.) */
 body:has(.shelf-view) {
-  background: linear-gradient(180deg, #f1eff3 0%, #e4e2ee 40%, #cfd2ea 100%) fixed;
+  background: #cfd2ea linear-gradient(180deg, #f1eff3 0%, #e4e2ee 40%, #cfd2ea 100%) no-repeat;
 }
 
 @media (prefers-color-scheme: dark) {
   body:has(.shelf-view) {
-    background: linear-gradient(180deg, #1d1b22 0%, #23223a 55%, #2c2f52 100%) fixed;
+    background: #2c2f52 linear-gradient(180deg, #1d1b22 0%, #23223a 55%, #2c2f52 100%) no-repeat;
   }
 }
 
@@ -117,9 +118,11 @@ body:has(.shelf-view) {
   transition: transform 0.12s linear;
 }
 
+/* (The hover is on its place in the row, which stays still: the binder itself moves as it
+   turns, and could turn away from under the mouse.) */
 @media (hover: hover) {
-  .shelf__track:not(.is-dragging) .shelf__binder:hover,
-  .shelf__track:not(.is-dragging) .shelf__new:hover {
+  .shelf__track:not(.is-dragging) .shelf__slot:hover > .shelf__binder,
+  .shelf__track:not(.is-dragging) .shelf__slot:hover > .shelf__new {
     --lift: 1;
   }
 }
@@ -201,15 +204,22 @@ body:has(.shelf-view) {
   outline-offset: 4px;
 }
 
-.shelf__binder.is-pulled { z-index: 2; }
+/* The binder being pulled out is in front of all the others (Shelf.js sets each place's z-index) */
+.shelf__slot:has(.is-pulled) { z-index: 200 !important; }
 
 .shelf-view.is-opening .shelf__slot:not(:has(.is-pulled)) {
   opacity: 0.4;
   transition: opacity 0.3s ease;
 }
 
-/* The space for a new binder: a dashed outline */
+/* The space for a new binder: a dashed outline. It has no spine to show, so it turns only
+   halfway. */
 .shelf__new {
+  transform:
+    translateX(calc(var(--d) * var(--cover-w) * var(--shift)))
+    translateY(calc(var(--lift) * -14px))
+    translateZ(calc(var(--near) * 36px - var(--far) * 26px + var(--lift) * 24px))
+    rotateY(calc(var(--d) * (var(--lift) * 15deg - 35deg)));
   display: grid;
   place-content: center;
   gap: 6px;
@@ -278,6 +288,7 @@ body:has(.shelf-view) {
 /* Dots on the right: which binder is in the middle (the long one) */
 .shelf__dots {
   position: absolute;
+  z-index: 200; /* in front of the binders */
   top: 50%;
   right: max(10px, var(--safe-right, 0px));
   display: grid;
@@ -332,6 +343,7 @@ body:has(.shelf-view) {
   .shelf__binder,
   .shelf__new {
     transform: scale(calc(0.8 + var(--near) * 0.2));
+    transform-origin: 50% 100%; /* still standing on the floor */
     transform-style: flat;
   }
   .shelf__cover { transform: none; }
