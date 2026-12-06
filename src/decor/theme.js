@@ -19,15 +19,21 @@ export function applyTheme(name, { keep = true } = {}) {
   if (theme === 'daily') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
   if (keep) remember('theme', theme);
-  // The phone's status bar matches the background
-  const bar = document.querySelector('meta[name="theme-color"]');
-  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
-  if (bar && bg) bar.content = bg;
+  colorStatusBar();
   return theme;
 }
 
+// The phone's status bar matches the background (of this theme, light or dark)
+function colorStatusBar() {
+  const bar = document.querySelector('meta[name="theme-color"]');
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  if (bar && bg) bar.content = bg;
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', colorStatusBar);
+
 // On start: the theme you chose last time. (?theme=christmas tries one without keeping it.)
+// The same rule as the little script at the top of index.html.
 export function loadTheme() {
-  const tryOut = new URLSearchParams(location.search).get('theme');
-  return applyTheme(tryOut ?? recall('theme'), { keep: false });
+  const params = new URLSearchParams(location.search);
+  return applyTheme(params.has('theme') ? params.get('theme') : recall('theme'), { keep: false });
 }
