@@ -88,7 +88,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
   const dots = slots.length > 1 && slots.length <= 12 ? slots.map((slot, i) => {
     const dot = document.createElement('button');
     dot.type = 'button';
-    dot.tabIndex = -1; // the arrows and ← → do this for the keyboard
+    dot.tabIndex = -1; // the arrows and ↑ ↓ do this for the keyboard
     dot.className = 'shelf__dot';
     dot.addEventListener('click', () => scrollToSlot(i));
     return dot;
@@ -119,6 +119,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
       slot.style.setProperty('--near', (1 - Math.min(1, far)).toFixed(3));
       slot.style.setProperty('--far', far.toFixed(3));
       slot.style.zIndex = String(100 - Math.round(far * 10));
+      slot.classList.toggle('is-front', far < 0.1); // has arrived in the middle
       // Blur in whole pixels: a new blur means drawing the binder again, so not every frame
       const blur = Math.min(3, Math.round((far - 0.6) * 1.6));
       const filter = blur > 0 ? `blur(${blur}px)` : '';

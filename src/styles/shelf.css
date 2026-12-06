@@ -6,7 +6,7 @@
 
 .shelf-view {
   /* The column's height: the screen, less the title, the caption, the arrows and spacing */
-  --track-h: calc(var(--screen-h) - 215px - var(--safe-top) - var(--safe-bottom));
+  --track-h: max(260px, var(--screen-h) - 215px - var(--safe-top) - var(--safe-bottom)); /* (a phone on its side: the page scrolls) */
   --cover-w: min(62vw, 260px, var(--track-h) * 0.5 / 1.45);
   --cover-h: calc(var(--cover-w) * 1.45);
   width: 100%;
@@ -127,10 +127,11 @@ body:has(.shelf-view) {
 }
 
 /* With a mouse: the binder in the middle comes towards you; one above or below gets clearer.
-   (Those don't turn: turning, they could slip out from under the mouse and back.) */
+   (Those don't turn: turning, they could slip out from under the mouse and back. So the middle
+   one waits till it has arrived: .is-front.) */
 @media (hover: hover) {
-  .shelf__track:not(.is-dragging) .shelf__slot.is-centered > .shelf__binder:hover,
-  .shelf__track:not(.is-dragging) .shelf__slot.is-centered > .shelf__new:hover {
+  .shelf__track:not(.is-dragging) .shelf__slot.is-centered.is-front > .shelf__binder:hover,
+  .shelf__track:not(.is-dragging) .shelf__slot.is-centered.is-front > .shelf__new:hover {
     --lift: 1;
   }
   .shelf__track:not(.is-dragging) .shelf__slot:not(.is-centered):has(> :hover) {
@@ -222,13 +223,13 @@ body:has(.shelf-view) {
   transition: opacity 0.3s ease;
 }
 
-/* The space for a new binder: a dashed outline. It has no edge to show, so it tips only
-   halfway. */
+/* The space for a new binder: a dashed outline. It has no edge to show, so it tips less, and
+   is pushed further out of the way (it's taller tipped less). */
 .shelf__new {
   transform:
-    translateY(calc(var(--d) * var(--cover-h) * var(--shift)))
+    translateY(calc(var(--d) * var(--cover-h) * 0.6))
     translateZ(calc(var(--near) * 30px - var(--far) * 26px + var(--lift) * 30px))
-    rotateX(calc(var(--d) * (35deg - var(--lift) * 15deg)));
+    rotateX(calc(var(--d) * 60deg));
   display: grid;
   place-content: center;
   gap: 6px;
@@ -271,7 +272,7 @@ body:has(.shelf-view) {
   color: var(--muted);
 }
 
-/* Dots on the right: which binder is in the middle (the long one) */
+/* Dots on the right: which binder is in the middle (the long one). Tapping one goes there. */
 .shelf__dots {
   position: absolute;
   z-index: 200; /* in front of the binders */
@@ -283,8 +284,8 @@ body:has(.shelf-view) {
 }
 
 .shelf__dot {
-  width: 20px;
-  height: 16px;
+  width: 24px;
+  height: 18px;
   padding: 0;
   border: 0;
   background: none;
