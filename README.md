@@ -86,7 +86,8 @@ Each milestone (M#) is one branch, built and reviewed as described in [WORKFLOW.
 | **M8: Journal page** | A paper page in the binder to arrange cards, badges, polaroids, stickers, washi tape and text freely | A page you'd be proud to show | ✅ Done |
 | **M9: Card sleeves** | Pretty sleeves to show off a favourite card (toploaders, bunny fabric, plush animals, puffy leather, charms) | A card looks special on its own | ✅ Done |
 | **M10: Binder library** | Many binders (e.g. one per group or member) on a shelf you swipe through and pull a binder from | Switching binders feels fun | ✅ Done |
-| **M11: Ita bag** | Arrange badges and cards behind a bag's clear window | A bag you'd carry to a concert | ⬜ |
+| **M11: Themes** | A Theme switch on the shelf. Christmas first (snowy colors, falling snow, a Santa bunny, Christmas stickers); then a soft Korean-style Daily look (more colors, polka dots, little stars, earphone lines, our own bunny) and cover templates | Switching the theme changes the whole app's mood | 🚧 In progress |
+| **M12: Ita bag** | Arrange badges and cards behind a bag's clear window | A bag you'd carry to a concert | ⬜ |
 | **Later** | DIY card backs (own image, stickers) · share/export images and videos · unboxing mini-game · how to show all your things in the app (e.g. a "my room" home screen) | — | ⬜ |
 
 ### How we'll know Phase 1 works
