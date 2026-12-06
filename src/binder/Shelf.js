@@ -1,8 +1,8 @@
-// The bookshelf: all your binders in a column, in 3D. The one in the middle faces you; the
-// ones above and below tip back, showing their edge (name and number of cards), and get
-// fainter and blurrier further away. Swipe or drag it up and down (or use the arrows, the dots
-// or the arrow keys) to look through it. Tap the middle one to pull it out and open it. At the
-// end there's a space for a new binder.
+// The bookshelf: all your binders in a stack, in 3D, edges out (name and number of cards).
+// Swipe or drag it up and down (or use the arrows, the dots or the arrow keys) to look through
+// it; the one in the middle sticks out a little. Tap a binder to take it out of the stack: it
+// turns to face you, and the others move out of its way (and blur). Tap it again to open it.
+// Swiping, or tapping beside it, puts it back. At the end there's a space for a new binder.
 import { decorateCover, coverOf, isDark } from './CoverDesign.js';
 import { countCards, plural } from './layout.js';
 
@@ -57,9 +57,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     cover.className = 'shelf__cover';
     decorateCover(cover, binder, cards);
     const color = coverOf(binder).color;
-    const spines = ['top', 'bottom'].map((side) => {
-      const spine = document.createElement('span');
-      spine.className = `shelf__spine shelf__spine--${side}`;
+    const spines = edges((spine) => {
       spine.classList.toggle('is-dark', isDark(color));
       spine.style.setProperty('--cover-color', color);
       const spineName = document.createElement('span');
@@ -78,10 +76,29 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
   });
   const newSlot = document.createElement('li');
   newSlot.className = 'shelf__slot';
-  newSlot.innerHTML = `<button type="button" class="shelf__new"><span aria-hidden="true">＋</span>New binder</button>`;
-  newSlot.querySelector('button').addEventListener('click', () => choose(newSlot, onNew));
+  newSlot.innerHTML = `
+    <button type="button" class="shelf__new" aria-label="New binder">
+      <span class="shelf__new-face"><span aria-hidden="true">＋</span>New binder</span>
+    </button>`;
+  const newBtn = newSlot.querySelector('button');
+  newBtn.append(...edges((spine) => {
+    spine.classList.add('shelf__spine--new');
+    spine.textContent = '＋ New binder';
+  }));
+  newBtn.addEventListener('click', () => choose(newSlot, onNew));
   slots.push(newSlot);
   track.append(...slots);
+
+  // A box's two edges (top and bottom), filled in by fill(edge)
+  function edges(fill) {
+    return ['top', 'bottom'].map((side) => {
+      const spine = document.createElement('span');
+      spine.className = `shelf__spine shelf__spine--${side}`;
+      spine.setAttribute('aria-hidden', 'true');
+      fill(spine);
+      return spine;
+    });
+  }
 
   // Dots on the right, one per binder (too many to be useful: none)
   const dotBox = view.querySelector('.shelf__dots');
@@ -90,7 +107,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     dot.type = 'button';
     dot.tabIndex = -1; // the arrows and ↑ ↓ do this for the keyboard
     dot.className = 'shelf__dot';
-    dot.addEventListener('click', () => scrollToSlot(i));
+    dot.addEventListener('click', () => browse(i));
     return dot;
   }) : [];
   dotBox.append(...dots);
@@ -98,10 +115,25 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
   // ---------- Which one is in the middle ----------
   let centered = Math.max(0, binders.indexOf(current));
   let frame = 0;
+  let out = false; // the middle one is taken out of the stack (facing you)
+  let switchTimer = 0;
+
+  // Take the middle binder out of the stack, or put it back. (A slower turn while it does.)
+  function setOut(value) {
+    if (out === value) return;
+    out = value;
+    track.classList.toggle('is-out', value);
+    if (!reducedMotion.matches) {
+      track.classList.add('is-switching');
+      clearTimeout(switchTimer);
+      switchTimer = setTimeout(() => track.classList.remove('is-switching'), 500);
+    }
+    measure();
+  }
 
   // How far each binder is from the middle, in binders: --d goes from -1 (above) to 1 (below),
   // --near from 1 (in the middle) to 0 (one away), --far from 0 up to 3. The CSS turns,
-  // shrinks and fades them from these. Further away is blurrier, and further back.
+  // shrinks and fades them from these. With one taken out, the others blur further away.
   function measure() {
     frame = 0;
     const mid = track.scrollTop + track.clientHeight / 2;
@@ -121,7 +153,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
       slot.style.zIndex = String(100 - Math.round(far * 10));
       slot.classList.toggle('is-front', far < 0.1); // has arrived in the middle
       // Blur in whole pixels: a new blur means drawing the binder again, so not every frame
-      const blur = Math.min(3, Math.round((far - 0.6) * 1.6));
+      const blur = out ? Math.min(3, Math.round((far - 0.6) * 1.6)) : 0;
       const filter = blur > 0 ? `blur(${blur}px)` : '';
       if (slot.style.filter !== filter) slot.style.filter = filter;
     });
@@ -143,6 +175,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
       glideDone();
       if (best !== centered) {
         centered = best;
+        setOut(false); // swiped on: the one that was out goes back
         updateNav();
       }
     });
@@ -173,6 +206,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
       if (Math.abs(dy) < 5) return; // still a click
       mouseDrag.moved = true;
       track.classList.add('is-dragging'); // no snapping while it follows the mouse
+      setOut(false);
       try { track.setPointerCapture(event.pointerId); } catch { /* pointer already gone */ }
     }
     track.scrollTop = mouseDrag.top - dy;
@@ -195,6 +229,10 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     event.stopPropagation();
     event.preventDefault();
   }, true);
+  // Tapping beside the binder that's out puts it back
+  track.addEventListener('click', (event) => {
+    if (!event.target.closest('button')) setOut(false);
+  });
 
   function updateNav() {
     const binder = binders[centered];
@@ -208,7 +246,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
   }
 
   // Bring a binder to the middle. It counts as the middle one straight away (so a second
-  // tap opens it, even before the scrolling has finished).
+  // tap uses it, even before the scrolling has finished).
   function scrollToSlot(i, smooth = true) {
     centered = Math.max(0, Math.min(slots.length - 1, i));
     const slot = slots[centered];
@@ -227,14 +265,22 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     }
   }
 
-  // Tapping one that isn't in the middle brings it to the middle; tapping the middle one uses it
+  // Look through the stack: go to a binder, with none taken out
+  function browse(i) {
+    scrollToSlot(i);
+    setOut(false);
+  }
+
+  // Tapping a binder in the stack takes it out (bringing it to the middle); tapping the one
+  // that's out uses it
   function choose(slot, use) {
     const i = slots.indexOf(slot);
-    if (i !== centered) {
-      scrollToSlot(i);
+    if (i !== centered) scrollToSlot(i);
+    else if (out) {
+      use();
       return;
     }
-    use();
+    setOut(true);
   }
 
   // Pull the binder off the shelf (it lifts towards you), then open it
@@ -266,15 +312,16 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     setTimeout(done, 600); // open even if the animation never finishes (e.g. a background tab)
   }
 
-  prevBtn.addEventListener('click', () => scrollToSlot(centered - 1));
-  nextBtn.addEventListener('click', () => scrollToSlot(centered + 1));
+  prevBtn.addEventListener('click', () => browse(centered - 1));
+  nextBtn.addEventListener('click', () => browse(centered + 1));
   const STEPS = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
   track.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') setOut(false);
     if (!STEPS[event.key]) return;
     event.preventDefault();
     const i = centered + STEPS[event.key];
     if (i < 0 || i >= slots.length) return;
-    scrollToSlot(i);
+    browse(i);
     slots[i].querySelector('button').focus({ preventScroll: true });
   });
 
@@ -294,6 +341,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     destroy() {
       cancelAnimationFrame(frame);
       clearTimeout(glideTimer);
+      clearTimeout(switchTimer);
       resized.disconnect();
       view.remove();
     },

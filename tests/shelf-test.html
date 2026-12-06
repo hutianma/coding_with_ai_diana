@@ -58,7 +58,7 @@ async function toShelf() {
   await until(() => shelf());
 }
 
-// Tap a slot on the shelf: the first tap brings it to the middle, the second uses it
+// Tap a binder on the shelf: the first tap takes it out of the stack, the second uses it
 async function tapTwice(button) {
   button.click(); await wait(100); button.click();
 }
@@ -144,10 +144,21 @@ try {
   check('after letting go outside the shelf, moving the mouse doesn\'t drag it', track.scrollTop === before && !track.classList.contains('is-dragging'));
   doc.querySelector('[data-dir="prev"]').click();
 
-  // Open the first binder
+  // Take the first binder out of the stack, put it back, take it out again and open it
+  check('the binders start in a stack (none taken out)', !track.classList.contains('is-out'));
   doc.querySelector('.shelf__binder').click();
+  await wait(300);
+  check('tapping the binder in the middle takes it out (and doesn\'t open it yet)', track.classList.contains('is-out') && !!shelf());
+  track.click();
+  check('tapping beside it puts it back', !track.classList.contains('is-out'));
+  doc.querySelectorAll('.shelf__binder')[1].click();
+  await wait(300);
+  check('tapping another binder brings it to the middle, taken out', track.classList.contains('is-out') && label() === '2 of 2');
+  doc.querySelector('[data-dir="prev"]').click();
+  check('the arrows put it back and look through the stack', !track.classList.contains('is-out') && label() === '1 of 2');
+  await tapTwice(doc.querySelector('.shelf__binder'));
   await until(() => doc.querySelector('.book'), 3000);
-  check('tapping the binder in the middle opens it', doc.querySelector('.toolbar__title').textContent === 'My Photocards');
+  check('tapping the binder that\'s out opens it', doc.querySelector('.toolbar__title').textContent === 'My Photocards');
 
   // ---------- Move a card ----------
   doc.querySelector('[data-action="list"]').click();
@@ -177,7 +188,7 @@ try {
   await until(() => shelf(), 3000);
   check('deleting it goes back to the shelf with one binder left', shelfNames().join() === 'My Photocards', shelfNames().join());
   check('its cards weren\'t deleted', doc.querySelector('.shelf__caption .shelf__count').textContent === '1 card');
-  doc.querySelector('.shelf__binder').click();
+  await tapTwice(doc.querySelector('.shelf__binder'));
   await until(() => doc.querySelector('.book'), 3000);
   await wait(500);
   doc.querySelector('.toolbar__edit').click();
