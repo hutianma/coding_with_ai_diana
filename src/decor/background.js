@@ -28,6 +28,7 @@ const PHOTO_ID = 'shelfPhoto';
 let saved = { ...DEFAULT_BACKGROUND }; // what's chosen now
 let savedPhoto = null; // your photo (a Blob), if there is one
 let shownPhoto = null; // the photo on screen now (while trying things in the editor, maybe another)
+let photoLoaded = Promise.resolve(); // your saved photo, read from the database at the start
 
 // Halfway between two colors (#rrggbb)
 function mix(a, b) {
@@ -72,11 +73,6 @@ export function showBackground(choice, photo) {
   flag('shelfPhoto', !!photo);
 }
 
-// What's chosen now (a copy)
-export function currentBackground() {
-  return { ...saved, photo: !!savedPhoto };
-}
-
 // On start: the background you chose last time (your photo arrives a moment later)
 export async function loadBackground() {
   try {
@@ -86,12 +82,11 @@ export async function loadBackground() {
   }
   showBackground(saved, null);
   if (!saved.photo) return;
-  try {
-    savedPhoto = (await get('settings', PHOTO_ID))?.image ?? null;
-  } catch {
-    savedPhoto = null;
-  }
-  showBackground(saved, savedPhoto);
+  photoLoaded = get('settings', PHOTO_ID).then((record) => record?.image ?? null, () => null).then((photo) => {
+    savedPhoto = photo;
+    showBackground(saved, savedPhoto);
+  });
+  await photoLoaded;
 }
 
 // Keep these choices and this photo (or none)
@@ -114,9 +109,11 @@ export function describeBackground() {
 // ---------- The window to choose it ----------
 
 // Changes show on the shelf straight away; Cancel puts back what was there. onSave() after
-// it's kept.
-export function openBackgroundEditor({ onSave = () => {} } = {}) {
+// it's kept. (It waits for your saved photo first, if it's still being read.)
+export async function openBackgroundEditor({ onSave = () => {} } = {}) {
+  await photoLoaded;
   let draft = { ...saved };
+  let choices = 0; // counts every choice, so a photo still being made can tell it came too late
   let photo = savedPhoto;
   const dialog = document.createElement('dialog');
   dialog.className = 'make-menu background-editor';
@@ -166,6 +163,7 @@ export function openBackgroundEditor({ onSave = () => {} } = {}) {
 
   dialog.addEventListener('click', async (event) => {
     const button = event.target.closest('button');
+    if (button) choices += 1;
     if (button?.dataset.color) {
       draft.color = button.dataset.color;
       photo = null; // a color instead of your photo
@@ -173,13 +171,14 @@ export function openBackgroundEditor({ onSave = () => {} } = {}) {
       draft.pattern = button.dataset.pattern;
     } else if (button === photoButton) {
       const [file] = await pickPhotos();
+      const asked = choices; // something else chosen meanwhile: that wins
       if (!file || !dialog.open) return;
       saveButton.disabled = true;
       let img = null;
       try {
         img = await loadImage(file);
         const picked = await shrinkSource(img);
-        if (dialog.open) photo = picked;
+        if (dialog.open && choices === asked) photo = picked;
         error.textContent = '';
       } catch (err) {
         error.textContent = err.message;
