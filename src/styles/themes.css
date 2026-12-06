@@ -1,7 +1,8 @@
 /* ---------- Themes (src/decor/theme.js) ----------
-   The Daily look is the one in the other files. A theme is data-theme on <html>: it changes
-   the shared colors (base.css), the shelf's background (shelf.css) and adds its own
-   decorations (theme.js puts them in .theme-decor). */
+   Daily's colors are the ones in the other files (no data-theme on <html>); its decorations
+   are at the end of this file. Another theme is data-theme on <html>: it changes the shared
+   colors (base.css), the shelf's background (shelf.css) and adds its own decorations
+   (theme.js puts them in .theme-decor). */
 
 /* ---------- Christmas: always dark (a winter night), mint and ribbon pink, snow falling,
    and crayon drawings around the shelf (christmas.js) ---------- */
@@ -188,8 +189,9 @@
   :root[data-theme="christmas"] { --wall-w: min(100vw - 16px, 280px); }
 }
 
-/* The bunny in a Santa hat, next to "My binders" */
-:root[data-theme="christmas"] .shelf-view__mascot {
+/* The bunny next to "My binders" (in a Santa hat at Christmas) */
+:root[data-theme="christmas"] .shelf-view__mascot[data-for="christmas"],
+:root:not([data-theme]) .shelf-view__mascot[data-for="daily"] {
   display: inline-block;
   width: 30px;
   height: 30px;
@@ -212,3 +214,62 @@
 }
 
 .lights-message input { text-transform: uppercase; }
+
+/* ---------- Daily: polka dots, a wired-earphone cord along the top and little silver
+   stars that twinkle, drawn in pen (daily.js) ---------- */
+
+:root:not([data-theme]) {
+  --polka: rgba(196, 122, 140, 0.16);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { --polka: rgba(255, 255, 255, 0.06); }
+}
+
+/* Two grids of dots, the second half a step off, over the shelf's background */
+:root:not([data-theme]) body:has(.shelf-view) {
+  background:
+    radial-gradient(circle, var(--polka) 2.2px, transparent 2.8px) 0 0 / 28px 28px,
+    radial-gradient(circle, var(--polka) 2.2px, transparent 2.8px) 14px 14px / 28px 28px,
+    var(--shelf-end) linear-gradient(180deg, var(--shelf-top) 0%, var(--shelf-mid) 45%, var(--shelf-end) 100%) no-repeat;
+}
+
+:root:not([data-theme]) body:has(.shelf-view) .theme-decor--daily {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The cord: as wide as the screen, the earbuds hanging a little right of the middle */
+.daily-cord {
+  position: absolute;
+  top: var(--safe-top);
+  left: 0;
+  width: 100%;
+  height: 92px;
+}
+
+:root:not([data-theme]) .shelf-view {
+  --decor-top: 46px;
+  padding-top: var(--decor-top);
+}
+
+.daily-star {
+  position: absolute;
+  height: auto;
+  aspect-ratio: 1;
+  animation: daily-twinkle 3.6s ease-in-out var(--wait, 0s) infinite;
+}
+
+@keyframes daily-twinkle {
+  0%, 100% { opacity: 0.9; scale: 1; }
+  50% { opacity: 0.25; scale: 0.7; }
+}
+
+/* Reduce Motion: the stars stay still */
+@media (prefers-reduced-motion: reduce) {
+  .daily-star { animation: none; }
+}

@@ -1,7 +1,8 @@
 <!--
   Automated theme tests (M11): switching between Daily and Christmas from the shelf, what
-  the Christmas theme changes (always dark, snow, crayon lights and trees, bunny), and the
-  crayon Christmas stickers.
+  each theme adds (Daily: polka dots, silver stars, an earphone cord, our bunny; Christmas:
+  always dark, snow, crayon lights and trees, the bunny in a Santa hat), and each theme's
+  stickers (pen doodles for Daily, crayon for Christmas).
   Run:  python3 -m http.server 8765   (from the project folder)
   Open: http://localhost:8765/tests/theme-test.html  → every line should say PASS.
   Runs with ?memory (no saved data touched).
@@ -64,13 +65,44 @@ try {
   check('the Christmas stickers are drawn in crayon (wobbly, grainy)', xmas.every((key) => BUILTIN_STICKERS[key].svg.includes('feDisplacementMap')));
   check('a placed Christmas sticker is named for screen readers', createSticker({ id: 's', kind: 'builtin', name: 'santaBunny', x: 0.5, y: 0.5, scale: 1, rotation: 0 }).dataset.name === 'Santa bunny sticker');
 
+  // ---------- The Daily stickers ----------
+  const daily = Object.entries(BUILTIN_STICKERS).filter(([, s]) => s.theme === 'daily').map(([key]) => key);
+  check('there are Daily stickers (bunny, earphones, silver star, ribbon…)',
+    ['bunny', 'bunnyPeek', 'earphones', 'silverStar', 'ribbonBow'].every((k) => daily.includes(k)), daily.join());
+  const dailyPictures = await Promise.all(daily.map((key) => new Promise((r) => {
+    const img = new Image();
+    img.onload = () => r(img.naturalWidth > 0);
+    img.onerror = () => r(false);
+    img.src = builtinUrl(key);
+  })));
+  check('every Daily sticker is a picture that draws', dailyPictures.every(Boolean), dailyPictures.join());
+  check('the Daily stickers are pen doodles (a wobbly line, no crayon grain)', daily.every((key) => BUILTIN_STICKERS[key].svg.includes('feDisplacementMap')
+    && !BUILTIN_STICKERS[key].svg.includes('baseFrequency="0.5 0.8"')));
+
   // ---------- Daily, then Christmas from the shelf ----------
   await load('');
   check('the app starts in the Daily theme', theme() === 'daily');
   const dailyBg = bg();
+  const still = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // In Daily, the Daily stickers come first
+  await wait(800);
+  doc.querySelector('.toolbar__edit').click();
+  await until(() => doc.querySelector('dialog.cover-editor[open] .sticker-palette'));
+  const firstSticker = () => doc.querySelector('dialog.cover-editor[open] .sticker-palette__item').dataset.sticker;
+  check('in Daily, the sticker palette starts with the Daily stickers', daily.includes(firstSticker()), firstSticker());
+  doc.querySelector('.cover-editor__cancel').click();
+  await until(() => !doc.querySelector('dialog[open]'));
+
   await toShelf();
-  check('the shelf has a Theme button; no bunny by the title in Daily', !!doc.querySelector('.toolbar__theme')
-    && win.getComputedStyle(doc.querySelector('.shelf-view__mascot')).display === 'none');
+  const mascot = (which) => win.getComputedStyle(doc.querySelector(`.shelf-view__mascot[data-for="${which}"]`)).display !== 'none';
+  check('the shelf has a Theme button; our bunny by the title in Daily', !!doc.querySelector('.toolbar__theme')
+    && mascot('daily') && !mascot('christmas'));
+  const dailyDecor = () => doc.querySelector('.theme-decor--daily');
+  check('Daily: polka dots behind the shelf', win.getComputedStyle(doc.body).backgroundImage.includes('radial-gradient'));
+  check('Daily: a wired-earphone cord along the top and little silver stars', !!dailyDecor() && win.getComputedStyle(dailyDecor()).display === 'block'
+    && !!dailyDecor().querySelector('.daily-cord') && dailyDecor().querySelectorAll('.daily-star').length >= 10);
+  check(`Daily: the stars twinkle${still ? ' (not here: Reduce Motion is on)' : ''}`,
+    win.getComputedStyle(dailyDecor().querySelector('.daily-star')).animationName === (still ? 'none' : 'daily-twinkle'));
   doc.querySelector('.toolbar__theme').click();
   await until(() => menu());
   const options = [...menu().querySelectorAll('[data-make]')];
@@ -79,14 +111,14 @@ try {
   menu().querySelector('[data-make="christmas"]').click();
   await wait(100);
   check('choosing Christmas switches the theme and the colors', theme() === 'christmas' && bg() !== dailyBg, `${theme()} ${bg()}`);
-  check('Christmas: the bunny in a Santa hat is by the title', win.getComputedStyle(doc.querySelector('.shelf-view__mascot')).display !== 'none');
+  check('Christmas: the bunny in a Santa hat is by the title (instead of ours)', mascot('christmas') && !mascot('daily'));
+  check('Christmas: no Daily decorations or polka dots', !dailyDecor() && !win.getComputedStyle(doc.body).backgroundImage.includes('radial-gradient'));
   const snow = win.getComputedStyle(doc.body, '::before');
   check('Christmas is always dark', win.getComputedStyle(doc.documentElement).colorScheme === 'dark' && bg() === '#142019', bg());
   const decor = doc.querySelector('.theme-decor--christmas');
   const letters = decor ? [...decor.querySelectorAll('.xmas-wall .xmas-bulb')].map((b) => b.dataset.letter).join('') : '';
   check('Christmas: an alphabet wall of lights (A–Z, a bulb on each letter) and trees around the shelf', !!decor && win.getComputedStyle(decor).display === 'block'
     && letters === 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' && decor.querySelectorAll('.xmas-wall__row').length === 3 && decor.querySelectorAll('.xmas-tree').length === 4, letters);
-  const still = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
   check(`Christmas: the lights flicker on and off${still ? ' (not here: Reduce Motion is on)' : ''}`,
     win.getComputedStyle(decor.querySelector('.xmas-bulb')).animationName === (still ? 'none' : 'xmas-flicker'));
   check('Christmas: snow falls behind the shelf, drifting side to side', snow.content !== 'none' && snow.animationName === (still ? 'none' : 'snow-fall, snow-drift'), `${snow.content} ${snow.animationName}`);
@@ -151,8 +183,8 @@ try {
   // Back to Daily
   await toShelf();
   await chooseTheme('daily');
-  check('choosing Daily switches back (no snow, lights or trees)', theme() === 'daily' && bg() === dailyBg
-    && win.getComputedStyle(doc.body, '::before').content === 'none' && !doc.querySelector('.theme-decor'));
+  check('choosing Daily switches back (no snow, lights or trees; its own decorations again)', theme() === 'daily' && bg() === dailyBg
+    && win.getComputedStyle(doc.body, '::before').content === 'none' && !doc.querySelector('.theme-decor--christmas') && !!dailyDecor());
 
   // A link can try a theme (and an unknown theme is Daily)
   await load('&theme=christmas');
