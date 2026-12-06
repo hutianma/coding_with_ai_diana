@@ -4,6 +4,7 @@
 //   plus x, y (its centre, as fractions 0–1 of the surface), scale and rotation (degrees)
 import { imageUrl } from '../cards/imageUrls.js';
 import { loadImage, unloadImage, canvasToBlob } from '../workshop/imageTools.js';
+import { CHRISTMAS_STICKERS } from './christmas.js';
 
 const STICKER_IMAGE_MAX = 400; // your own sticker images are kept at most 400 px
 
@@ -23,6 +24,8 @@ export const BUILTIN_STICKERS = {
   note: { name: 'Music note', svg: `<path ${OUTLINE} fill="#b48cff" d="M40 22 L80 14 L80 64 C80 74 68 80 60 76 C52 72 54 60 64 58 C68 57 70 58 72 59 L72 30 L48 35 L48 72 C48 82 36 88 28 84 C20 80 22 68 32 66 C36 65 38 66 40 67Z"/>` },
   loveTag: { name: 'Love tag', svg: `<rect ${OUTLINE} x="8" y="30" width="84" height="40" rx="20" fill="#ff8fbf"/><text x="50" y="58" text-anchor="middle" font-family="ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif" font-size="24" font-weight="800" fill="#fff">LOVE</text>` },
   biasTag: { name: 'Bias tag', svg: `<rect ${OUTLINE} x="8" y="30" width="84" height="40" rx="20" fill="#6ec3ff"/><text x="50" y="58" text-anchor="middle" font-family="ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif" font-size="22" font-weight="800" fill="#fff">♡ BIAS</text>` },
+
+  ...CHRISTMAS_STICKERS, // drawn in crayon (christmas.js)
 };
 
 // The images (Blobs) of your own stickers among these placed things

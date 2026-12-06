@@ -7,6 +7,18 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Pocket Fandom</title>
+  <script>
+    // The theme you chose last time, set before anything is drawn (so the page doesn't
+    // flash in the Daily colors first). The same rule as loadTheme in src/decor/theme.js.
+    (function () {
+      try {
+        var params = new URLSearchParams(location.search);
+        var theme = params.has('theme') ? params.get('theme')
+          : params.has('memory') ? null : localStorage.getItem('pocket-fandom:theme');
+        if (theme === 'christmas') document.documentElement.dataset.theme = theme;
+      } catch (e) { /* the Daily look */ }
+    })();
+  </script>
   <link rel="stylesheet" href="src/styles/base.css">
   <link rel="stylesheet" href="src/styles/binder.css">
   <link rel="stylesheet" href="src/styles/sleeve.css">
@@ -17,6 +29,7 @@
   <link rel="stylesheet" href="src/styles/journal.css">
   <link rel="stylesheet" href="src/styles/cardsleeve.css">
   <link rel="stylesheet" href="src/styles/shelf.css">
+  <link rel="stylesheet" href="src/styles/themes.css">
 </head>
 <body>
   <main id="app"></main>
