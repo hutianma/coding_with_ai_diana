@@ -15,9 +15,11 @@ import { openBadgeWorkshop, openPolaroidWorkshop } from './merch/MerchWorkshop.j
 import { openSleeveWorkshop } from './merch/SleeveWorkshop.js';
 import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
 import { lightsMessage, openLightsMessage } from './decor/christmas.js';
+import { loadBackground, openBackgroundEditor, describeBackground } from './decor/background.js';
 
 const app = document.getElementById('app');
 loadTheme();
+loadBackground();
 
 // Link options (handy for testing):
 //   ?open   opens at page 1        ?page=3  opens at page 3
@@ -115,16 +117,19 @@ async function start() {
     view = mountShelf(app, { binders, cards, current: binder, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme });
   }
 
-  // Choose the look of the app (Daily, Christmas…). At Christmas, also what the lights spell.
+  // Choose the look of the app (Daily, Christmas…). In Daily, also your own background; at
+  // Christmas, what the lights spell.
   function chooseTheme() {
     const now = currentTheme();
     const options = THEMES.map((t) => ({ value: t.value, label: t.label, note: t.value === now ? 'on now' : t.note }));
+    if (now === 'daily') options.push({ value: 'background', label: '✎ Background', note: describeBackground() });
     if (now === 'christmas') options.push({ value: 'message', label: '✎ Lights message', note: lightsMessage() });
     openChoiceMenu({
       title: 'Theme',
       options,
       onChoose: (choice) => {
-        if (choice !== 'message') applyTheme(choice);
+        if (choice === 'background') openBackgroundEditor();
+        else if (choice !== 'message') applyTheme(choice);
         // Saved: the decorations start again, spelling the new message
         // (keep: false — a theme you're only trying out stays a try)
         else openLightsMessage({ onSave: () => applyTheme('christmas', { keep: false }) });

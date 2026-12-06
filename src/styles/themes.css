@@ -1,7 +1,8 @@
 /* ---------- Themes (src/decor/theme.js) ----------
-   The Daily look is the one in the other files. A theme is data-theme on <html>: it changes
-   the shared colors (base.css), the shelf's background (shelf.css) and adds its own
-   decorations (theme.js puts them in .theme-decor). */
+   Daily's colors are the ones in the other files (no data-theme on <html>); its decorations
+   are at the end of this file. Another theme is data-theme on <html>: it changes the shared
+   colors (base.css), the shelf's background (shelf.css) and adds its own decorations
+   (theme.js puts them in .theme-decor). */
 
 /* ---------- Christmas: always dark (a winter night), mint and ribbon pink, snow falling,
    and crayon drawings around the shelf (christmas.js) ---------- */
@@ -188,8 +189,9 @@
   :root[data-theme="christmas"] { --wall-w: min(100vw - 16px, 280px); }
 }
 
-/* The bunny in a Santa hat, next to "My binders" */
-:root[data-theme="christmas"] .shelf-view__mascot {
+/* The bunny next to "My binders" (in a Santa hat at Christmas) */
+:root[data-theme="christmas"] .shelf-view__mascot[data-for="christmas"],
+:root:not([data-theme]) .shelf-view__mascot[data-for="daily"] {
   display: inline-block;
   width: 30px;
   height: 30px;
@@ -212,3 +214,184 @@
 }
 
 .lights-message input { text-transform: uppercase; }
+
+/* ---------- Daily: your own background (background.js: a color or your photo, and a
+   pattern), a wired-earphone cord along the top and little silver stars that twinkle, drawn
+   in pen (daily.js) ---------- */
+
+/* The colors and pattern you chose (background.js sets the --bg-* and --pattern-* values) */
+:root:not([data-theme]) {
+  --shelf-top: var(--bg-top-l, #f6f4f3);
+  --shelf-mid: var(--bg-mid-l, #ece8ec);
+  --shelf-end: var(--bg-end-l, #e2dce6);
+  --pattern: var(--pattern-l, none, none);
+  --photo-wash: rgba(255, 255, 255, 0.3);
+  --pen: #4a3f45; /* the cord's pen line */
+  --star-pen: #8f8a99;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --shelf-top: var(--bg-top-d, #1d1b1e);
+    --shelf-mid: var(--bg-mid-d, #241f25);
+    --shelf-end: var(--bg-end-d, #2e2630);
+    --pattern: var(--pattern-d, none, none);
+    --photo-wash: rgba(0, 0, 0, 0.4);
+    --pen: #b9adb5;
+    --star-pen: #b5b2c0;
+  }
+}
+
+/* A dark color (plum): the shelf's words and the pen turn light */
+:root:not([data-theme])[data-shelf-light-text] {
+  --pen: #f1e3ec;
+  --star-pen: #e8dde6;
+}
+
+:root:not([data-theme])[data-shelf-light-text] .shelf-view {
+  color: var(--ink);
+  --ink: #fbf4f8;
+  --muted: #e4d2de;
+  --chip-bg: rgba(255, 255, 255, 0.16);
+}
+
+/* The pattern over a soft fade of the color */
+:root:not([data-theme]) body:has(.shelf-view) {
+  background-color: var(--shelf-end);
+  background-image: var(--pattern), linear-gradient(180deg, var(--shelf-top) 0%, var(--shelf-mid) 45%, var(--shelf-end) 100%);
+  background-size: var(--pattern-size, auto, auto), 100% 100%;
+  background-position: var(--pattern-pos, 0 0, 0 0), 0 0;
+  background-repeat: repeat, repeat, no-repeat;
+}
+
+/* Your photo instead of the color: filling the screen, a little faded so the binders stand
+   out, with the pattern over it */
+.shelf-photo { display: none; }
+
+:root:not([data-theme])[data-shelf-photo] body:has(.shelf-view) .shelf-photo {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+  background-image: var(--pattern), linear-gradient(var(--photo-wash), var(--photo-wash)), var(--shelf-photo);
+  background-size: var(--pattern-size, auto, auto), auto, cover;
+  background-position: var(--pattern-pos, 0 0, 0 0), 0 0, center;
+  background-repeat: repeat, repeat, no-repeat, no-repeat;
+}
+
+/* …and the words on it get a soft glow, to stay readable on any photo */
+:root:not([data-theme])[data-shelf-photo] .shelf-view {
+  text-shadow: 0 0 6px var(--bg), 0 0 2px var(--bg);
+}
+
+/* Without the cord or the stars */
+:root[data-shelf-no-cord] .daily-cord,
+:root[data-shelf-no-stars] .daily-star { display: none; }
+
+:root:not([data-theme]) body:has(.shelf-view) .theme-decor--daily {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* The cord: as wide as the screen, the earbuds hanging a little left of the middle (taller
+   on screens wider than its drawing, so the earbuds aren't cut off) */
+.daily-cord {
+  position: absolute;
+  top: var(--safe-top);
+  left: 0;
+  width: 100%;
+  height: max(92px, 100vw * 92 / 1600);
+  color: var(--pen);
+}
+
+:root:not([data-theme]) .shelf-view {
+  --decor-top: 46px;
+  padding-top: var(--decor-top);
+}
+
+:root:not([data-theme])[data-shelf-no-cord] .shelf-view { --decor-top: 0px; }
+
+.daily-star {
+  position: absolute;
+  color: var(--star-pen);
+  height: auto;
+  aspect-ratio: 1;
+  animation: daily-twinkle 3.6s ease-in-out var(--wait, 0s) infinite;
+}
+
+@keyframes daily-twinkle {
+  0%, 100% { opacity: 0.9; scale: 1; }
+  50% { opacity: 0.25; scale: 0.7; }
+}
+
+/* Reduce Motion: the stars stay still */
+@media (prefers-reduced-motion: reduce) {
+  .daily-star { animation: none; }
+}
+
+/* The Background window: low on the screen, the shelf showing above it (no dimming), so
+   you see each change straight away */
+.background-editor {
+  margin-bottom: calc(12px + var(--safe-bottom));
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+.background-editor::backdrop { background: transparent; }
+
+.background-editor__label,
+.background-editor__hint,
+.background-editor__error {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.background-editor__label { font-weight: 600; }
+.background-editor__error { color: #c0392b; }
+.background-editor__error:empty { display: none; }
+
+.background-editor__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.background-editor__swatch {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  font-size: 1rem;
+  background-color: var(--chip-bg);
+  background-size: cover;
+  background-position: center;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+}
+
+.background-editor__pattern { border-radius: 10px; }
+
+.background-editor__swatch[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1), 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}
+
+.background-editor__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.background-editor__toggle input { accent-color: var(--accent); width: 18px; height: 18px; }
+
+.background-editor__actions {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  gap: 8px;
+}

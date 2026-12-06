@@ -3,9 +3,10 @@
 // where the CSS (themes.css) picks it up, and kept on this device for next time.
 import { remember, recall } from '../storage/db.js';
 import { christmasDecor } from './christmas.js';
+import { dailyDecor } from './daily.js';
 
 // A theme's own decorations (an element put behind the page), if it has any
-const DECOR = { christmas: christmasDecor };
+const DECOR = { daily: dailyDecor, christmas: christmasDecor };
 
 export const THEMES = [
   { value: 'daily', label: 'Daily', note: 'soft and everyday' },

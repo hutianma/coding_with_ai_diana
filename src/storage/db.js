@@ -5,12 +5,13 @@
 //   cards   – one record per card you made (photos are kept as Blobs)
 //   binders – your binders: name, cover, layout, pages of card ids
 //   merch   – badges and polaroids (added in version 2)
+//   settings – bigger settings for this device, e.g. your photo behind the shelf (version 3)
 
 const DB_NAME = 'pocket-fandom';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const OPEN_TIMEOUT_MS = 10000;
 const WRITE_TIMEOUT_MS = 10000; // a save that hasn't finished by then is reported as failed
-export const STORES = ['cards', 'binders', 'merch'];
+export const STORES = ['cards', 'binders', 'merch', 'settings'];
 
 let dbPromise = null;
 

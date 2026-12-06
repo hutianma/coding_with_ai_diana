@@ -5,6 +5,7 @@
 import { imageUrl } from '../cards/imageUrls.js';
 import { loadImage, unloadImage, canvasToBlob } from '../workshop/imageTools.js';
 import { CHRISTMAS_STICKERS } from './christmas.js';
+import { DAILY_STICKERS } from './daily.js';
 
 const STICKER_IMAGE_MAX = 400; // your own sticker images are kept at most 400 px
 
@@ -25,6 +26,7 @@ export const BUILTIN_STICKERS = {
   loveTag: { name: 'Love tag', svg: `<rect ${OUTLINE} x="8" y="30" width="84" height="40" rx="20" fill="#ff8fbf"/><text x="50" y="58" text-anchor="middle" font-family="ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif" font-size="24" font-weight="800" fill="#fff">LOVE</text>` },
   biasTag: { name: 'Bias tag', svg: `<rect ${OUTLINE} x="8" y="30" width="84" height="40" rx="20" fill="#6ec3ff"/><text x="50" y="58" text-anchor="middle" font-family="ui-rounded, 'Arial Rounded MT Bold', system-ui, sans-serif" font-size="22" font-weight="800" fill="#fff">♡ BIAS</text>` },
 
+  ...DAILY_STICKERS, // pen doodles (daily.js)
   ...CHRISTMAS_STICKERS, // drawn in crayon (christmas.js)
 };
 

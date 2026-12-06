@@ -18,7 +18,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
   view.innerHTML = `
     <header class="toolbar">
       <span></span>
-      <h1 class="toolbar__title shelf-view__title"><img class="shelf-view__mascot" alt="" src="${builtinUrl('santaBunny')}">My binders</h1>
+      <h1 class="toolbar__title shelf-view__title"><img class="shelf-view__mascot" data-for="daily" alt="" src="${builtinUrl('bunny')}"><img class="shelf-view__mascot" data-for="christmas" alt="" src="${builtinUrl('santaBunny')}">My binders</h1>
       <span class="shelf-view__end"></span>
     </header>
     <div class="shelf">
