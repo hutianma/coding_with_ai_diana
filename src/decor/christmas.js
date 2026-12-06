@@ -45,7 +45,7 @@ function lightsSwag() {
   // Each bulb flickers in its own time and rhythm (--len, --wait)
   const lights = spots.map(({ x, y, color, tilt }, i) => {
     const len = (4 + (i * 1.7) % 4 + jitter(0.5)).toFixed(1);
-    const wait = (-(i * 2.3) % 7 + jitter(1)).toFixed(1);
+    const wait = (-(i * 2.3) % 7 - Math.abs(jitter(1))).toFixed(1); // already going at the start
     return `<g class="xmas-bulb" style="--len:${len}s; --wait:${wait}s" transform="rotate(${tilt} ${x} ${y})">
       <circle cx="${x}" cy="${y + 12}" r="15" fill="url(#xmas-glow${i % BULBS.length})"/>
       <ellipse cx="${x}" cy="${y + 12.5}" rx="4.2" ry="6" fill="${color}" opacity=".8"/>

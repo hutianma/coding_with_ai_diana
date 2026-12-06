@@ -37,8 +37,8 @@
   content: "";
   position: fixed;
   z-index: -1; /* behind everything else on the page */
-  left: 0;
-  right: 0;
+  left: -40px; /* wider than the screen: it drifts from side to side */
+  right: -40px;
   top: calc(-1 * var(--tile));
   height: calc(100% + var(--tile));
   pointer-events: none;
@@ -94,13 +94,8 @@
   display: flex;
 }
 
-/* The light of the bulbs has a layer of its own: flickering redraws only it. Laid over the
-   unlit crayon bulbs, it brightens them (screen). */
-.xmas-lights--lit {
-  will-change: opacity;
-  mix-blend-mode: screen;
-}
-
+/* The light of the bulbs (over the unlit crayon bulbs) is its own picture: flickering redraws
+   only that, not the crayon */
 .xmas-lights svg {
   flex: none;
   width: 200px;
