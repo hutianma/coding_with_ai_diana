@@ -2,6 +2,10 @@
 // the colors and add decorations. The theme is set as data-theme on <html> (none for Daily),
 // where the CSS (themes.css) picks it up, and kept on this device for next time.
 import { remember, recall } from '../storage/db.js';
+import { christmasDecor } from './christmas.js';
+
+// A theme's own decorations (an element put behind the page), if it has any
+const DECOR = { christmas: christmasDecor };
 
 export const THEMES = [
   { value: 'daily', label: 'Daily', note: 'soft and everyday' },
@@ -19,6 +23,8 @@ export function applyTheme(name, { keep = true } = {}) {
   if (theme === 'daily') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
   if (keep) remember('theme', theme);
+  document.querySelector('.theme-decor')?.remove();
+  if (DECOR[theme]) document.body.append(DECOR[theme]());
   colorStatusBar();
   return theme;
 }

@@ -1,48 +1,29 @@
 /* ---------- Themes (src/decor/theme.js) ----------
    The Daily look is the one in the other files. A theme is data-theme on <html>: it changes
    the shared colors (base.css), the shelf's background (shelf.css) and adds its own
-   decorations. Every theme has a light and a dark version. */
+   decorations (theme.js puts them in .theme-decor). */
 
-/* ---------- Christmas: snowy white and mint, ribbon pink, snow falling on the shelf ---------- */
+/* ---------- Christmas: always dark (a winter night), mint and ribbon pink, snow falling,
+   and crayon drawings around the shelf (christmas.js) ---------- */
 
 :root[data-theme="christmas"] {
-  --bg: #f5f7f4;
-  --ink: #2c2a2b;
-  --muted: #6f7a76;
-  --accent: #e0607e;
-  --chip-bg: rgba(255, 255, 255, 0.75);
-  --page-bg: #fffefc;
-  --pocket-bg: #edf3ef;
-  --pocket-stripe: #e4ece7;
-  --pocket-edge: rgba(70, 110, 95, 0.18);
-  --spine-dark: #9ccab6;
-  --spine-light: #dcefe6;
-  --shelf-top: #f6f8f6;
-  --shelf-mid: #e3eee9;
-  --shelf-end: #bfd9ce;
-  --snow: #fff;
-  --snow-edge: rgba(120, 155, 142, 0.35);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root[data-theme="christmas"] {
-    --bg: #142019;
-    --ink: #eef4f0;
-    --muted: #9fb3aa;
-    --accent: #ff86a3;
-    --chip-bg: rgba(255, 255, 255, 0.1);
-    --page-bg: #1f2c26;
-    --pocket-bg: #2a3a33;
-    --pocket-stripe: #25342d;
-    --pocket-edge: rgba(255, 255, 255, 0.12);
-    --spine-dark: #2f4a3e;
-    --spine-light: #4f7363;
-    --shelf-top: #111a20;
-    --shelf-mid: #16262a;
-    --shelf-end: #1d3a33;
-    --snow: rgba(255, 255, 255, 0.85);
-    --snow-edge: transparent;
-  }
+  color-scheme: dark;
+  --bg: #142019;
+  --ink: #eef4f0;
+  --muted: #9fb3aa;
+  --accent: #ff86a3;
+  --chip-bg: rgba(255, 255, 255, 0.1);
+  --page-bg: #1f2c26;
+  --pocket-bg: #2a3a33;
+  --pocket-stripe: #25342d;
+  --pocket-edge: rgba(255, 255, 255, 0.12);
+  --spine-dark: #2f4a3e;
+  --spine-light: #4f7363;
+  --shelf-top: #0f171d;
+  --shelf-mid: #142428;
+  --shelf-end: #1b3530;
+  --snow: rgba(255, 255, 255, 0.85);
+  --snow-edge: transparent;
 }
 
 /* Snow falling behind the shelf: two layers of flakes (small and fast, bigger and slower).
@@ -82,6 +63,78 @@
   to { transform: translateY(var(--tile)); }
 }
 
+/* The crayon decorations: string lights along the top, trees on snow along the bottom.
+   Behind everything, and only on the shelf. */
+.theme-decor { display: none; }
+
+:root[data-theme="christmas"] body:has(.shelf-view) .theme-decor--christmas {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.theme-decor__defs { position: absolute; }
+
+.xmas-lights {
+  position: absolute;
+  top: var(--safe-top);
+  left: -30px;
+  display: flex;
+}
+
+.xmas-lights svg {
+  flex: none;
+  width: 200px;
+  height: 56px;
+}
+
+/* The bulbs twinkle, each in its own time */
+.xmas-glow {
+  opacity: 0.55;
+  animation: xmas-twinkle 2.6s ease-in-out infinite;
+  animation-delay: calc((var(--n) * 0.47 + var(--k) * 0.31) * -1s);
+}
+
+@keyframes xmas-twinkle {
+  50% { opacity: 0.95; }
+}
+
+.xmas-ground {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 180px;
+}
+
+.xmas-ground__snow {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 46px;
+}
+
+.xmas-tree {
+  position: absolute;
+  bottom: 22px;
+}
+
+/* Phones: just the two big trees, at the edges (the arrows are in the middle) */
+@media (max-width: 600px) {
+  .xmas-tree:nth-of-type(2n) { display: none; }
+  .xmas-tree {
+    max-height: 104px;
+    margin-inline: -16px; /* partly off the edge */
+  }
+}
+
+/* Room at the top for the lights */
+:root[data-theme="christmas"] .shelf-view { --decor-top: 30px; padding-top: var(--decor-top); }
+
 /* The bunny in a Santa hat, next to "My binders" */
 :root[data-theme="christmas"] .shelf-view__mascot {
   display: inline-block;
@@ -91,8 +144,9 @@
   vertical-align: middle;
 }
 
-/* Reduce Motion: the snow stays still */
+/* Reduce Motion: the snow stays still, and the lights stay on */
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="christmas"] body:has(.shelf-view)::before,
-  :root[data-theme="christmas"] body:has(.shelf-view)::after { animation: none; }
+  :root[data-theme="christmas"] body:has(.shelf-view)::after,
+  .xmas-glow { animation: none; }
 }

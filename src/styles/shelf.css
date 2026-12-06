@@ -7,7 +7,7 @@
 
 .shelf-view {
   /* The column's height: the screen, less the title, the caption, the arrows and spacing */
-  --track-h: max(260px, var(--screen-h) - 215px - var(--safe-top) - var(--safe-bottom)); /* (a phone on its side: the page scrolls) */
+  --track-h: max(260px, var(--screen-h) - 215px - var(--decor-top, 0px) - var(--safe-top) - var(--safe-bottom)); /* (a phone on its side: the page scrolls) */
   --cover-w: min(62vw, 260px, var(--track-h) * 0.5 / 1.45);
   --cover-h: calc(var(--cover-w) * 1.45);
   width: 100%;
