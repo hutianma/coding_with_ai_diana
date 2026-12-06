@@ -1,6 +1,8 @@
 // The Christmas theme's drawings, all in crayon (crayon.js): the decorations around the shelf
-// (string lights along the top, trees on snow along the bottom) and the Christmas stickers.
+// (an alphabet wall of string lights along the top that spells a message, trees on snow
+// along the bottom) and the Christmas stickers. Also the message, and its editor.
 import { startDrawing, jitter, crayonFilter, crayonLayer, scribble, crayonLine, crayonDot, wobblyPath } from './crayon.js';
+import { remember, recall } from '../storage/db.js';
 
 const RED = '#ff5d73';
 const YELLOW = '#ffd25e';
@@ -31,31 +33,117 @@ function tree(id, seed, green, edge) {
 
 // ---------- The decorations around the shelf ----------
 
-// One swag of string lights (200 × 56), repeated along the top of the screen. Two pictures:
-// the crayon wire and bulbs (unlit: dim), and on top of them the light of each bulb (a bright
-// middle and a glow), which flickers on and off. Kept apart, so the flickering doesn't make
-// the phone draw the crayon again and again.
-function lightsSwag() {
-  startDrawing(77);
-  const curves = [[[0, 8], [50, 40], [100, 12]], [[100, 12], [150, 40], [200, 8]]];
-  const at = ([p0, c, p1], t) => [0, 1].map((k) => (1 - t) ** 2 * p0[k] + 2 * (1 - t) * t * c[k] + t ** 2 * p1[k]);
-  const spots = curves.flatMap((curve) => [0.22, 0.5, 0.78].map((t) => at(curve, t)))
-    .map(([x, y], i) => ({ x, y, color: BULBS[i % BULBS.length], tilt: Math.round(jitter(14)) }));
-  const bulbs = spots.map(({ x, y, color, tilt }) => `<g transform="rotate(${tilt} ${x} ${y})"><rect x="${x - 2.5}" y="${y}" width="5" height="4.5" rx="1" fill="#9aa3ad"/><g opacity=".55">${crayonDot(x, y + 11, 5, color)}<ellipse cx="${x}" cy="${y + 13}" rx="4" ry="5.5" fill="${color}"/></g></g>`).join('');
+// ---------- The alphabet wall: string lights with a letter painted under each bulb ----------
+// Three rows, A–H, I–Q and R–Z (each 360 × 36). Two pictures per row: the crayon wire, unlit
+// bulbs and letters, and on top the light of each bulb (kept apart, so lighting a bulb
+// doesn't make the phone draw the crayon again).
+const ROWS = ['ABCDEFGH', 'IJKLMNOPQ', 'RSTUVWXYZ'];
+const LETTER_FONT = '"Marker Felt", "Chalkboard SE", "Comic Sans MS", cursive';
+
+function wallRow(letters, rowIndex) {
+  startDrawing(60 + rowIndex);
+  const start = (360 - letters.length * 40) / 2 + 20;
+  const spots = [...letters].map((letter, j) => ({
+    letter,
+    x: start + j * 40,
+    y: 4 + jitter(1.5),
+    color: BULBS[(j + rowIndex * 2) % BULBS.length],
+    tilt: Math.round(jitter(12)),
+  }));
+  // The wire droops between the bulbs
+  const anchors = [{ x: 0, y: 5 }, ...spots, { x: 360, y: 5 }];
+  const wire = anchors.slice(1).reduce((d, p, k) => {
+    const q = anchors[k];
+    return `${d} Q${Math.round((q.x + p.x) / 2)} ${Math.round(13 + jitter(2))} ${Math.round(p.x)} ${Math.round(p.y)}`;
+  }, 'M0 5');
+  const bulbs = spots.map(({ x, y, color, tilt }) => `<g transform="rotate(${tilt} ${x} ${y})"><rect x="${x - 2.5}" y="${y}" width="5" height="4.5" rx="1" fill="#9aa3ad"/><g opacity=".5">${crayonDot(x, y + 10, 4.6, color)}<ellipse cx="${x}" cy="${y + 12}" rx="3.6" ry="5" fill="${color}"/></g></g>`).join('');
+  // The letters, painted on (wobbly, but solid: crayon grain would make them hard to read)
+  const painted = spots.map(({ letter, x }) => `<text x="${x}" y="34" transform="rotate(${Math.round(jitter(9))} ${x} 28)" text-anchor="middle" font-family='${LETTER_FONT}' font-size="16.5" font-weight="700" fill="#f3ead8" stroke="#f3ead8" stroke-width=".5">${letter}</text>`).join('');
   // Each bulb flickers in its own time and rhythm (--len, --wait)
-  const lights = spots.map(({ x, y, color, tilt }, i) => {
-    const len = (4 + (i * 1.7) % 4 + jitter(0.5)).toFixed(1);
-    const wait = (-(i * 2.3) % 7 - Math.abs(jitter(1))).toFixed(1); // already going at the start
-    return `<g class="xmas-bulb" style="--len:${len}s; --wait:${wait}s" transform="rotate(${tilt} ${x} ${y})">
-      <circle cx="${x}" cy="${y + 12}" r="15" fill="url(#xmas-glow${i % BULBS.length})"/>
-      <ellipse cx="${x}" cy="${y + 12.5}" rx="4.2" ry="6" fill="${color}" opacity=".8"/>
-      <ellipse cx="${x - 1}" cy="${y + 11}" rx="1.6" ry="2.6" fill="#fff" opacity=".75"/>
+  const lights = spots.map(({ letter, x, y, color, tilt }, j) => {
+    const len = (4 + (j * 1.7 + rowIndex) % 4 + jitter(0.5)).toFixed(1);
+    const wait = (-(j * 2.3 + rowIndex * 1.1) % 7 - Math.abs(jitter(1))).toFixed(1);
+    return `<g class="xmas-bulb" data-letter="${letter}" style="--len:${len}s; --wait:${wait}s" transform="rotate(${tilt} ${x} ${y})">
+      <circle cx="${x}" cy="${y + 11}" r="14" fill="url(#xmas-glow${BULBS.indexOf(color)})"/>
+      <ellipse cx="${x}" cy="${y + 11.5}" rx="3.8" ry="5.4" fill="${color}" opacity=".85"/>
+      <ellipse cx="${x - 1}" cy="${y + 10}" rx="1.4" ry="2.3" fill="#fff" opacity=".75"/>
     </g>`;
   }).join('');
-  return {
-    bulbs: `<svg viewBox="0 0 200 56">${crayonLayer('xmas-crayon', crayonLine('M0 8 Q50 40 100 12 Q150 40 200 8', '#3e6b56', 2.2) + bulbs)}</svg>`,
-    lights: `<svg viewBox="0 0 200 56">${lights}</svg>`,
-  };
+  return `<div class="xmas-wall__row">
+    <svg viewBox="0 0 360 36">${crayonLayer('xmas-crayon', crayonLine(wire, '#3e6b56', 2) + bulbs)}${crayonLayer('xmas-paint', painted)}</svg>
+    <svg class="xmas-wall__lit" viewBox="0 0 360 36">${lights}</svg>
+  </div>`;
+}
+
+// ---------- The message the lights spell ----------
+
+const DEFAULT_MESSAGE = 'HAPPY CHRISTMAS';
+export const MESSAGE_MAX = 24;
+let message = null; // set this time (also kept on the device, when that works)
+
+// Only letters A–Z and single spaces
+export function cleanMessage(text) {
+  return String(text).toUpperCase().replace(/[^A-Z ]/g, '').replace(/ +/g, ' ').trim().slice(0, MESSAGE_MAX);
+}
+
+export function lightsMessage() {
+  return message ?? (cleanMessage(recall('lightsMessage') ?? '') || DEFAULT_MESSAGE);
+}
+
+export function setLightsMessage(text) {
+  message = cleanMessage(text) || DEFAULT_MESSAGE;
+  remember('lightsMessage', message);
+  return message;
+}
+
+// The lights spell the message, a letter at a time, then flicker freely for a while, and
+// spell it again. With Reduce Motion, the bulbs of the message's letters just stay on.
+// Stops by itself once the wall is gone.
+const LETTER_ON = 800;
+const BETWEEN_LETTERS = 220;
+const SPACE = 700;
+const FLICKER_FOR = 4000;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+function spell(wall) {
+  const bulbs = [...wall.querySelectorAll('.xmas-bulb')];
+  const bulbFor = (letter) => bulbs.find((b) => b.dataset.letter === letter);
+  const later = (ms, next) => setTimeout(() => { if (wall.isConnected) next(); }, ms);
+  const lightOnly = (letters) => bulbs.forEach((b) => b.classList.toggle('is-lit', letters.includes(b.dataset.letter)));
+
+  function flicker() {
+    wall.classList.remove('is-spelling');
+    lightOnly('');
+    later(FLICKER_FOR, start);
+  }
+  function start() {
+    const text = lightsMessage();
+    wall.classList.add('is-spelling');
+    if (reducedMotion.matches) {
+      lightOnly(text); // all at once, and stay so (looking again in a while, in case it changed)
+      later(FLICKER_FOR, start);
+      return;
+    }
+    step(text, 0);
+  }
+  function step(text, i) {
+    lightOnly('');
+    if (i >= text.length) {
+      later(1200, flicker);
+      return;
+    }
+    if (text[i] === ' ') {
+      later(SPACE, () => step(text, i + 1));
+      return;
+    }
+    bulbFor(text[i])?.classList.add('is-lit');
+    later(LETTER_ON, () => {
+      lightOnly('');
+      later(BETWEEN_LETTERS, () => step(text, i + 1));
+    });
+  }
+  // Wait till it's in the page, then begin with a little flickering
+  later(0, () => later(2500, start));
 }
 
 // The snowy ground along the bottom of the screen: gentle hills of white, colored in with
@@ -82,10 +170,6 @@ export function christmasDecor() {
   const el = document.createElement('div');
   el.className = 'theme-decor theme-decor--christmas';
   el.setAttribute('aria-hidden', 'true');
-  const swag = lightsSwag();
-  // Enough swags to cross the screen, even turned sideways
-  const swags = Math.ceil((Math.max(screen.width, screen.height, innerWidth) + 30) / 200);
-  const row = (svg) => Array.from({ length: swags }, (_, k) => svg.replace('<svg ', `<svg style="--k:${k}" `)).join('');
   const trees = TREES.map((t, i) => {
     const { drawing } = tree(`xmas-tree${i}`, 11 + i * 7, t.green, t.edge);
     return `<svg class="xmas-tree" viewBox="0 0 100 130" style="${t.side}: ${t.at}; height: ${t.height}px">${crayonLayer('xmas-crayon', drawing)}</svg>`;
@@ -93,11 +177,12 @@ export function christmasDecor() {
   el.innerHTML = `
     <svg class="theme-decor__defs" width="0" height="0"><defs>
       ${crayonFilter('xmas-crayon')}
+      ${crayonFilter('xmas-paint', { grain: false, wobble: 1.6 })}
       ${BULBS.map((color, i) => `<radialGradient id="xmas-glow${i}"><stop offset="0" stop-color="${color}" stop-opacity=".9"/><stop offset=".45" stop-color="${color}" stop-opacity=".45"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`).join('')}
     </defs></svg>
-    <div class="xmas-lights">${row(swag.bulbs)}</div>
-    <div class="xmas-lights xmas-lights--lit">${row(swag.lights)}</div>
+    <div class="xmas-wall">${ROWS.map(wallRow).join('')}</div>
     <div class="xmas-ground">${trees}${ground()}</div>`;
+  spell(el.querySelector('.xmas-wall'));
   return el;
 }
 
@@ -195,3 +280,40 @@ export const CHRISTMAS_STICKERS = {
   candyCane: { name: 'Candy cane', theme: 'christmas', svg: candyCaneSticker() },
   santaBunny: { name: 'Santa bunny', theme: 'christmas', svg: santaBunnySticker() },
 };
+
+// ---------- Choosing the message ----------
+
+// A small window to type the lights' message. onSave(message) after it's saved.
+export function openLightsMessage({ onSave }) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'make-menu lights-message';
+  dialog.setAttribute('aria-label', 'Lights message');
+  dialog.innerHTML = `
+    <p class="make-menu__title">Lights message</p>
+    <label class="workshop__text">
+      <span>The lights spell it out, letter by letter</span>
+      <input type="text" name="message" maxlength="${MESSAGE_MAX}" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    </label>
+    <p class="lights-message__hint">Letters A–Z and spaces. Leave it empty for HAPPY CHRISTMAS.</p>
+    <button class="workshop__primary" type="button">Save</button>
+    <button class="make-menu__cancel" type="button">Cancel</button>`;
+  const input = dialog.querySelector('input');
+  input.value = lightsMessage();
+  // Only what the lights can show, as you type
+  input.addEventListener('input', () => {
+    const cleaned = input.value.toUpperCase().replace(/[^A-Z ]/g, '').replace(/ +/g, ' ');
+    if (cleaned !== input.value) input.value = cleaned;
+  });
+  const close = () => { dialog.close(); dialog.remove(); };
+  dialog.querySelector('.workshop__primary').addEventListener('click', () => {
+    const saved = setLightsMessage(input.value);
+    close();
+    onSave(saved);
+  });
+  dialog.querySelector('.make-menu__cancel').addEventListener('click', close);
+  dialog.addEventListener('click', (event) => { if (event.target === dialog) close(); });
+  dialog.addEventListener('cancel', (event) => { event.preventDefault(); close(); });
+  document.body.append(dialog);
+  dialog.showModal();
+  input.select();
+}

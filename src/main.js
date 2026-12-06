@@ -14,6 +14,7 @@ import { openMyCards, openMakeMenu, openChoiceMenu } from './workshop/MyCards.js
 import { openBadgeWorkshop, openPolaroidWorkshop } from './merch/MerchWorkshop.js';
 import { openSleeveWorkshop } from './merch/SleeveWorkshop.js';
 import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
+import { lightsMessage, openLightsMessage } from './decor/christmas.js';
 
 const app = document.getElementById('app');
 loadTheme();
@@ -114,13 +115,19 @@ async function start() {
     view = mountShelf(app, { binders, cards, current: binder, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme });
   }
 
-  // Choose the look of the app (Daily, Christmas…)
+  // Choose the look of the app (Daily, Christmas…). At Christmas, also what the lights spell.
   function chooseTheme() {
     const now = currentTheme();
+    const options = THEMES.map((t) => ({ value: t.value, label: t.label, note: t.value === now ? 'on now' : t.note }));
+    if (now === 'christmas') options.push({ value: 'message', label: '✎ Lights message', note: lightsMessage() });
     openChoiceMenu({
       title: 'Theme',
-      options: THEMES.map((t) => ({ value: t.value, label: t.label, note: t.value === now ? 'on now' : t.note })),
-      onChoose: (theme) => applyTheme(theme),
+      options,
+      onChoose: (choice) => {
+        if (choice !== 'message') applyTheme(choice);
+        // Saved: the decorations start again, spelling the new message
+        else openLightsMessage({ onSave: () => applyTheme('christmas') });
+      },
     });
   }
 

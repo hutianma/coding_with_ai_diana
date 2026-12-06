@@ -87,28 +87,44 @@
 
 .theme-decor__defs { position: absolute; }
 
-.xmas-lights {
+/* The alphabet wall: three rows of lights with a letter under each bulb (36 high for 360
+   wide), at the top of the screen */
+.xmas-wall {
   position: absolute;
-  top: var(--safe-top);
-  left: -30px;
-  display: flex;
+  top: calc(var(--safe-top) + 4px);
+  left: 50%;
+  width: var(--wall-w);
+  translate: -50% 0;
 }
 
-/* The light of the bulbs (over the unlit crayon bulbs) is its own picture: flickering redraws
-   only that, not the crayon */
-.xmas-lights svg {
-  flex: none;
-  width: 200px;
-  height: 56px;
+.xmas-wall__row { position: relative; }
+
+.xmas-wall__row svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The light of the bulbs, laid over the unlit crayon ones */
+.xmas-wall__lit {
+  position: absolute;
+  inset: 0;
 }
 
 /* The bulbs flicker like old Christmas lights: mostly on, then a quick flicker, sometimes
-   out for a moment. Each in its own time (--wait) and rhythm (--len); the copies of the swag
-   along the top (--k) are out of step too. */
+   out for a moment. Each in its own time (--wait) and rhythm (--len). */
 .xmas-bulb {
   animation: xmas-flicker var(--len) linear infinite;
-  animation-delay: calc(var(--wait) - var(--k) * 1.3s);
+  animation-delay: var(--wait);
 }
+
+/* Spelling the message (christmas.js): all dark, but the letter it's on */
+.xmas-wall.is-spelling .xmas-bulb {
+  opacity: 0.08;
+  animation: none;
+}
+
+.xmas-wall.is-spelling .xmas-bulb.is-lit { opacity: 1; }
 
 @keyframes xmas-flicker {
   0%, 18% { opacity: 1; }
@@ -157,8 +173,15 @@
   }
 }
 
-/* Room at the top for the lights */
-:root[data-theme="christmas"] .shelf-view { --decor-top: 30px; padding-top: var(--decor-top); }
+/* Room at the top for the alphabet wall (three rows, each a tenth as high as it's wide) */
+:root[data-theme="christmas"] {
+  --wall-w: min(100vw - 16px, 440px);
+}
+
+:root[data-theme="christmas"] .shelf-view {
+  --decor-top: calc(var(--wall-w) * 0.3 + 4px);
+  padding-top: var(--decor-top);
+}
 
 /* The bunny in a Santa hat, next to "My binders" */
 :root[data-theme="christmas"] .shelf-view__mascot {
@@ -175,3 +198,12 @@
   :root[data-theme="christmas"] body:has(.shelf-view)::after,
   .xmas-bulb { animation: none; }
 }
+
+/* The lights message window (christmas.js) */
+.lights-message__hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.lights-message input { text-transform: uppercase; }
