@@ -415,9 +415,23 @@
   .cover-editor__preview { width: min(260px, (100svh - 260px) / 1.45); }
 }
 
-/* Pattern choices: greyed out on fur, saying why */
-.cover-editor__patterns:disabled { opacity: 0.5; }
-.cover-editor__patterns:not(:disabled) .cover-editor__pattern-note { display: none; }
+/* Choices that don't apply now (patterns on fur, the font on a magazine): greyed out,
+   saying why */
+.cover-editor__controls fieldset:disabled { opacity: 0.5; }
+.cover-editor__patterns:not(:disabled) .cover-editor__pattern-note,
+.fonts:not(:disabled) .cover-editor__font-note { display: none; }
+
+/* A magazine's two small lines, side by side */
+.cover-editor__magazine-lines {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); /* (inputs may shrink: never wider than the editor) */
+  gap: 10px;
+}
+
+.cover-editor__magazine-lines input { width: 100%; min-width: 0; }
+
+.cover-editor__magazine-lines[hidden] { display: none; }
 
 /* Templates: a row of small covers to start from (scrolls sideways) */
 .cover-editor__templates {
@@ -466,5 +480,4 @@
   box-shadow: 0 2px 6px rgba(40, 10, 30, 0.2);
 }
 
-.cover-template__cover .cover-design__label { display: none; }
 .cover-template:focus-visible .cover-template__cover { outline: 2px solid var(--accent); outline-offset: 3px; }

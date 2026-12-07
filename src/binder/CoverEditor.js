@@ -1,6 +1,9 @@
 // Design your binder's cover: start from a template if you like, then name and font,
 // material, color and pattern, a window with one of your cards, and stickers. A live preview at the top; Save keeps it, Cancel doesn't.
-import { decorateCover, coverOf, placeTitle, MATERIALS, COVER_COLORS, COVER_PATTERNS, FONTS, WINDOW_SHAPES, TITLE_SIZE } from './CoverDesign.js';
+import {
+  decorateCover, coverOf, placeTitle, isMagazine, magazineLines,
+  MATERIALS, COVER_COLORS, COVER_PATTERNS, FONTS, WINDOW_SHAPES, TITLE_SIZE, TITLE_STYLES, MAGAZINE_STYLES, LINE_MAX,
+} from './CoverDesign.js';
 import { COVER_TEMPLATES, templateCover } from './coverTemplates.js';
 import { currentTheme } from '../decor/theme.js';
 import { createStickerLayer } from '../decor/StickerLayer.js';
@@ -66,9 +69,29 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
           <span>Title size</span>
           <input type="range" name="title-size" min="${TITLE_SIZE.min}" max="${TITLE_SIZE.max}" step="0.05">
         </label>
-        <p class="workshop__hint">Drag the title on the cover to move it</p>
+        <p class="workshop__hint cover-editor__drag-hint">Drag the title on the cover to move it</p>
+        <fieldset class="patterns cover-editor__title-styles">
+          <legend>Title style</legend>
+          ${TITLE_STYLES.map((t) => `
+            <label class="pattern"><input type="radio" name="titleStyle" value="${t.value}"><span>${t.name}</span></label>`).join('')}
+        </fieldset>
+        <fieldset class="patterns cover-editor__magazines">
+          <legend>Magazine cover <small>(your window card becomes the cover photo)</small></legend>
+          ${MAGAZINE_STYLES.map((t) => `
+            <label class="pattern"><input type="radio" name="titleStyle" value="${t.value}"><span>${t.name}</span></label>`).join('')}
+        </fieldset>
+        <div class="cover-editor__magazine-lines">
+          <label class="workshop__text">
+            <span>Small line</span>
+            <input type="text" name="issue" maxlength="${LINE_MAX}" autocomplete="off">
+          </label>
+          <label class="workshop__text">
+            <span>Cover line</span>
+            <input type="text" name="headline" maxlength="${LINE_MAX}" autocomplete="off">
+          </label>
+        </div>
         <fieldset class="patterns fonts">
-          <legend>Font</legend>
+          <legend>Font <small class="cover-editor__font-note">(the magazine style picks its own)</small></legend>
           ${FONTS.map((f) => `
             <label class="pattern"><input type="radio" name="font" value="${f.value}"><span style="font-family:${f.css.replace(/"/g, '&quot;')}">${f.name}</span></label>`).join('')}
         </fieldset>
@@ -127,6 +150,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     // Stickers are drawn by the sticker layer on top, so they can be moved
     decorateCover(design, { name: draft.name || ' ', cover: { ...draft.cover, stickers: [] } }, cards);
     const label = design.querySelector('.cover-design__label');
+    if (isMagazine(draft.cover)) return; // a magazine's title stays put
     label.tabIndex = 0;
     label.setAttribute('role', 'button');
     label.setAttribute('aria-label', `${draft.name}. Title: drag, or use the arrow keys, to move it`);
@@ -136,7 +160,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
   // The sticker layer sits on top, so catch presses on the title before it does
   let titleDrag = null;
   preview.addEventListener('pointerdown', (event) => {
-    if (event.target.closest('.sticker')) return;
+    if (event.target.closest('.sticker') || isMagazine(draft.cover)) return; // a magazine's title stays put
     const label = design.querySelector('.cover-design__label');
     const r = label.getBoundingClientRect();
     if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) return;
@@ -159,7 +183,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
   preview.addEventListener('pointercancel', endTitleDrag, { capture: true });
 
   design.addEventListener('keydown', (event) => {
-    if (!event.target.classList.contains('cover-design__label')) return;
+    if (!event.target.classList.contains('cover-design__label') || isMagazine(draft.cover)) return;
     const step = event.shiftKey ? 0.05 : 0.01;
     const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     if (!moves[event.key]) return;
@@ -201,12 +225,28 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
   // Show the draft's settings in the controls (at the start, and after a template)
   function showSettings() {
     check('font', draft.cover.font);
+    check('titleStyle', draft.cover.titleStyle);
+    $('input[name="issue"]').value = draft.cover.issue;
+    $('input[name="headline"]').value = draft.cover.headline;
+    showMagazineParts();
     check('material', draft.cover.material);
     check('color', draft.cover.color);
     check('pattern', draft.cover.pattern);
     markPatternBox();
     $('input[name="title-size"]').value = draft.cover.title.size;
     $('input[name="custom-color"]').value = toHex(draft.cover.color);
+  }
+  // A magazine: its small lines (empty: made up, shown as the hint), no dragging the title,
+  // no font choice, and the window card is the cover photo (no window shape)
+  function showMagazineParts() {
+    const magazine = isMagazine(draft.cover);
+    const auto = magazineLines({ name: draft.name, createdAt: binder.createdAt }, { ...draft.cover, issue: '', headline: '' });
+    $('input[name="issue"]').placeholder = auto.issue;
+    $('input[name="headline"]').placeholder = auto.headline;
+    $('.cover-editor__magazine-lines').hidden = !magazine;
+    $('.cover-editor__drag-hint').hidden = magazine;
+    $('.fonts').disabled = magazine;
+    $('.window-shapes').hidden = !draft.cover.window || magazine;
   }
   check('layout', draft.layout);
   check('shape', draft.cover.window?.shape ?? 'rounded');
@@ -222,6 +262,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     if (name === 'font') draft.cover.font = value;
     if (name === 'material') { draft.cover.material = value; markPatternBox(); }
     if (name === 'pattern') draft.cover.pattern = value;
+    if (name === 'titleStyle') { draft.cover.titleStyle = value; showMagazineParts(); }
     if (name === 'color' || name === 'custom-color') {
       draft.cover.color = value;
       if (name === 'custom-color') dialog.querySelectorAll('input[name="color"]').forEach((i) => { i.checked = false; });
@@ -229,6 +270,12 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     if (name === 'shape' && draft.cover.window) draft.cover.window.shape = value;
     drawDesign();
   });
+  for (const name of ['issue', 'headline']) {
+    $(`input[name="${name}"]`).addEventListener('input', (event) => {
+      draft.cover[name] = event.target.value.slice(0, LINE_MAX);
+      drawDesign();
+    });
+  }
   $('input[name="custom-color"]').addEventListener('input', (event) => {
     draft.cover.color = event.target.value;
     drawDesign();
@@ -242,7 +289,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     cardsBox.querySelectorAll('[role="radio"]').forEach((b) => {
       b.setAttribute('aria-checked', String((b.dataset.cardId ?? '') === current));
     });
-    $('.window-shapes').hidden = !draft.cover.window;
+    $('.window-shapes').hidden = !draft.cover.window || isMagazine(draft.cover);
   }
   function drawCardChoices() {
     const current = draft.cover.window?.cardId ?? null;
@@ -284,13 +331,13 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
       hint.textContent = 'Make a photocard first to show it in the window.';
       cardsBox.append(hint);
     }
-    $('.window-shapes').hidden = !draft.cover.window;
+    $('.window-shapes').hidden = !draft.cover.window || isMagazine(draft.cover);
   }
 
   // Templates: each shown as a small cover; tapping one puts its look on this cover (the
   // name, window card and pockets stay)
   for (const button of dialog.querySelectorAll('.cover-template')) {
-    decorateCover(button.querySelector('.cover-template__cover'), { name: '', cover: templateCover(button.dataset.template) });
+    decorateCover(button.querySelector('.cover-template__cover'), { name: 'Bias', cover: templateCover(button.dataset.template) });
     button.addEventListener('click', () => {
       if (busy) return; // not while saving
       const { stickers, ...look } = templateCover(button.dataset.template);
