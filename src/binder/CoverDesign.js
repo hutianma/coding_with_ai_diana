@@ -56,15 +56,20 @@ export const WINDOW_SHAPES = [
 export const COVER_PATTERNS = PATTERNS;
 export const patternShows = (cover) => cover.pattern !== 'plain' && cover.material !== 'furry';
 
-// The pattern's color: soft white on a dark cover; on a light one, white bands (gingham and
-// stripes: like real gingham, the color and white) or a deeper shade of the color
-function patternInk(hex, pattern) {
-  if (isDark(hex)) return 'rgba(255, 255, 255, 0.22)';
-  if (pattern === 'gingham' || pattern === 'stripes') return 'rgba(255, 255, 255, 0.42)';
+// The pattern's color, judged by how the cover looks (frosted: the color is mostly white):
+// soft white on a dark cover; white bands for gingham and stripes (like real gingham, the
+// color and white) unless the cover is nearly white already; otherwise a deeper shade.
+function patternInk(hex, pattern, material) {
   const n = parseInt(String(hex).replace('#', ''), 16);
   if (Number.isNaN(n)) return 'rgba(74, 42, 58, 0.18)';
-  const deeper = [16, 8, 0].map((shift) => Math.round(((n >> shift) & 255) * 0.62));
-  return `rgba(${deeper.join(', ')}, 0.38)`;
+  let rgb = [16, 8, 0].map((shift) => (n >> shift) & 255);
+  if (material === 'frosted') rgb = rgb.map((c) => c * 0.3 + 255 * 0.7);
+  const light = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+  const bands = pattern === 'gingham' || pattern === 'stripes';
+  if (light < 120) return 'rgba(255, 255, 255, 0.22)';
+  if (bands && light < 220) return 'rgba(255, 255, 255, 0.42)';
+  const deeper = rgb.map((c) => Math.round(c * 0.62));
+  return `rgba(${deeper.join(', ')}, ${bands ? 0.22 : 0.38})`; // bands double where they cross
 }
 
 // The title's position (its centre, as fractions of the cover) and size (1 = normal)
@@ -125,7 +130,7 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
   if (patternShows(cover)) {
     const pattern = document.createElement('span');
     pattern.className = 'cover-design__pattern';
-    pattern.style.background = patternBackground(cover.pattern, patternInk(cover.color, cover.pattern), { scale: 0.22, unit: 'cqi' });
+    pattern.style.background = patternBackground(cover.pattern, patternInk(cover.color, cover.pattern, cover.material), { scale: 0.22, unit: 'cqi' });
     parts.push(pattern);
   }
   parts.push(label);

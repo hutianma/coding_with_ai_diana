@@ -292,6 +292,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
   for (const button of dialog.querySelectorAll('.cover-template')) {
     decorateCover(button.querySelector('.cover-template__cover'), { name: '', cover: templateCover(button.dataset.template) });
     button.addEventListener('click', () => {
+      if (busy) return; // not while saving
       const { stickers, ...look } = templateCover(button.dataset.template);
       for (const image of stickerImages(draft.cover.stickers)) droppedImages.add(image);
       Object.assign(draft.cover, look);

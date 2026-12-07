@@ -196,7 +196,7 @@ body:has(.shelf-view) {
 
 /* What's on the cover (title, window, stickers) shows only when it faces you: tipped back,
    it would be squashed into scribbles */
-.shelf__cover > * {
+.shelf__cover > :not(.cover-design__pattern) {
   opacity: var(--up);
   transition: opacity 0.3s ease;
 }

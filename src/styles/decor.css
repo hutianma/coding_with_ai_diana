@@ -125,12 +125,18 @@
   pointer-events: none;
 }
 
-/* A pattern over the material (CoverDesign.js), under the title, window and stickers */
+/* A pattern over the material (CoverDesign.js), under the material's own details (stitching,
+   sheen: z-index 1, below) and the title, window and stickers */
 .cover-design__pattern {
   position: absolute;
+  z-index: 0;
   inset: 0;
   pointer-events: none;
 }
+
+.cover-design--pu::before,
+.cover-design--furry::before,
+.cover-design--pearl::before { z-index: 1; }
 
 /* Title: placed by its centre (left/top set in CoverDesign.js), so it can be dragged */
 .cover-design__label {
