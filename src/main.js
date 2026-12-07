@@ -13,6 +13,7 @@ import { pickPhotosForNewCards, editCard } from './workshop/Workshop.js';
 import { openMyCards, openMakeMenu, openChoiceMenu } from './workshop/MyCards.js';
 import { openBadgeWorkshop, openPolaroidWorkshop } from './merch/MerchWorkshop.js';
 import { openSleeveWorkshop } from './merch/SleeveWorkshop.js';
+import { openItaBagWorkshop } from './merch/ItaBagWorkshop.js';
 import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
 import { lightsMessage, openLightsMessage } from './decor/christmas.js';
 import { loadBackground, openBackgroundEditor, describeBackground } from './decor/background.js';
@@ -57,7 +58,7 @@ async function start() {
   for (const sleeve of Object.values(merch)) {
     if (sleeve.kind !== 'sleeve' || cards[sleeve.cardId]) continue;
     try {
-      await deleteMerch(binders, sleeve.id);
+      await deleteMerch(binders, sleeve.id, merch);
       delete merch[sleeve.id];
     } catch { /* try again next time */ }
   }
@@ -218,31 +219,34 @@ async function start() {
         if (kind === 'card') editCard(item, onSave);
         else if (item.kind === 'badge') openBadgeWorkshop({ existing: item, onSave: onSaveMerch });
         else if (item.kind === 'sleeve') openSleeveWorkshop({ existing: item, cards, onSave: onSaveMerch });
+        else if (item.kind === 'itabag') openItaBagWorkshop({ existing: item, cards, merch, onSave: onSaveMerch });
         else openPolaroidWorkshop({ existing: item, onSave: onSaveMerch });
       },
       onDelete: (kind, item) => (kind === 'card' ? onDelete(item) : onDeleteMerch(item)),
       deleteNote: (kind, item) => {
+        if (item.kind === 'itabag') return 'The things in it stay in your collection.';
         const count = kind === 'card' ? sleevesWith(item.id).length : 0;
         if (!count) return '';
         return count === 1 ? 'It\'s in a card sleeve, which will be deleted too.' : `It's in ${count} card sleeves, which will be deleted too.`;
       },
-      onMake: (shelfTab) => make({ cards: 'card', badges: 'badge', polaroids: 'polaroid', sleeves: 'sleeve' }[shelfTab]),
+      onMake: (shelfTab) => make({ cards: 'card', badges: 'badge', polaroids: 'polaroid', sleeves: 'sleeve', itabags: 'itabag' }[shelfTab]),
     });
   }
 
-  // Make something new: a photocard, badge, polaroid, card sleeve or journal page
+  // Make something new: a photocard, badge, polaroid, card sleeve, ita bag or journal page
   function make(kind) {
     if (kind === 'journal') newJournal();
     else if (kind === 'card') pickPhotosForNewCards(onSave);
     else if (kind === 'badge') openBadgeWorkshop({ onSave: onSaveMerch });
     else if (kind === 'sleeve') openSleeveWorkshop({ cards, onSave: onSaveMerch });
+    else if (kind === 'itabag') openItaBagWorkshop({ cards, merch, onSave: onSaveMerch });
     else openPolaroidWorkshop({ onSave: onSaveMerch });
   }
 
-  const SHELF_TABS = { badge: 'badges', polaroid: 'polaroids', sleeve: 'sleeves' };
+  const SHELF_TABS = { badge: 'badges', polaroid: 'polaroids', sleeve: 'sleeves', itabag: 'itabags' };
   const sleevesWith = (cardId) => Object.values(merch).filter((m) => m.kind === 'sleeve' && m.cardId === cardId);
 
-  // Badges, polaroids and sleeves live in My stuff; after saving, show them there
+  // Badges, polaroids, sleeves and ita bags live in My stuff; after saving, show them there
   async function onSaveMerch(item, previous) {
     await saveMerch(item);
     if (previous) {
@@ -256,7 +260,7 @@ async function start() {
 
   async function onDeleteMerch(item) {
     const wasOnAPage = isOnAPage(item.id);
-    await deleteMerch(binders, item.id);
+    await deleteMerch(binders, item.id, merch);
     releaseImage(item.image);
     releaseImage(item.caption);
     stickerImages(item.stickers ?? []).forEach(releaseImage);
@@ -296,7 +300,7 @@ async function start() {
   // Deleting a card also deletes the sleeves it's in (My stuff says so first)
   async function onDelete(card) {
     const sleeves = sleevesWith(card.id);
-    await deleteCard(binders, card.id, sleeves.map((m) => m.id));
+    await deleteCard(binders, card.id, sleeves.map((m) => m.id), merch);
     for (const sleeve of sleeves) {
       stickerImages(sleeve.stickers).forEach(releaseImage);
       delete merch[sleeve.id];

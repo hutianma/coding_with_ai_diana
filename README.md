@@ -4,7 +4,7 @@
 Turn the photos on your phone into your own digital fan merch (photocards, badges, polaroids), keep them in a 3D binder, and make pages pretty enough to share.
 
 > *Working title, so the name may change.*
-> **Status:** Phase 1 (single-player workshop) in progress.
+> **Status:** Phase 1 (single-player workshop) done (M0–M12); Phase 2 (making things with and for friends) planned.
 > The binder with 3D page turning is live: <https://hutianma.github.io/coding_with_ai_diana/>
 
 ---
@@ -87,8 +87,23 @@ Each milestone (M#) is one branch, built and reviewed as described in [WORKFLOW.
 | **M9: Card sleeves** | Pretty sleeves to show off a favourite card (toploaders, bunny fabric, plush animals, puffy leather, charms) | A card looks special on its own | ✅ Done |
 | **M10: Binder library** | Many binders (e.g. one per group or member) on a shelf you swipe through and pull a binder from | Switching binders feels fun | ✅ Done |
 | **M11: Themes** | A Theme switch on the shelf. Christmas (always dark, drifting snow, crayon trees, an alphabet wall of lights that spells your message, crayon stickers); a soft Korean-style Daily look (pen-doodle stickers, an earphone cord, little silver stars, our own bunny) with your own shelf background (a color or your photo, and a pattern); more cover colors, cover patterns and 8 cover templates | Switching the theme changes the whole app's mood | ✅ Done |
-| **M12: Ita bag** | Arrange badges and cards behind a bag's clear window | A bag you'd carry to a concert | ⬜ |
+| **M12: Ita bag** | Bags we draw (tote, backpack, crossbody, mini heart) in our colors; arrange badges, cards and polaroids behind the clear window on a fabric insert (neatly in rows, or freely); charms on the handle; kept in My stuff | A bag you'd carry to a concert | ✅ Done |
 | **Later** | DIY card backs (own image, stickers) · share/export images and videos · unboxing mini-game · how to show all your things in the app (e.g. a "my room" home screen) | — | ⬜ |
+
+### Phase 2: Together (with friends)
+Making things *with* and *for* a friend: a shared journal for the two of you, or a finished binder as a birthday present.
+
+| Milestone | Goal | Done when… | Status |
+|---|---|---|---|
+| **M13: Gift** | Wrap a binder as a gift file (photos included) and send it by AirDrop, Messages or email; your friend opens it in the app, unwraps it (paper, ribbon, a birthday note page) and keeps it on her shelf. No server: photos go only from your phone to hers. | A friend unwraps a binder you made | ⬜ |
+| **M14: Together** | Sign in with an email link; invite a friend to a binder; both of you edit it and see each other's changes; what each of you added has your own color. Photos in a shared binder are uploaded privately: only its members can see them, and they can be deleted completely. | Two phones decorate one binder | ⬜ |
+| **Later** | Gift links instead of files · seeing each other's fingers move live · notes on a page | — | ⬜ |
+
+### What form it takes
+- An **installable web app** (a PWA: "Add to Home Screen"), working on iPhone, Android and computers, updated the moment we merge. Not a WeChat mini program or a Xiaohongshu feature.
+- If it's loved and needs things only an app can do (home-screen widgets, "Add to Pocket Fandom" from Photos, the App Store), the same web app can be wrapped as a native app later instead of being rewritten.
+- A Photos editing extension ("make this photo a card") could be one more way in, but not the app itself.
+- **Backend (from M14):** a hosted service with accounts, a database, private photo storage and live updates (e.g. Supabase), on its free tier while it's friends using it.
 
 ### How we'll know Phase 1 works
 1. **Diana uses it herself for two weeks.** Does she keep coming back?
@@ -211,20 +226,21 @@ Only if Phase 1 shows people want it, and one step at a time:
 
 | Step | Idea |
 |---|---|
-| **Gift links** | Seal cards in an envelope and send a link; a friend unboxes it and keeps the cards. |
-| **Small circles** | Shared binders or collections for a group of friends in the same fandom. |
+| **Gift links** | Seal cards in an envelope and send a link; a friend unboxes it and keeps the cards. (First as a gift file: M13.) |
+| **Small circles** | Shared binders or collections for a group of friends in the same fandom. (First for two friends: M14.) |
 | **Online fan event** | Creators' booths with free limited items (无料): numbered copies ("No. 023 / 100"), creator notes, time-limited. |
 | **Fan creations** | Fan artists turn their own artwork into collectible cards, with permissions they choose (collect, download, remix). |
 | **Acrylic stands** | Cut the person out of a photo on the device and stand it on a clear acrylic base. |
 | **Native iOS app** | Real haptics, a Photos share-sheet "Add to Pocket Fandom", depth data from Portrait photos. |
 
-These need accounts, a backend and content moderation, so they're deliberately out of Phase 1.
+These need accounts, a backend and content moderation, so they're deliberately out of Phase 1. Phase 2 starts with the private, friends-only part (M13–M14); anything public still waits.
 
 ---
 
 ## 9. Privacy & content rules
 
 - **Your photos stay on your device.** Phase 1 has no accounts and no uploads.
+- **Phase 2 (M14):** photos are uploaded only when you put them in a binder shared with friends. They're private to that binder's members (never public or searchable), and removing them or the binder deletes them from the server. A gift (M13) goes straight from your phone to your friend's, through no server of ours.
 - The app is for **personal use**. When you share exports, respect photographers', artists' and agencies' rights, as fans already do when posting their collections.
 - **The repo only contains placeholder art**: no real people's photos and no copyrighted images or music.
 - Anything public in later phases will need upload rules, reporting and moderation first.

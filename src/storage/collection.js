@@ -158,21 +158,34 @@ export function saveMerch(item) {
   return writeMany([{ store: 'merch', value: item }]);
 }
 
-// Delete a badge, polaroid or sleeve, and take it off any journal page it was on
-export async function deleteMerch(binders, id) {
+// Delete a badge, polaroid, sleeve or ita bag, and take it off any journal page it was on
+// and out of any ita bag. merch: { id: thing } (the bags are in it; updated once saved).
+export async function deleteMerch(binders, id, merch = {}) {
   const matches = (item) => item.merchId === id;
   const changed = binders.filter((binder) => journalUses([binder], matches))
     .map((binder) => ({ binder, pages: withoutItems(binder, matches) }));
+  const bags = bagsWithout(merch, matches, [id]);
   await writeMany([
     ...changed.map(({ binder, pages }) => ({ store: 'binders', value: { ...binder, pages } })),
+    ...bags.map((bag) => ({ store: 'merch', value: bag })),
     { store: 'merch', deleteId: id },
   ]);
   for (const { binder, pages } of changed) binder.pages = pages; // only once it's safely saved
+  for (const bag of bags) merch[bag.id] = bag;
 }
 
-// Delete a card: empty its pocket, take it off any journal page it was on and out of any
-// cover window. The card sleeves it's in (sleeveIds) go too, as there'd be nothing in them.
-export async function deleteCard(binders, cardId, sleeveIds = []) {
+// Copies of the ita bags that have something matching in their window, with it taken out
+// (leaving out the bags in `skip`, which are being deleted)
+function bagsWithout(merch, matches, skip = []) {
+  return Object.values(merch)
+    .filter((bag) => bag.kind === 'itabag' && !skip.includes(bag.id) && (bag.items ?? []).some(matches))
+    .map((bag) => ({ ...bag, items: bag.items.filter((item) => !matches(item)) }));
+}
+
+// Delete a card: empty its pocket, take it off any journal page it was on, out of any
+// cover window and out of any ita bag (merch: { id: thing }, updated once saved). The card
+// sleeves it's in (sleeveIds) go too, as there'd be nothing in them.
+export async function deleteCard(binders, cardId, sleeveIds = [], merch = {}) {
   const sleeves = new Set(sleeveIds);
   const gone = (item) => item.cardId === cardId || sleeves.has(item.merchId);
   const changed = binders.filter((binder) => pageWith(binder, cardId) || journalUses([binder], gone) || binder.cover?.window?.cardId === cardId)
@@ -181,8 +194,10 @@ export async function deleteCard(binders, cardId, sleeveIds = []) {
       if (binder.cover?.window?.cardId === cardId) next.cover = { ...binder.cover, window: null };
       return { binder, next };
     });
+  const bags = bagsWithout(merch, gone, sleeveIds);
   await writeMany([
     ...changed.map(({ next }) => ({ store: 'binders', value: next })),
+    ...bags.map((bag) => ({ store: 'merch', value: bag })),
     { store: 'cards', deleteId: cardId },
     ...sleeveIds.map((id) => ({ store: 'merch', deleteId: id })),
   ]);
@@ -190,6 +205,7 @@ export async function deleteCard(binders, cardId, sleeveIds = []) {
     binder.pages = next.pages;
     if (next.cover !== binder.cover) binder.cover = next.cover;
   }
+  for (const bag of bags) merch[bag.id] = bag;
 }
 
 // Is anything matching on a journal page in any of these binders?

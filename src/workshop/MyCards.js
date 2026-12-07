@@ -1,4 +1,4 @@
-// "My stuff": everything you've made — photocards, badges, polaroids and card sleeves — on
+// "My stuff": everything you've made — photocards, badges, polaroids, card sleeves and ita bags — on
 // one shelf.
 // Tap something to pick it up; Edit and Delete under each.
 import { imageUrl } from '../cards/imageUrls.js';
@@ -7,6 +7,7 @@ import { openCardViewer } from '../cards/CardViewer.js';
 import { createBadge, badgeName } from '../merch/Badge.js';
 import { createPolaroid, polaroidName } from '../merch/Polaroid.js';
 import { createCardSleeve, sleeveName } from '../merch/CardSleeve.js';
+import { createItaBag, itaBagName } from '../merch/ItaBag.js';
 import { openMerchViewer } from '../merch/viewMerch.js';
 
 const TABS = [
@@ -14,8 +15,9 @@ const TABS = [
   { value: 'badges', name: 'Badges', empty: 'No badges yet.' },
   { value: 'polaroids', name: 'Polaroids', empty: 'No polaroids yet.' },
   { value: 'sleeves', name: 'Sleeves', empty: 'No card sleeves yet.' },
+  { value: 'itabags', name: 'Ita bags', empty: 'No ita bags yet.' },
 ];
-const TAB_KINDS = { badges: 'badge', polaroids: 'polaroid', sleeves: 'sleeve' };
+const TAB_KINDS = { badges: 'badge', polaroids: 'polaroid', sleeves: 'sleeve', itabags: 'itabag' };
 
 let lastTab = 'cards';
 
@@ -58,6 +60,7 @@ export function openMyCards({ cards, merch = {}, onEdit, onDelete, onMake, delet
       t.textContent = `${TABS.find((x) => x.value === t.dataset.tab).name}${count ? ` (${count})` : ''}`;
     });
     list.dataset.tab = current;
+    showChosenTab();
     const items = itemsFor(current);
     if (!items.length) {
       const info = TABS.find((t) => t.value === current);
@@ -79,7 +82,8 @@ export function openMyCards({ cards, merch = {}, onEdit, onDelete, onMake, delet
     const isCard = current === 'cards';
     const name = isCard ? (item.back?.text || `Card ${i + 1}`)
       : item.kind === 'badge' ? `${badgeName(item)} ${i + 1}`
-        : item.kind === 'sleeve' ? `${sleeveName(item)} ${i + 1}` : `${polaroidName(item)} ${i + 1}`;
+        : item.kind === 'sleeve' ? `${sleeveName(item)} ${i + 1}`
+          : item.kind === 'itabag' ? itaBagName(item, `Ita bag ${i + 1}`) : `${polaroidName(item)} ${i + 1}`;
     const li = document.createElement('li');
     li.className = 'my-cards__item';
     li.innerHTML = `
@@ -100,12 +104,13 @@ export function openMyCards({ cards, merch = {}, onEdit, onDelete, onMake, delet
     } else {
       thumb.classList.add(`my-cards__thumb--${item.kind}`);
       const art = item.kind === 'badge' ? createBadge(item)
-        : item.kind === 'sleeve' ? createCardSleeve(item, cards[item.cardId]) : createPolaroid(item);
+        : item.kind === 'sleeve' ? createCardSleeve(item, cards[item.cardId])
+          : item.kind === 'itabag' ? createItaBag(item, { cards, merch }) : createPolaroid(item);
       art.removeAttribute('role');
       art.removeAttribute('aria-label');
       thumb.append(art);
     }
-    thumb.addEventListener('click', () => (isCard ? openCardViewer(item, thumb) : openMerchViewer(item, thumb, { cards })));
+    thumb.addEventListener('click', () => (isCard ? openCardViewer(item, thumb) : openMerchViewer(item, thumb, { cards, merch })));
     li.querySelector('[data-action="edit"]').setAttribute('aria-label', `Edit ${name}`);
     li.querySelector('[data-action="delete"]').setAttribute('aria-label', `Delete ${name}`);
     const move = li.querySelector('[data-action="move"]');
@@ -176,8 +181,17 @@ export function openMyCards({ cards, merch = {}, onEdit, onDelete, onMake, delet
   });
 
   document.body.append(dialog);
+  // On a phone not every tab fits in the row: scroll it so the chosen one shows
+  function showChosenTab() {
+    const row = dialog.querySelector('.my-cards__tabs');
+    const tab = row.querySelector(`[data-tab="${current}"]`).getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    if (tab.left < box.left || tab.right > box.right) row.scrollLeft += tab.left - box.left - (box.width - tab.width) / 2;
+  }
+
   draw();
   dialog.showModal();
+  showChosenTab(); // (it can only be measured once it's open)
 }
 
 // "＋ New": choose what to make
@@ -190,6 +204,7 @@ export function openMakeMenu(onChoose) {
       { value: 'badge', html: `${icon('badge')}Badge` },
       { value: 'polaroid', html: `${icon('polaroid')}Polaroid` },
       { value: 'sleeve', html: `${icon('sleeve')}Card sleeve` },
+      { value: 'itabag', html: `${icon('itabag')}Ita bag` },
       { value: 'journal', html: `${icon('journal')}Journal page` },
     ],
     onChoose,

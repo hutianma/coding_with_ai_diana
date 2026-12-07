@@ -1,15 +1,17 @@
-// Pick up a badge, polaroid or card sleeve and look at it closely
+// Pick up a badge, polaroid, card sleeve or ita bag and look at it closely
 import { openViewer } from '../cards/CardViewer.js';
 import { createCardSleeve, sleeveName, sleeveRatio } from './CardSleeve.js';
 import { createCharmSwing } from './charmSwing.js';
 import { createBadge, createBadgeBack, badgeName } from './Badge.js';
 import { createPolaroid, createPolaroidBack, polaroidName, polaroidRatio } from './Polaroid.js';
+import { createItaBag, itaBagName, itaBagRatio } from './ItaBag.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-// cards: { id: card } (a sleeve shows the card inside it)
-export function openMerchViewer(item, from, { cards = {} } = {}) {
+// cards / merch: { id: thing } (a sleeve shows the card inside it; a bag, its things)
+export function openMerchViewer(item, from, { cards = {}, merch = {} } = {}) {
   if (item.kind === 'sleeve') return openSleeveViewer(item, from, cards[item.cardId]);
+  if (item.kind === 'itabag') return openItaBagViewer(item, from, { cards, merch });
   if (item.kind === 'badge') {
     const front = createBadge(item, { live: !reducedMotion.matches });
     const shaker = front.shaker; // only badges with a 流麻 fill
@@ -61,4 +63,28 @@ function openSleeveViewer(item, from, card) {
     onShake: swing ? (dx) => swing.push(dx) : null,
     onClose: () => { if (swing) swing.stop(); },
   });
+}
+
+// An ita bag: it hangs and sways a little (not with Reduce Motion: see itabag.css), its charms
+// swing when you tilt or shake it, and Flip shows the back
+function openItaBagViewer(item, from, things) {
+  const front = createItaBag(item, things);
+  const back = createItaBag(item, things, { side: 'back' });
+  front.removeAttribute('role');
+  back.removeAttribute('role');
+  const charms = [front, back].flatMap((el) => [...el.querySelectorAll('.ita-bag__charm')]);
+  const swing = charms.length && !reducedMotion.matches ? createCharmSwing(charms) : null;
+  const dialog = openViewer({
+    name: front.getAttribute('aria-label') ?? itaBagName(item),
+    shape: 'itabag',
+    ratio: itaBagRatio(item),
+    front,
+    back,
+    from,
+    onGravity: swing ? (x, y) => swing.setGravity(x, y) : null,
+    onShake: swing ? (dx) => swing.push(dx) : null,
+    onClose: () => { if (swing) swing.stop(); },
+  });
+  swing?.push(8); // lifted up: the charms swing a little
+  return dialog;
 }
