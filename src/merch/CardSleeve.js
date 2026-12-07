@@ -339,8 +339,9 @@ const CHARM_ART = {
   moon: `<path ${OUTLINE} fill="#d6c8ff" d="M26 38C15 40 10 52 15 61 20 70 32 72 38 66 28 66 21 58 22 50 22.5 45 24 41 26 38Z"/><circle cx="31" cy="44" r="2.2" fill="#fff6b8" ${OUTLINE}/>`,
 };
 
-// A ring and a little bead chain at the top, the charm below (viewBox 40 × 76)
-function charmSvg(name) {
+// A ring and a little bead chain at the top, the charm below (viewBox 40 × 76).
+// Also hung on ita bags (ItaBag.js).
+export function charmSvg(name) {
   const beads = [12, 17, 22, 27, 32].map((y) => `<circle cx="20" cy="${y}" r="1.7"/>`).join('');
   return `<svg class="card-sleeve__charm-art" viewBox="0 0 40 76" aria-hidden="true">
     <circle cx="20" cy="5" r="3.6" fill="none" stroke="#d9d4dc" stroke-width="1.6"/>
