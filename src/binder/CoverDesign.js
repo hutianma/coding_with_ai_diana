@@ -1,5 +1,6 @@
-// A binder's cover: material, color, title and font, a window showing one of your
-// cards, and stickers. Saved as binder.cover (settings, not a picture), so it can always
+// A binder's cover: material, color and pattern, the title (its font and style: plain, on
+// washi tape, a sticker, torn paper… or a whole magazine cover), a window showing one of
+// your cards (on a magazine cover: the cover photo), and stickers. Saved as binder.cover (settings, not a picture), so it can always
 // be edited again.
 import { imageUrl } from '../cards/imageUrls.js';
 import { createSticker } from '../decor/stickers.js';
@@ -72,12 +73,58 @@ function patternInk(hex, pattern, material) {
   return `rgba(${deeper.join(', ')}, ${bands ? 0.22 : 0.38})`; // bands double where they cross
 }
 
+// How the title looks. Journal styles: the title on something (tape, a sticker, paper…),
+// placed and dragged like before. Magazine styles: the whole cover becomes a magazine (the
+// window card as its photo, the name as its masthead, small lines of text around it).
+export const TITLE_STYLES = [
+  { value: 'simple', name: 'Simple' },
+  { value: 'washi', name: 'Washi stripes' },
+  { value: 'washiDots', name: 'Washi dots' },
+  { value: 'washiGingham', name: 'Washi gingham' },
+  { value: 'labelMaker', name: 'Label maker' },
+  { value: 'nameSticker', name: 'Name sticker' },
+  { value: 'tornPaper', name: 'Torn paper' },
+  { value: 'letters', name: 'Letter stickers' },
+  { value: 'ribbon', name: 'Ribbon' },
+  { value: 'puffy', name: 'Puffy' },
+  { value: 'stamp', name: 'Stamp' },
+  { value: 'kraftTag', name: 'Kraft tag' },
+];
+
+export const MAGAZINE_STYLES = [
+  { value: 'magFashion', name: 'Fashion' },
+  { value: 'magBold', name: 'Bold' },
+  { value: 'magY2k', name: 'Y2K' },
+  { value: 'magZine', name: 'Cut-out' },
+  { value: 'magMinimal', name: 'Minimal' },
+  { value: 'magNews', name: 'Newspaper' },
+  { value: 'magScript', name: 'Script' },
+  { value: 'magOutline', name: 'Outline' },
+];
+
+export const isMagazine = (cover) => MAGAZINE_STYLES.some((m) => m.value === cover.titleStyle);
+export const LINE_MAX = 40; // a magazine's small lines
+const LETTERS_MAX = 14; // longer names don't fit as letter stickers (they go on a name sticker)
+
+// A magazine's small lines: what you wrote, or made up from when the binder was made
+const SEASONS = ['Winter', 'Winter', 'Spring', 'Spring', 'Spring', 'Summer', 'Summer', 'Summer', 'Autumn', 'Autumn', 'Autumn', 'Winter'];
+export function magazineLines(binder, cover = coverOf(binder)) {
+  const made = new Date(binder.createdAt ?? Date.now());
+  return {
+    issue: cover.issue || `Vol. 01 · ${SEASONS[made.getMonth()]} ${made.getFullYear()}`,
+    headline: cover.headline || 'The photocard issue',
+  };
+}
+
 // The title's position (its centre, as fractions of the cover) and size (1 = normal)
 export const DEFAULT_TITLE = { x: 0.5, y: 0.17, size: 1 };
 export const TITLE_SIZE = { min: 0.6, max: 1.8 };
 
 export function defaultCover(color = COVER_COLORS[0].value) {
-  return { material: 'pastel', color, pattern: 'plain', font: 'rounded', title: { ...DEFAULT_TITLE }, window: null, stickers: [] };
+  return {
+    material: 'pastel', color, pattern: 'plain', font: 'rounded', titleStyle: 'simple', issue: '', headline: '',
+    title: { ...DEFAULT_TITLE }, window: null, stickers: [],
+  };
 }
 
 // The binder's cover settings, filling in anything missing (older binders had only a color)
@@ -86,6 +133,7 @@ export function coverOf(binder) {
   cover.material = RENAMED[cover.material] ?? cover.material;
   if (!MATERIALS.some((m) => m.value === cover.material)) cover.material = 'pastel';
   if (!PATTERNS.some((p) => p.value === cover.pattern)) cover.pattern = 'plain';
+  if (!TITLE_STYLES.some((t) => t.value === cover.titleStyle) && !isMagazine(cover)) cover.titleStyle = 'simple';
   // Covers saved before the title could move: above the window if there is one
   const startY = binder.cover?.window && !binder.cover?.title ? 0.1 : DEFAULT_TITLE.y;
   cover.title = { ...DEFAULT_TITLE, y: startY, ...(cover.title ?? {}) };
@@ -109,21 +157,15 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
   el.classList.toggle('cover-design--dark', isDark(cover.color));
 
   const windowCard = cover.window ? cards[cover.window.cardId] : null;
+  const magazine = isMagazine(cover);
+  el.classList.toggle('cover-design--magazine', magazine);
+  el.classList.toggle('cover-design--has-photo', magazine && !!windowCard?.front);
 
   const label = document.createElement('span');
   label.className = 'cover-design__label';
+  if (magazine) magazineTitle(label, binder, cover);
+  else journalTitle(label, binder.name, cover, count);
   placeTitle(label, cover.title);
-  const title = document.createElement('span');
-  title.className = 'cover-design__title';
-  title.style.fontFamily = fontCss(cover.font);
-  title.textContent = binder.name; // plain text, never HTML
-  label.append(title);
-  if (count) {
-    const small = document.createElement('span');
-    small.className = 'cover-design__count';
-    small.textContent = count;
-    label.append(small);
-  }
 
   const parts = [];
   // The pattern (sized by the cover's width, so it looks the same on a small or big cover)
@@ -136,7 +178,8 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
   parts.push(label);
   if (windowCard?.front) {
     const win = document.createElement('span');
-    win.className = `cover-design__window cover-design__window--${cover.window.shape ?? 'rounded'}`;
+    // On a magazine: the cover photo, filling the cover
+    win.className = `cover-design__window cover-design__window--${magazine ? 'photo' : cover.window.shape ?? 'rounded'}`;
     const img = document.createElement('img');
     img.alt = '';
     img.draggable = false;
@@ -152,6 +195,62 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
 
   el.prepend(...parts);
   return el;
+}
+
+// A journal-style title: the name (and the card count) on tape, a sticker, paper…
+function journalTitle(label, name, cover, count) {
+  let style = cover.titleStyle;
+  const letters = [...name];
+  if (style === 'letters' && letters.length > LETTERS_MAX) style = 'nameSticker';
+  label.classList.add(`cover-design__label--${style}`);
+  const title = document.createElement('span');
+  title.className = 'cover-design__title';
+  if (style !== 'labelMaker') title.style.fontFamily = fontCss(cover.font); // a label maker has its own letters
+  if (style === 'letters') {
+    // Each letter its own little sticker (plain text, never HTML)
+    title.append(...letters.map((char) => {
+      const tile = document.createElement('span');
+      tile.className = char.trim() ? 'cover-design__letter' : 'cover-design__letter cover-design__letter--space';
+      tile.textContent = char;
+      return tile;
+    }));
+    title.setAttribute('aria-label', name);
+  } else {
+    title.textContent = name; // plain text, never HTML
+  }
+  label.append(title);
+  if (count) {
+    const small = document.createElement('span');
+    small.className = 'cover-design__count';
+    small.textContent = count;
+    label.append(small);
+  }
+}
+
+// A magazine cover: the name as the masthead, the small lines, and each style's extras
+function magazineTitle(label, binder, cover) {
+  const style = cover.titleStyle;
+  label.classList.add('cover-design__label--magazine', `cover-design__mag--${style}`);
+  label.style.setProperty('--chars', Math.max(3, [...binder.name].length)); // a long name gets smaller
+  const { issue, headline } = magazineLines(binder, cover);
+  const part = (className, text = '') => {
+    const span = document.createElement('span');
+    span.className = className;
+    span.textContent = text; // plain text, never HTML
+    return span;
+  };
+  const mast = part('cover-design__title cover-design__mast');
+  if (style === 'magZine') {
+    // Every letter cut from a different page
+    mast.append(...[...binder.name].map((char) => part(char.trim() ? 'cover-design__cutout' : 'cover-design__cutout cover-design__cutout--space', char)));
+    mast.setAttribute('aria-label', binder.name);
+  } else {
+    mast.textContent = binder.name;
+  }
+  label.append(mast, part('cover-design__issue', issue), part('cover-design__headline', headline));
+  if (style === 'magY2k') label.append(part('cover-design__burst', 'NEW!'));
+  if (style === 'magMinimal') label.append(part('cover-design__big-number', '01'));
+  if (['magFashion', 'magBold', 'magOutline'].includes(style)) label.append(part('cover-design__barcode'));
 }
 
 // Put the title where it was dragged, at its size
