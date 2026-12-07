@@ -4,7 +4,7 @@
 Turn the photos on your phone into your own digital fan merch (photocards, badges, polaroids), keep them in a 3D binder, and make pages pretty enough to share.
 
 > *Working title, so the name may change.*
-> **Status:** Phase 1 (single-player workshop) nearly done; Phase 2 (making things with and for friends) planned.
+> **Status:** Phase 1 (single-player workshop) done (M0–M12); Phase 2 (making things with and for friends) planned.
 > The binder with 3D page turning is live: <https://hutianma.github.io/coding_with_ai_diana/>
 
 ---
@@ -87,7 +87,7 @@ Each milestone (M#) is one branch, built and reviewed as described in [WORKFLOW.
 | **M9: Card sleeves** | Pretty sleeves to show off a favourite card (toploaders, bunny fabric, plush animals, puffy leather, charms) | A card looks special on its own | ✅ Done |
 | **M10: Binder library** | Many binders (e.g. one per group or member) on a shelf you swipe through and pull a binder from | Switching binders feels fun | ✅ Done |
 | **M11: Themes** | A Theme switch on the shelf. Christmas (always dark, drifting snow, crayon trees, an alphabet wall of lights that spells your message, crayon stickers); a soft Korean-style Daily look (pen-doodle stickers, an earphone cord, little silver stars, our own bunny) with your own shelf background (a color or your photo, and a pattern); more cover colors, cover patterns and 8 cover templates | Switching the theme changes the whole app's mood | ✅ Done |
-| **M12: Ita bag** | Bags we draw (tote, backpack, crossbody, mini heart) in our colors; arrange badges, cards and polaroids behind the clear window on a fabric insert (neatly in rows, or freely); charms on the handle; kept in My stuff | A bag you'd carry to a concert | 🚧 In progress |
+| **M12: Ita bag** | Bags we draw (tote, backpack, crossbody, mini heart) in our colors; arrange badges, cards and polaroids behind the clear window on a fabric insert (neatly in rows, or freely); charms on the handle; kept in My stuff | A bag you'd carry to a concert | ✅ Done |
 | **Later** | DIY card backs (own image, stickers) · share/export images and videos · unboxing mini-game · how to show all your things in the app (e.g. a "my room" home screen) | — | ⬜ |
 
 ### Phase 2: Together (with friends)
