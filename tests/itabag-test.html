@@ -1,0 +1,247 @@
+<!--
+  Automated ita bag tests (M12): drawing each bag, Neat rows / Scatter, making a bag in the
+  app with a photocard and a badge in the window, charms, stickers, picking it up, editing,
+  and what deleting does.
+  Run:  python3 -m http.server 8765   (from the project folder)
+  Open: http://localhost:8765/tests/itabag-test.html  → every line should say PASS.
+  Uses made-up test pictures, never real photos. Runs with ?memory (no saved data touched).
+-->
+<!doctype html><meta charset="utf-8"><body>
+<h1>Ita bag tests</h1>
+<iframe id="f" style="width:390px;height:844px;border:0"></iframe>
+<pre id="out">running…</pre>
+<script type="module">
+import { createItaBag, itaBagOf, itaBagRatio, arrangeThings, thingSize, canShowInBag, describeItaBag, newItaBag, BAG_STYLES, MAX_CHARMS } from '/src/merch/ItaBag.js';
+import { deleteMerch, deleteCard } from '/src/storage/collection.js';
+
+const out = document.getElementById('out');
+const results = [];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const check = (name, ok, extra = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : '  ← ' + extra}`);
+let win, doc;
+
+async function until(test, ms = 8000) {
+  for (let t = 0; t < ms; t += 50) { if (test()) return true; await wait(50); }
+  return false;
+}
+
+function testPicture(hue) {
+  const c = document.createElement('canvas'); c.width = 900; c.height = 1300;
+  const g = c.getContext('2d'); g.fillStyle = `hsl(${hue} 80% 50%)`; g.fillRect(0, 0, 900, 1300);
+  return new Promise((r) => c.toBlob((b) => r(new File([b], 'p.png', { type: 'image/png' })), 'image/png'));
+}
+
+async function givePhoto(hue) {
+  await until(() => doc.querySelector('input.photo-picker'));
+  const input = doc.querySelector('input.photo-picker');
+  const dt = new win.DataTransfer();
+  dt.items.add(new win.File([await testPicture(hue)], 'p.png', { type: 'image/png' }));
+  input.files = dt.files;
+  input.dispatchEvent(new win.Event('change'));
+}
+
+async function makeCard(hue) {
+  doc.querySelector('[data-action="new"]').click(); doc.querySelector('[data-make="card"]').click();
+  await givePhoto(hue);
+  await until(() => doc.querySelector('.crop__img')?.naturalWidth > 0);
+  for (let i = 0; i < 3; i++) { doc.querySelector('dialog[open] .workshop__primary').click(); await wait(400); }
+  await until(() => !doc.querySelector('dialog[open]'));
+}
+
+async function makeBadge(hue) {
+  doc.querySelector('[data-action="new"]').click(); doc.querySelector('[data-make="badge"]').click();
+  await givePhoto(hue);
+  await until(() => doc.querySelector('.crop__img')?.naturalWidth > 0);
+  doc.querySelector('dialog[open] .workshop__primary').click();
+  await until(() => doc.querySelector('.badge-preview .badge'));
+  doc.querySelector('dialog[open] .workshop__primary').click();
+  await until(() => shelf(), 15000);
+  shelf().querySelector('.my-cards__close').click();
+  await until(() => !doc.querySelector('dialog[open]'));
+}
+
+const editor = () => doc.querySelector('dialog.ita-bag-editor[open]');
+const shelf = () => doc.querySelector('dialog.my-cards[open]');
+const pick = (name, value) => editor().querySelector(`input[name="${name}"][value="${value}"]`).click();
+const previewBag = () => editor().querySelector('.ita-bag-editor__preview .ita-bag');
+const windowPieces = () => editor().querySelectorAll('.ita-bag__window .sticker-layer .piece');
+
+try {
+  // ---------- Drawing ----------
+  const merch = {
+    b1: { id: 'b1', kind: 'badge', image: new Blob(), rim: '#f4f1ee' },
+    b2: { id: 'b2', kind: 'badge', image: new Blob(), rim: '#e8c872' },
+    p1: { id: 'p1', kind: 'polaroid', image: new Blob(), layout: 'single' },
+  };
+  const cards = { c1: { id: 'c1', front: new Blob(), back: { color: '#fff', pattern: 'plain', text: '' } } };
+  const things = { cards, merch };
+  const items = [
+    { id: 'i1', kind: 'merch', merchId: 'b1', x: 0.5, y: 0.5, scale: 1, rotation: 0 },
+    { id: 'i2', kind: 'merch', merchId: 'b2', x: 0.5, y: 0.5, scale: 1, rotation: 0 },
+    { id: 'i3', kind: 'card', cardId: 'c1', x: 0.5, y: 0.5, scale: 1, rotation: 0 },
+    { id: 'i4', kind: 'merch', merchId: 'p1', x: 0.5, y: 0.5, scale: 1, rotation: 0 },
+  ];
+  for (const style of BAG_STYLES) {
+    const el = createItaBag({ ...newItaBag(), style: style.value, items, charms: ['heart', 'star', 'bear'] }, things);
+    check(`${style.name}: a window with 4 things, the insert, glare and 3 charms`, el.classList.contains(`ita-bag--${style.value}`)
+      && el.querySelectorAll('.ita-bag__window .ita-bag__items .piece').length === 4 && !!el.querySelector('.ita-bag__glare')
+      && /radial-gradient/.test(el.querySelector('.ita-bag__window').style.background)
+      && el.querySelectorAll('.ita-bag__charm svg').length === 3);
+  }
+  const back = createItaBag({ ...newItaBag(), items, charms: ['heart'], stickers: [{ id: 's', kind: 'builtin', name: 'star', x: 0.5, y: 0.5, scale: 1, rotation: 0 }] }, things, { side: 'back' });
+  check('the back has no window or stickers, but the charm', !back.querySelector('.ita-bag__window') && !back.querySelector('.sticker') && !!back.querySelector('.ita-bag__charm'));
+  const odd = itaBagOf({ kind: 'itabag', style: 'nope', material: 'nope', color: 'red', insert: { pattern: 'nope' }, charms: ['heart', 'nope', 'star', 'bow', 'moon'] });
+  check('unknown settings fall back; at most 3 charms', odd.style === 'tote' && odd.material === 'pu' && /^#/.test(odd.color)
+    && odd.insert.pattern === 'plain' && odd.charms.join() === 'heart,star,bow' && MAX_CHARMS === 3);
+  check('a mini heart bag is drawn squarer than a backpack', itaBagRatio({ style: 'heart' }) > itaBagRatio({ style: 'backpack' }));
+  check('things look bigger in a mini bag', thingSize(items[0], things, 'heart').w > thingSize(items[0], things, 'tote').w);
+  const missing = [...items, { id: 'x', kind: 'merch', merchId: 'gone' }, { id: 'y', kind: 'merch', merchId: 'bag' }];
+  const withBag = { cards, merch: { ...merch, bag: { id: 'bag', kind: 'itabag' } } };
+  check('missing things and other bags aren\'t shown', !canShowInBag(missing[4], withBag) && !canShowInBag(missing[5], withBag) && canShowInBag(items[0], withBag));
+  check('screen readers hear what\'s in it', describeItaBag({ ...newItaBag(), name: 'Concert', items: missing }, withBag) === 'Concert: tote ita bag with 4 things in the window',
+    describeItaBag({ ...newItaBag(), items: missing }, withBag));
+
+  // Neat rows: inside the window, upright, not on top of each other
+  for (const style of BAG_STYLES) {
+    const rows = arrangeThings(items, things, style.value, 'rows');
+    const inside = rows.every((t) => t.x > 0 && t.x < 1 && t.y > 0 && t.y < 1 && t.rotation === 0);
+    const apart = rows.every((a, i) => rows.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) > 0.15));
+    check(`${style.name}: Neat rows keeps things upright, in the window and apart`, inside && apart && rows.length === 4, JSON.stringify(rows.map((t) => [t.x.toFixed(2), t.y.toFixed(2)])));
+  }
+  let n = 0;
+  const notRandom = () => [0.9, 0.1, 0.7, 0.3][n++ % 4];
+  const scattered = arrangeThings(items, things, 'tote', 'scatter', notRandom);
+  check('Scatter tilts things and keeps them in the window', scattered.some((t) => t.rotation !== 0) && scattered.every((t) => t.x >= 0 && t.x <= 1 && t.y >= 0 && t.y <= 1));
+  check('arranging makes copies (and leaves out missing things)', arrangeThings(missing, withBag, 'tote').length === 4 && items[0].x === 0.5);
+
+  // Deleting a badge takes it out of bags; deleting a card takes it (and its sleeves) out too
+  const store = { b1: merch.b1, s1: { id: 's1', kind: 'sleeve', cardId: 'c1' }, bag: { id: 'bag', kind: 'itabag', items: [...items, { id: 'i5', kind: 'merch', merchId: 's1' }] } };
+  await deleteMerch([], 'b1', store);
+  check('deleting a badge takes it out of the bag', store.bag.items.length === 4 && !store.bag.items.some((t) => t.merchId === 'b1'));
+  await deleteCard([], 'c1', ['s1'], store);
+  check('deleting a card takes it and its sleeve out of the bag', store.bag.items.map((t) => t.id).join() === 'i2,i4', store.bag.items.map((t) => t.id).join());
+  await deleteMerch([], 'bag', store);
+  check('deleting a bag leaves other things alone', store.b1 === merch.b1);
+
+  // ---------- In the app ----------
+  await new Promise((r) => { f.onload = r; f.src = '/index.html?memory&open'; });
+  win = f.contentWindow; doc = win.document;
+  win.requestAnimationFrame = (cb) => setTimeout(() => cb(win.performance.now()), 16);
+  win.cancelAnimationFrame = (id) => clearTimeout(id);
+  win.confirm = () => true;
+  await until(() => doc.querySelector('.book'), 20000);
+
+  doc.querySelector('[data-action="new"]').click(); await wait(100);
+  check('＋ New offers an ita bag', !!doc.querySelector('.make-menu [data-make="itabag"]'));
+  doc.querySelector('[data-make="itabag"]').click();
+  await until(() => editor());
+  check('with nothing made yet, it says what to make first', /Make a photocard first/.test(editor().textContent) && /Make a badge/.test(editor().textContent));
+  check('a new bag starts as a pink PU tote with a heart charm', doc.querySelector('#ita-bag-editor-title').textContent === 'New ita bag'
+    && previewBag().classList.contains('ita-bag--tote') && previewBag().classList.contains('ita-bag--pu') && previewBag().querySelectorAll('.ita-bag__charm').length === 1);
+  editor().querySelector('.ita-bag-editor__cancel').click();
+  await until(() => !editor());
+
+  await makeCard(0);
+  await makeBadge(200);
+
+  doc.querySelector('[data-action="new"]').click(); await wait(100);
+  doc.querySelector('[data-make="itabag"]').click();
+  await until(() => editor());
+  editor().querySelector('.journal-editor__thing--card').click();
+  editor().querySelector('.journal-editor__thing--badge').click();
+  check('tapping your card and badge puts them in the window', windowPieces().length === 2
+    && !!editor().querySelector('.ita-bag__window .piece--card .card') && !!editor().querySelector('.ita-bag__window .piece--badge .badge'));
+  editor().querySelector('[data-arrange="rows"]').click();
+  const placed = [...windowPieces()];
+  check('Neat rows stands them up side by side', placed.every((p) => /rotate\(0deg\)/.test(p.style.transform))
+    && placed[0].style.top === placed[1].style.top && placed[0].style.left !== placed[1].style.left, placed.map((p) => p.style.cssText).join(' | '));
+  editor().querySelector('[data-arrange="scatter"]').click();
+  check('Scatter tilts them', [...windowPieces()].some((p) => !/rotate\(0deg\)/.test(p.style.transform)));
+
+  pick('style', 'heart');
+  check('a mini heart bag keeps your things in its window', previewBag().classList.contains('ita-bag--heart') && windowPieces().length === 2);
+  pick('material', 'quilted');
+  pick('color', '#c9b6ff');
+  pick('insert-color', '#fff2c4');
+  pick('insert-pattern', 'stars');
+  check('material, color and the fabric inside show in the preview', previewBag().classList.contains('ita-bag--quilted')
+    && previewBag().style.getPropertyValue('--bag') === '#c9b6ff' && /fff2c4|255, 242, 196/.test(editor().querySelector('.ita-bag__window').style.background), editor().querySelector('.ita-bag__window').style.background);
+  pick('charm', 'star');
+  pick('charm', 'bow');
+  const moon = editor().querySelector('input[name="charm"][value="moon"]');
+  check('up to 3 charms hang on the handle', previewBag().querySelectorAll('.ita-bag__charm').length === 3 && moon.disabled);
+  pick('charm', 'heart');
+  check('taking one off lets you choose another', previewBag().querySelectorAll('.ita-bag__charm').length === 2 && !moon.disabled);
+
+  editor().querySelector('[data-sticker="heart"]').click();
+  const stickerTools = () => [...editor().querySelectorAll('.cover-editor__sticker-tools .sticker-tools')].filter((t) => !t.hidden).length;
+  check('a sticker goes on the bag (one set of tools showing)', editor().querySelectorAll('.ita-bag__stickers .sticker').length === 1 && stickerTools() === 1
+    && editor().querySelector('.ita-bag__stickers').classList.contains('is-active'));
+  windowPieces()[0].focus();
+  check('picking a thing in the window lets go of the sticker', stickerTools() === 1 && !editor().querySelector('.ita-bag__stickers').classList.contains('is-active')
+    && windowPieces()[0].classList.contains('is-selected'));
+  editor().querySelector('input[name="name"]').value = 'Concert bag';
+  editor().querySelector('input[name="name"]').dispatchEvent(new win.Event('input'));
+  editor().querySelector('.workshop__primary').click();
+  await until(() => shelf(), 5000);
+  check('saved: My stuff opens on the Ita bags tab', doc.querySelector('.my-cards__tab[aria-selected="true"]')?.dataset.tab === 'itabags'
+    && /Ita bags \(1\)/.test(doc.querySelector('.my-cards__tab[data-tab="itabags"]').textContent));
+  const thumb = doc.querySelector('.my-cards__thumb--itabag .ita-bag');
+  check('saved: a lilac quilted heart bag with 2 things, 2 charms and a sticker', thumb?.classList.contains('ita-bag--heart') && thumb.classList.contains('ita-bag--quilted')
+    && thumb.querySelectorAll('.ita-bag__items .piece').length === 2 && thumb.querySelectorAll('.ita-bag__charm').length === 2
+    && thumb.querySelectorAll('.ita-bag__stickers .sticker').length === 1);
+  check('it\'s called by its name', doc.querySelector('.my-cards__thumb--itabag').getAttribute('aria-label') === 'Pick up Concert bag');
+
+  // Pick it up: it hangs and sways; Flip shows the back
+  doc.querySelector('.my-cards__thumb--itabag').click();
+  await until(() => doc.querySelector('dialog.viewer[open]'));
+  const viewer = doc.querySelector('dialog.viewer[open]');
+  const shown = viewer.querySelector('.viewer__face--front .ita-bag');
+  const reduce = win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  check('picking it up shows the bag, front and back', viewer.classList.contains('viewer--shape-itabag') && !!shown?.querySelector('.ita-bag__window .piece--badge')
+    && !!viewer.querySelector('.viewer__face--back .ita-bag--back'));
+  check('it sways gently (not with Reduce Motion)', win.getComputedStyle(shown).animationName === (reduce ? 'none' : 'ita-bag-sway'), win.getComputedStyle(shown).animationName);
+  check('the viewer says what\'s in it', /Concert bag: mini heart ita bag with 2 things/.test(viewer.getAttribute('aria-label')), viewer.getAttribute('aria-label'));
+  viewer.querySelector('.viewer__close').click();
+  await until(() => !doc.querySelector('dialog.viewer[open]'), 3000);
+
+  // Edit: Cancel keeps it; Save changes it
+  doc.querySelector('.my-cards__item [data-action="edit"]').click();
+  await until(() => editor());
+  check('Edit opens it with its settings', doc.querySelector('#ita-bag-editor-title').textContent === 'Edit ita bag'
+    && editor().querySelector('input[name="style"]:checked')?.value === 'heart' && editor().querySelector('input[name="name"]').value === 'Concert bag'
+    && windowPieces().length === 2 && editor().querySelectorAll('input[name="charm"]:checked').length === 2);
+  pick('style', 'backpack');
+  editor().querySelector('.ita-bag-editor__cancel').click();
+  await until(() => !editor());
+  doc.querySelector('[data-action="list"]').click();
+  await until(() => shelf());
+  check('Cancel keeps it a heart bag', !!doc.querySelector('.my-cards__thumb--itabag .ita-bag--heart'));
+  doc.querySelector('.my-cards__item [data-action="edit"]').click();
+  await until(() => editor());
+  pick('style', 'backpack');
+  editor().querySelector('.workshop__primary').click();
+  await until(() => shelf(), 5000);
+  check('Save after editing keeps the change (one bag, now a backpack)', doc.querySelectorAll('.my-cards__item').length === 1 && !!doc.querySelector('.my-cards__thumb--itabag .ita-bag--backpack'));
+
+  // Deleting the badge takes it out of the bag
+  doc.querySelector('.my-cards__tab[data-tab="badges"]').click();
+  doc.querySelector('.my-cards__item [data-action="delete"]').click();
+  await until(() => /No badges yet/.test(doc.querySelector('.my-cards__list').textContent));
+  doc.querySelector('.my-cards__tab[data-tab="itabags"]').click();
+  check('deleting the badge takes it out of the bag', doc.querySelectorAll('.my-cards__thumb--itabag .ita-bag__items .piece').length === 1);
+
+  // Deleting the bag keeps the card (and says so)
+  let question = '';
+  win.confirm = (q) => { question = q; return true; };
+  doc.querySelector('.my-cards__item [data-action="delete"]').click();
+  await until(() => /No ita bags yet/.test(doc.querySelector('.my-cards__list').textContent));
+  check('deleting the bag says the things stay', /Delete "Concert bag"\? The things in it stay in your collection/.test(question), question);
+  doc.querySelector('.my-cards__tab[data-tab="cards"]').click();
+  check('the card is still in My stuff', doc.querySelectorAll('.my-cards__item').length === 1);
+} catch (e) {
+  results.push('ERROR ' + e.stack);
+}
+out.textContent = results.join('\n');
+out.dataset.done = 1;
+</script>
