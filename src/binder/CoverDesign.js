@@ -25,6 +25,14 @@ export const COVER_COLORS = [
   { value: '#ffe08a', name: 'Butter' },
   { value: '#f7f3ee', name: 'Cream' },
   { value: '#2b2230', name: 'Black' },
+  // Soft Korean colors (like the Daily theme)
+  { value: '#e3c3ca', name: 'Gray pink' },
+  { value: '#c5d6a8', name: 'Matcha' },
+  { value: '#d9d2ea', name: 'Lavender' },
+  { value: '#e6d3bf', name: 'Milk tea' },
+  { value: '#cfd2d8', name: 'Silver' },
+  { value: '#7d4e6d', name: 'Plum' },
+  { value: '#4a4650', name: 'Charcoal' },
 ];
 
 // Fonts already on phones and computers (nothing to download)
