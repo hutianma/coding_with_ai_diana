@@ -1,5 +1,6 @@
 <!--
-  Automated cover-design tests (M7): the cover editor, stickers and saving.
+  Automated cover-design tests (M7, M11): the cover editor, stickers and saving; cover
+  patterns and templates (also for a new binder).
   Run:  python3 -m http.server 8765   (from the project folder)
   Open: http://localhost:8765/tests/cover-test.html  → every line should say PASS.
   Uses made-up test pictures, never real photos. Runs with ?memory (no saved data touched).
@@ -9,7 +10,8 @@
 <iframe id="f" style="width:390px;height:844px;border:0"></iframe>
 <pre id="out">running…</pre>
 <script type="module">
-import { coverOf, defaultCover } from '/src/binder/CoverDesign.js';
+import { coverOf, defaultCover, COVER_COLORS } from '/src/binder/CoverDesign.js';
+import { COVER_TEMPLATES } from '/src/binder/coverTemplates.js';
 import { builtinUrl, BUILTIN_STICKERS } from '/src/decor/stickers.js';
 import { furTexture } from '/src/binder/furTexture.js';
 import { decorateCover } from '/src/binder/CoverDesign.js';
@@ -52,6 +54,15 @@ try {
   check('furry covers get a strand-by-strand fur texture (made once per color)', fur.startsWith('url("data:image/png') && furTexture('#f7c6d9') === fur && furTexture('#c9b6ff') !== fur);
   const furryEl = decorateCover(document.createElement('div'), { name: 'x', cover: { material: 'furry', color: '#f7c6d9', stickers: [] } });
   check('…and the cover uses it', furryEl.classList.contains('cover-design--furry') && furryEl.style.getPropertyValue('--fur') === fur);
+  check('covers without a pattern (or an unknown one) are plain', coverOf({}).pattern === 'plain' && coverOf({ cover: { pattern: 'zigzag' } }).pattern === 'plain');
+  const dotted = decorateCover(document.createElement('div'), { name: 'x', cover: { material: 'pastel', color: '#f2b8cc', pattern: 'dots', stickers: [] } });
+  check('a pattern is drawn over the cover, sized to the cover', dotted.querySelector('.cover-design__pattern')?.style.background.includes('radial-gradient')
+    && dotted.querySelector('.cover-design__pattern').style.background.includes('cqi'));
+  const furryDots = decorateCover(document.createElement('div'), { name: 'x', cover: { material: 'furry', color: '#f7c6d9', pattern: 'dots', stickers: [] } });
+  check('…but not on fur', !furryDots.querySelector('.cover-design__pattern'));
+  check('more cover colors (14, with plum, matcha and milk tea)', COVER_COLORS.length === 14 && ['Plum', 'Matcha', 'Milk tea'].every((n) => COVER_COLORS.some((c) => c.name === n)));
+  check('8 templates, every sticker in them exists', COVER_TEMPLATES.length === 8
+    && COVER_TEMPLATES.every((t) => t.stickers.every(([name]) => BUILTIN_STICKERS[name])), COVER_TEMPLATES.flatMap((t) => t.stickers.map(([n]) => n)).filter((n) => !BUILTIN_STICKERS[n]).join());
   check('every built-in sticker makes an image', Object.keys(BUILTIN_STICKERS).every((k) => builtinUrl(k).startsWith('data:image/svg+xml')));
 
   // ---------- Make a card so the window has something to show ----------
@@ -205,6 +216,49 @@ try {
   coverFace().click();
   await until(() => doc.querySelector('.page-nav__label').textContent.startsWith('Page'), 3000);
   check('the decorated cover still opens the binder', doc.querySelector('.page-nav__label').textContent.startsWith('Page 1 of'));
+
+  // ---------- Patterns and templates ----------
+  doc.querySelector('.toolbar__back').click();
+  await until(() => !doc.querySelector('.toolbar__edit').hidden, 3000);
+  doc.querySelector('.toolbar__edit').click();
+  await until(() => editor());
+  check('the editor offers 6 patterns', editor().querySelectorAll('input[name="pattern"]').length === 6);
+  set('material', 'furry');
+  check('patterns are greyed out on fur', editor().querySelector('.cover-editor__patterns').disabled);
+  set('material', 'pastel');
+  set('pattern', 'hearts');
+  check('choosing a pattern shows it on the preview', !editor().querySelector('.cover-editor__patterns').disabled
+    && editor().querySelector('.cover-editor__design .cover-design__pattern')?.style.background.includes('data:image/svg'));
+  const templates = [...editor().querySelectorAll('.cover-template')];
+  check('a row of 8 templates, each shown as a small cover', templates.length === 8 && templates.every((t) => t.querySelector('.cover-design')));
+  const nameBefore = editor().querySelector('input[name="name"]').value;
+  editor().querySelector('[data-template="plumNight"]').click();
+  await wait(50);
+  const checked = (name) => editor().querySelector(`input[name="${name}"]:checked`)?.value;
+  check('a template sets the look (Plum Night: plum PU leather, stars, elegant font)', checked('material') === 'pu' && checked('color') === '#7d4e6d'
+    && checked('pattern') === 'stars' && checked('font') === 'elegant' && editor().querySelector('.cover-editor__design').classList.contains('cover-design--pu'),
+    `${checked('material')} ${checked('color')} ${checked('pattern')} ${checked('font')}`);
+  check('…and its stickers, keeping the name', editor().querySelectorAll('.cover-editor__preview .sticker').length === 2
+    && editor().querySelector('input[name="name"]').value === nameBefore);
+  editor().querySelector('.workshop__primary').click();
+  await until(() => !editor());
+  check('saved: the template\'s cover', coverFace().classList.contains('cover-design--pu') && !!coverFace().querySelector('.cover-design__pattern')
+    && coverFace().querySelectorAll('.sticker').length === 2);
+
+  // A new binder can start from a template too
+  doc.querySelector('.toolbar__shelf').click();
+  await until(() => doc.querySelector('.shelf__new'));
+  doc.querySelector('.shelf__new').click();
+  await wait(300);
+  if (!editor()) doc.querySelector('.shelf__new').click(); // the first tap may only take it out of the stack
+  await until(() => editor());
+  check('making a new binder: the templates come first', editor().querySelector('.cover-editor__controls').firstElementChild.classList.contains('cover-editor__templates'));
+  editor().querySelector('[data-template="crayonTree"]').click();
+  editor().querySelector('.workshop__primary').click();
+  await until(() => !editor() && doc.querySelector('.book'), 5000);
+  await wait(500);
+  check('…and the new binder has it (Crayon Tree: dark green, dots, the crayon tree)', coverFace().classList.contains('cover-design--dark')
+    && !!coverFace().querySelector('.cover-design__pattern') && [...coverFace().querySelectorAll('.sticker')].some((el) => el.dataset.name === 'Christmas tree sticker'));
 } catch (e) {
   results.push('ERROR ' + e.stack);
 }
