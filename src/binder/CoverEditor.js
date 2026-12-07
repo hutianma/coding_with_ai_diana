@@ -1,6 +1,6 @@
 // Design your binder's cover: name and font, material and color, a window with one
 // of your cards, and stickers. A live preview at the top; Save keeps it, Cancel doesn't.
-import { decorateCover, coverOf, placeTitle, MATERIALS, COVER_COLORS, FONTS, WINDOW_SHAPES, TITLE_SIZE } from './CoverDesign.js';
+import { decorateCover, coverOf, placeTitle, MATERIALS, COVER_COLORS, COVER_PATTERNS, FONTS, WINDOW_SHAPES, TITLE_SIZE } from './CoverDesign.js';
 import { createStickerLayer } from '../decor/StickerLayer.js';
 import { createStickerPalette } from '../decor/stickerPalette.js';
 import { stickerImages } from '../decor/stickers.js';
@@ -72,6 +72,11 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
           <label class="swatch swatch--custom" title="Any color">
             <input type="color" name="custom-color" aria-label="Any color">
           </label>
+        </fieldset>
+        <fieldset class="patterns cover-editor__patterns">
+          <legend>Pattern <small class="cover-editor__pattern-note">(not on fur)</small></legend>
+          ${COVER_PATTERNS.map((p) => `
+            <label class="pattern"><input type="radio" name="pattern" value="${p.value}"><span>${p.label}</span></label>`).join('')}
         </fieldset>
         <fieldset class="cover-editor__window">
           <legend>Window</legend>
@@ -178,6 +183,11 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
   check('font', draft.cover.font);
   check('material', draft.cover.material);
   check('color', draft.cover.color);
+  check('pattern', draft.cover.pattern);
+  // Fur hides patterns: the choice waits until another material
+  const patternBox = $('.cover-editor__patterns');
+  const markPatternBox = () => { patternBox.disabled = draft.cover.material === 'furry'; };
+  markPatternBox();
   check('shape', draft.cover.window?.shape ?? 'rounded');
   $('input[name="title-size"]').value = draft.cover.title.size;
   $('input[name="title-size"]').addEventListener('input', (event) => {
@@ -190,7 +200,8 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     const { name, value } = event.target;
     if (name === 'layout') draft.layout = value;
     if (name === 'font') draft.cover.font = value;
-    if (name === 'material') draft.cover.material = value;
+    if (name === 'material') { draft.cover.material = value; markPatternBox(); }
+    if (name === 'pattern') draft.cover.pattern = value;
     if (name === 'color' || name === 'custom-color') {
       draft.cover.color = value;
       if (name === 'custom-color') dialog.querySelectorAll('input[name="color"]').forEach((i) => { i.checked = false; });

@@ -19,9 +19,10 @@ function tile(size, shapes) {
 const heart = (x, y, color) => `<path fill="${color}" transform="translate(${x} ${y})" d="M0 4 C-5 0 -6 -3 -4 -5 C-2 -7 0 -5 0 -3 C0 -5 2 -7 4 -5 C6 -3 5 0 0 4Z"/>`;
 const sparkle = (x, y, r, color) => `<path fill="${color}" d="M${x} ${y - r} Q${x + r * 0.2} ${y - r * 0.2} ${x + r} ${y} Q${x + r * 0.2} ${y + r * 0.2} ${x} ${y + r} Q${x - r * 0.2} ${y + r * 0.2} ${x - r} ${y} Q${x - r * 0.2} ${y - r * 0.2} ${x} ${y - r}Z"/>`;
 
-// The layers of the pattern `name` in `color`: [{ image, size, position }]
-function layers(name, color, scale) {
-  const px = (n) => `${+(n * scale).toFixed(2)}px`;
+// The layers of the pattern `name` in `color`: [{ image, size, position }]. Sizes are in
+// px times scale, or in another unit (e.g. 'cqi': a share of the cover's width).
+function layers(name, color, scale, unit = 'px') {
+  const px = (n) => `${+(n * scale).toFixed(3)}${unit}`;
   switch (name) {
     case 'dots': {
       const dot = `radial-gradient(circle, ${color} ${px(2.2)}, transparent ${px(2.8)})`;
@@ -56,6 +57,6 @@ export function patternLayers(name, color, scale = 1) {
 }
 
 // A whole CSS background: the pattern over `under` (e.g. a color or a gradient)
-export function patternBackground(name, color, { scale = 1, under = 'transparent' } = {}) {
-  return [...layers(name, color, scale).map((l) => `${l.image} ${l.position} / ${l.size}`), under].join(', ');
+export function patternBackground(name, color, { scale = 1, unit = 'px', under = 'transparent' } = {}) {
+  return [...layers(name, color, scale, unit).map((l) => `${l.image} ${l.position} / ${l.size}`), under].join(', ');
 }

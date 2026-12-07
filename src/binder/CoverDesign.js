@@ -4,6 +4,7 @@
 import { imageUrl } from '../cards/imageUrls.js';
 import { createSticker } from '../decor/stickers.js';
 import { furTexture, FUR_TILE_CSS } from './furTexture.js';
+import { PATTERNS, patternBackground } from '../decor/patterns.js';
 
 export const MATERIALS = [
   { value: 'pastel', name: 'Pastel' },
@@ -51,12 +52,27 @@ export const WINDOW_SHAPES = [
   { value: 'arch', name: 'Arch' },
 ];
 
+// Patterns over the cover (patterns.js). Not on fur (it would hide them).
+export const COVER_PATTERNS = PATTERNS;
+export const patternShows = (cover) => cover.pattern !== 'plain' && cover.material !== 'furry';
+
+// The pattern's color: soft white on a dark cover; on a light one, white bands (gingham and
+// stripes: like real gingham, the color and white) or a deeper shade of the color
+function patternInk(hex, pattern) {
+  if (isDark(hex)) return 'rgba(255, 255, 255, 0.22)';
+  if (pattern === 'gingham' || pattern === 'stripes') return 'rgba(255, 255, 255, 0.42)';
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  if (Number.isNaN(n)) return 'rgba(74, 42, 58, 0.18)';
+  const deeper = [16, 8, 0].map((shift) => Math.round(((n >> shift) & 255) * 0.62));
+  return `rgba(${deeper.join(', ')}, 0.38)`;
+}
+
 // The title's position (its centre, as fractions of the cover) and size (1 = normal)
 export const DEFAULT_TITLE = { x: 0.5, y: 0.17, size: 1 };
 export const TITLE_SIZE = { min: 0.6, max: 1.8 };
 
 export function defaultCover(color = COVER_COLORS[0].value) {
-  return { material: 'pastel', color, font: 'rounded', title: { ...DEFAULT_TITLE }, window: null, stickers: [] };
+  return { material: 'pastel', color, pattern: 'plain', font: 'rounded', title: { ...DEFAULT_TITLE }, window: null, stickers: [] };
 }
 
 // The binder's cover settings, filling in anything missing (older binders had only a color)
@@ -64,6 +80,7 @@ export function coverOf(binder) {
   const cover = { ...defaultCover(binder.coverColor), ...(binder.cover ?? {}) };
   cover.material = RENAMED[cover.material] ?? cover.material;
   if (!MATERIALS.some((m) => m.value === cover.material)) cover.material = 'pastel';
+  if (!PATTERNS.some((p) => p.value === cover.pattern)) cover.pattern = 'plain';
   // Covers saved before the title could move: above the window if there is one
   const startY = binder.cover?.window && !binder.cover?.title ? 0.1 : DEFAULT_TITLE.y;
   cover.title = { ...DEFAULT_TITLE, y: startY, ...(cover.title ?? {}) };
@@ -103,7 +120,15 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
     label.append(small);
   }
 
-  const parts = [label];
+  const parts = [];
+  // The pattern (sized by the cover's width, so it looks the same on a small or big cover)
+  if (patternShows(cover)) {
+    const pattern = document.createElement('span');
+    pattern.className = 'cover-design__pattern';
+    pattern.style.background = patternBackground(cover.pattern, patternInk(cover.color, cover.pattern), { scale: 0.22, unit: 'cqi' });
+    parts.push(pattern);
+  }
+  parts.push(label);
   if (windowCard?.front) {
     const win = document.createElement('span');
     win.className = `cover-design__window cover-design__window--${cover.window.shape ?? 'rounded'}`;

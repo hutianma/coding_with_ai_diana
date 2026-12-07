@@ -125,6 +125,13 @@
   pointer-events: none;
 }
 
+/* A pattern over the material (CoverDesign.js), under the title, window and stickers */
+.cover-design__pattern {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 /* Title: placed by its centre (left/top set in CoverDesign.js), so it can be dragged */
 .cover-design__label {
   position: absolute;
@@ -401,3 +408,7 @@
   .cover-editor__stage { position: sticky; top: 0; }
   .cover-editor__preview { width: min(260px, (100svh - 260px) / 1.45); }
 }
+
+/* Pattern choices: greyed out on fur, saying why */
+.cover-editor__patterns:disabled { opacity: 0.5; }
+.cover-editor__patterns:not(:disabled) .cover-editor__pattern-note { display: none; }
