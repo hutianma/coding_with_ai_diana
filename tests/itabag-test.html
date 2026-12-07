@@ -186,6 +186,9 @@ try {
   await until(() => shelf(), 5000);
   check('saved: My stuff opens on the Ita bags tab', doc.querySelector('.my-cards__tab[aria-selected="true"]')?.dataset.tab === 'itabags'
     && /Ita bags \(1\)/.test(doc.querySelector('.my-cards__tab[data-tab="itabags"]').textContent));
+  const tabRect = doc.querySelector('.my-cards__tab[data-tab="itabags"]').getBoundingClientRect();
+  const rowRect = doc.querySelector('.my-cards__tabs').getBoundingClientRect();
+  check('the Ita bags tab is scrolled into view on a phone', tabRect.left >= rowRect.left - 1 && tabRect.right <= rowRect.right + 1, `${tabRect.left}-${tabRect.right} in ${rowRect.left}-${rowRect.right}`);
   const thumb = doc.querySelector('.my-cards__thumb--itabag .ita-bag');
   check('saved: a lilac quilted heart bag with 2 things, 2 charms and a sticker', thumb?.classList.contains('ita-bag--heart') && thumb.classList.contains('ita-bag--quilted')
     && thumb.querySelectorAll('.ita-bag__items .piece').length === 2 && thumb.querySelectorAll('.ita-bag__charm').length === 2

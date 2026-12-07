@@ -60,6 +60,7 @@ export function openMyCards({ cards, merch = {}, onEdit, onDelete, onMake, delet
       t.textContent = `${TABS.find((x) => x.value === t.dataset.tab).name}${count ? ` (${count})` : ''}`;
     });
     list.dataset.tab = current;
+    showChosenTab();
     const items = itemsFor(current);
     if (!items.length) {
       const info = TABS.find((t) => t.value === current);
@@ -180,8 +181,17 @@ export function openMyCards({ cards, merch = {}, onEdit, onDelete, onMake, delet
   });
 
   document.body.append(dialog);
+  // On a phone not every tab fits in the row: scroll it so the chosen one shows
+  function showChosenTab() {
+    const row = dialog.querySelector('.my-cards__tabs');
+    const tab = row.querySelector(`[data-tab="${current}"]`).getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    if (tab.left < box.left || tab.right > box.right) row.scrollLeft += tab.left - box.left - (box.width - tab.width) / 2;
+  }
+
   draw();
   dialog.showModal();
+  showChosenTab(); // (it can only be measured once it's open)
 }
 
 // "＋ New": choose what to make
