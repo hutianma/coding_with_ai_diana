@@ -1,6 +1,6 @@
 <!--
   Automated cover-design tests (M7, M11): the cover editor, stickers and saving; cover
-  patterns and templates (also for a new binder).
+  patterns and templates (also for a new binder); title styles and magazine covers.
   Run:  python3 -m http.server 8765   (from the project folder)
   Open: http://localhost:8765/tests/cover-test.html  → every line should say PASS.
   Uses made-up test pictures, never real photos. Runs with ?memory (no saved data touched).
@@ -60,8 +60,24 @@ try {
     && dotted.querySelector('.cover-design__pattern').style.background.includes('cqi'));
   const furryDots = decorateCover(document.createElement('div'), { name: 'x', cover: { material: 'furry', color: '#f7c6d9', pattern: 'dots', stickers: [] } });
   check('…but not on fur', !furryDots.querySelector('.cover-design__pattern'));
+  // Title styles
+  const titled = (cover, name = 'Bias', cards = {}) => decorateCover(document.createElement('div'), { name, createdAt: new Date(2026, 11, 6).getTime(), cover: { stickers: [], ...cover } }, cards);
+  check('a cover with an unknown title style gets the simple one', coverOf({ cover: { titleStyle: 'neon' } }).titleStyle === 'simple' && coverOf({}).titleStyle === 'simple');
+  check('the title on washi tape', titled({ titleStyle: 'washi' }).querySelector('.cover-design__label--washi .cover-design__title').textContent === 'Bias');
+  const lettered = titled({ titleStyle: 'letters' }, 'B&<i>');
+  check('letter stickers: one sticker a letter (as plain text)', lettered.querySelectorAll('.cover-design__letter').length === 5 && !lettered.querySelector('i')
+    && lettered.querySelector('.cover-design__title').getAttribute('aria-label') === 'B&<i>');
+  check('…a long name goes on a name sticker instead', !!titled({ titleStyle: 'letters' }, 'A very long binder name').querySelector('.cover-design__label--nameSticker'));
+  const mag = titled({ titleStyle: 'magFashion', headline: 'Winter <b>love</b>' });
+  check('a magazine cover: the name as masthead, its small lines (made up, or yours, as plain text)', mag.classList.contains('cover-design--magazine')
+    && mag.querySelector('.cover-design__mast').textContent === 'Bias' && mag.querySelector('.cover-design__issue').textContent === 'Vol. 01 · Winter 2026'
+    && mag.querySelector('.cover-design__headline').textContent === 'Winter <b>love</b>' && !mag.querySelector('b'));
+  const photoBlob = await testPicture(120);
+  const magPhoto = titled({ titleStyle: 'magY2k', window: { cardId: 'c', shape: 'heart' } }, 'Bias', { c: { front: photoBlob } });
+  check('…its window card is the cover photo, filling the cover', magPhoto.classList.contains('cover-design--has-photo') && !!magPhoto.querySelector('.cover-design__window--photo img')
+    && !magPhoto.querySelector('.cover-design__window--heart') && !!magPhoto.querySelector('.cover-design__burst'));
   check('more cover colors (14, with plum, matcha and milk tea)', COVER_COLORS.length === 14 && ['Plum', 'Matcha', 'Milk tea'].every((n) => COVER_COLORS.some((c) => c.name === n)));
-  check('8 templates, every sticker in them exists', COVER_TEMPLATES.length === 8
+  check('10 templates, every sticker in them exists', COVER_TEMPLATES.length === 10
     && COVER_TEMPLATES.every((t) => t.stickers.every(([name]) => BUILTIN_STICKERS[name])), COVER_TEMPLATES.flatMap((t) => t.stickers.map(([n]) => n)).filter((n) => !BUILTIN_STICKERS[n]).join());
   check('every built-in sticker makes an image', Object.keys(BUILTIN_STICKERS).every((k) => builtinUrl(k).startsWith('data:image/svg+xml')));
 
@@ -229,15 +245,39 @@ try {
   set('pattern', 'hearts');
   check('choosing a pattern shows it on the preview', !editor().querySelector('.cover-editor__patterns').disabled
     && editor().querySelector('.cover-editor__design .cover-design__pattern')?.style.background.includes('data:image/svg'));
+  // Title styles in the editor
+  check('the editor offers 12 title styles and 8 magazine covers', editor().querySelectorAll('.cover-editor__title-styles input').length === 12
+    && editor().querySelectorAll('.cover-editor__magazines input').length === 8);
+  const magLines = () => editor().querySelector('.cover-editor__magazine-lines');
+  set('titleStyle', 'tornPaper');
+  check('a journal style shows on the preview (and can still be dragged)', !!editor().querySelector('.cover-editor__design .cover-design__label--tornPaper[tabindex="0"]') && magLines().hidden);
+  set('titleStyle', 'magNews');
+  const headline = editor().querySelector('input[name="headline"]');
+  check('a magazine style: its small lines to write (with made-up ones as hints), the font greyed out, the title stays put', !magLines().hidden
+    && headline.placeholder === 'The photocard issue' && editor().querySelector('.fonts').disabled
+    && !editor().querySelector('.cover-editor__design .cover-design__label').hasAttribute('tabindex'));
+  headline.value = 'All about you';
+  headline.dispatchEvent(new win.Event('input'));
+  check('…what you write shows on the cover', editor().querySelector('.cover-editor__design .cover-design__headline').textContent === 'All about you');
+  check('…and fits in the editor (nothing sticks out sideways)', editor().querySelector('.cover-editor__controls').scrollWidth <= editor().querySelector('.cover-editor__controls').clientWidth);
+  editor().querySelector('.workshop__primary').click();
+  await until(() => !editor());
+  check('saved: the magazine cover', coverFace().classList.contains('cover-design--magazine') && coverFace().querySelector('.cover-design__headline').textContent === 'All about you');
+  doc.querySelector('.toolbar__edit').click();
+  await until(() => editor());
+  check('reopening shows the magazine and your line', editor().querySelector('input[name="titleStyle"]:checked')?.value === 'magNews'
+    && editor().querySelector('input[name="headline"]').value === 'All about you');
+
   const templates = [...editor().querySelectorAll('.cover-template')];
-  check('a row of 8 templates, each shown as a small cover', templates.length === 8 && templates.every((t) => t.querySelector('.cover-design')));
+  check('a row of 10 templates, each shown as a small cover', templates.length === 10 && templates.every((t) => t.querySelector('.cover-design')));
   const nameBefore = editor().querySelector('input[name="name"]').value;
   editor().querySelector('[data-template="plumNight"]').click();
   await wait(50);
   const checked = (name) => editor().querySelector(`input[name="${name}"]:checked`)?.value;
-  check('a template sets the look (Plum Night: plum PU leather, stars, elegant font)', checked('material') === 'pu' && checked('color') === '#7d4e6d'
-    && checked('pattern') === 'stars' && checked('font') === 'elegant' && editor().querySelector('.cover-editor__design').classList.contains('cover-design--pu'),
-    `${checked('material')} ${checked('color')} ${checked('pattern')} ${checked('font')}`);
+  check('a template sets the look (Plum Night: plum PU leather, stars, a ribbon title, elegant font)', checked('material') === 'pu' && checked('color') === '#7d4e6d'
+    && checked('pattern') === 'stars' && checked('font') === 'elegant' && checked('titleStyle') === 'ribbon'
+    && editor().querySelector('.cover-editor__design').classList.contains('cover-design--pu') && magLines().hidden,
+    `${checked('material')} ${checked('color')} ${checked('pattern')} ${checked('font')} ${checked('titleStyle')}`);
   check('…and its stickers, keeping the name', editor().querySelectorAll('.cover-editor__preview .sticker').length === 2
     && editor().querySelector('input[name="name"]').value === nameBefore);
   editor().querySelector('.workshop__primary').click();
