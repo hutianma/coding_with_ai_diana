@@ -177,6 +177,9 @@ export function createStickerLayer(surface, stickers, { render = createSticker, 
 
     get selected() { return byId(selectedId) ?? null; },
 
+    // Let go of the selected sticker (e.g. when something on another layer is picked)
+    deselect() { select(null); },
+
     // Add a sticker, a little tilted, and select it so it can be moved straight away.
     // kind 'image' / 'builtin' take the image / sticker name; other kinds take their fields.
     // Covers: somewhere around the edges (not on top of the middle). Pages: anywhere.
