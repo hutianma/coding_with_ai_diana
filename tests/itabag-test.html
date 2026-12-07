@@ -176,10 +176,21 @@ try {
   editor().querySelector('[data-sticker="heart"]').click();
   const stickerTools = () => [...editor().querySelectorAll('.cover-editor__sticker-tools .sticker-tools')].filter((t) => !t.hidden).length;
   check('a sticker goes on the bag (one set of tools showing)', editor().querySelectorAll('.ita-bag__stickers .sticker').length === 1 && stickerTools() === 1
-    && editor().querySelector('.ita-bag__stickers').classList.contains('is-active'));
-  windowPieces()[0].focus();
-  check('picking a thing in the window lets go of the sticker', stickerTools() === 1 && !editor().querySelector('.ita-bag__stickers').classList.contains('is-active')
-    && windowPieces()[0].classList.contains('is-selected'));
+    && editor().querySelector('.ita-bag__stickers .sticker').classList.contains('is-selected'));
+  const sticker = editor().querySelector('.ita-bag__stickers .sticker');
+  const piece = windowPieces()[0];
+  const at = (el) => { const r = el.getBoundingClientRect(); return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 7, bubbles: true, isPrimary: true }; };
+  const layerEl = editor().querySelector('.ita-bag__stickers > .sticker-layer');
+  check('the sticker layer lets taps through to the window (only stickers catch them)', win.getComputedStyle(layerEl).pointerEvents === 'none'
+    && win.getComputedStyle(sticker).pointerEvents === 'auto');
+  sticker.dispatchEvent(new win.PointerEvent('pointerdown', at(sticker)));
+  check('holding a sticker lets the whole layer listen (to pinch)', editor().querySelector('.ita-bag__stickers').classList.contains('is-active'));
+  sticker.dispatchEvent(new win.PointerEvent('pointerup', at(sticker)));
+  check('letting go stops that', !editor().querySelector('.ita-bag__stickers').classList.contains('is-active'));
+  piece.dispatchEvent(new win.PointerEvent('pointerdown', at(piece)));
+  piece.dispatchEvent(new win.PointerEvent('pointerup', at(piece)));
+  check('one tap on a thing in the window picks it and lets go of the sticker', stickerTools() === 1
+    && piece.classList.contains('is-selected') && !sticker.classList.contains('is-selected'));
   editor().querySelector('input[name="name"]').value = 'Concert bag';
   editor().querySelector('input[name="name"]').dispatchEvent(new win.Event('input'));
   editor().querySelector('.workshop__primary').click();
@@ -223,9 +234,19 @@ try {
   doc.querySelector('.my-cards__item [data-action="edit"]').click();
   await until(() => editor());
   pick('style', 'backpack');
+  for (const box of editor().querySelectorAll('input[name="charm"]:checked')) box.click();
   editor().querySelector('.workshop__primary').click();
   await until(() => shelf(), 5000);
-  check('Save after editing keeps the change (one bag, now a backpack)', doc.querySelectorAll('.my-cards__item').length === 1 && !!doc.querySelector('.my-cards__thumb--itabag .ita-bag--backpack'));
+  check('Save after editing keeps the change (one bag, now a backpack without charms)', doc.querySelectorAll('.my-cards__item').length === 1
+    && !!doc.querySelector('.my-cards__thumb--itabag .ita-bag--backpack') && !doc.querySelector('.my-cards__thumb--itabag .ita-bag__charm'));
+  let problem = null;
+  win.addEventListener('error', (e) => { problem = e.message; });
+  doc.querySelector('.my-cards__thumb--itabag').click();
+  await until(() => doc.querySelector('dialog.viewer[open]'));
+  await wait(200);
+  check('a bag without charms can be picked up too', !!doc.querySelector('dialog.viewer[open] .ita-bag--backpack') && !problem, problem);
+  doc.querySelector('dialog.viewer[open] .viewer__close').click();
+  await until(() => !doc.querySelector('dialog.viewer[open]'), 3000);
 
   // Deleting the badge takes it out of the bag
   doc.querySelector('.my-cards__tab[data-tab="badges"]').click();

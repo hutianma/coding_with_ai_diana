@@ -10,7 +10,7 @@
   container-type: inline-size;
   --bag-dark: color-mix(in srgb, var(--bag) 70%, #3a1f2c);
   --bag-light: color-mix(in srgb, var(--bag) 55%, #fff);
-  filter: drop-shadow(0 1.4cqw 2cqw rgba(40, 10, 30, 0.28));
+  filter: drop-shadow(0 3px 5px rgba(40, 10, 30, 0.28)); /* (cq units here wouldn't follow the bag itself) */
 }
 
 .ita-bag--dark {
@@ -138,7 +138,7 @@
 .ita-bag__stickers { z-index: 1; pointer-events: none; }
 .ita-bag__stickers > .sticker-layer { pointer-events: none; }
 .ita-bag__stickers .sticker-layer .sticker { pointer-events: auto; }
-/* While a sticker is picked, the whole layer listens (so a second finger can pinch it) */
+/* While a sticker is held, the whole layer listens (so a second finger can pinch it) */
 .ita-bag__stickers.is-active > .sticker-layer { pointer-events: auto; }
 
 /* Charms hang from their ring, and can swing (--swing, set in the viewer) */

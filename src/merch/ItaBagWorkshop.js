@@ -144,11 +144,27 @@ export function openItaBagWorkshop({ existing = null, cards = {}, merch = {}, on
     onSelect: (item) => { if (item) stickerLayer.deselect(); },
   });
   const stickerLayer = createStickerLayer(stickersEl, draft.stickers, {
-    onSelect: (sticker) => {
-      stickersEl.classList.toggle('is-active', Boolean(sticker));
-      if (sticker) itemsLayer.deselect();
-    },
+    onSelect: (sticker) => { if (sticker) itemsLayer.deselect(); },
   });
+  // The sticker layer covers the whole bag, window too, but only stickers catch taps, so
+  // things in the window can be grabbed. While a sticker is held, the whole layer listens,
+  // so a second finger anywhere can pinch it.
+  const held = new Set();
+  stickersEl.addEventListener('pointerdown', (event) => {
+    if (!held.size && !event.target.closest('.sticker')) return;
+    held.add(event.pointerId);
+    stickersEl.classList.add('is-active');
+  }, true);
+  const letGo = (event) => {
+    held.delete(event.pointerId);
+    if (!held.size) stickersEl.classList.remove('is-active');
+  };
+  stickersEl.addEventListener('pointerup', letGo);
+  stickersEl.addEventListener('pointercancel', letGo);
+  // A tap anywhere else lets go of the selected sticker
+  preview.addEventListener('pointerdown', (event) => {
+    if (!held.size && !stickersEl.contains(event.target)) stickerLayer.deselect();
+  }, true);
   $('.cover-editor__sticker-tools').append(itemsLayer.tools, stickerLayer.tools);
 
   // ---------- Choices ----------
@@ -192,11 +208,9 @@ export function openItaBagWorkshop({ existing = null, cards = {}, merch = {}, on
   // ---------- Your things ----------
   const fullHint = $('.ita-bag-editor__full');
   function add(kind, value) {
-    if (draft.items.length >= MAX_ITEMS) {
-      fullHint.hidden = false;
-      return;
-    }
-    itemsLayer.add(kind, value);
+    const full = keptAside.length + draft.items.length >= MAX_ITEMS;
+    fullHint.hidden = !full;
+    if (!full) itemsLayer.add(kind, value);
   }
 
   const cardsBox = dialog.querySelector('[data-list="cards"]');

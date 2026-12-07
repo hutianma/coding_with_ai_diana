@@ -17,7 +17,6 @@ import { patternBackground, PATTERNS } from '../decor/patterns.js';
 import { COVER_COLORS, isDark } from '../binder/CoverDesign.js';
 import { charmSvg, CHARMS, sleeveRatio, sleeveWidthPerCard } from './CardSleeve.js';
 import { polaroidRatio } from './Polaroid.js';
-import { makeId } from '../storage/ids.js';
 
 export const BAG_STYLES = [
   { value: 'tote', name: 'Tote' },
