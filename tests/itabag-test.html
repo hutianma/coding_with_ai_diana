@@ -263,6 +263,22 @@ try {
   check('deleting the bag says the things stay', /Delete "Concert bag"\? The things in it stay in your collection/.test(question), question);
   doc.querySelector('.my-cards__tab[data-tab="cards"]').click();
   check('the card is still in My stuff', doc.querySelectorAll('.my-cards__item').length === 1);
+  shelf().querySelector('.my-cards__close').click();
+  await until(() => !doc.querySelector('dialog[open]'));
+
+  // Lots of photocards and badges must not push the editor sideways on a phone
+  const { openItaBagWorkshop } = await win.eval("import('/src/merch/ItaBagWorkshop.js')");
+  const manyCards = {}, manyMerch = {};
+  for (let i = 0; i < 20; i++) {
+    manyCards['c' + i] = { id: 'c' + i, front: new win.Blob(['x'], { type: 'image/png' }), createdAt: i, back: {} };
+    manyMerch['b' + i] = { id: 'b' + i, kind: 'badge', image: new win.Blob(['x'], { type: 'image/png' }), createdAt: i };
+  }
+  openItaBagWorkshop({ cards: manyCards, merch: manyMerch, onSave() {} });
+  await until(() => editor());
+  const editorBody = editor().querySelector('.cover-editor__body');
+  check('20 photocards and 20 badges still fit the phone screen (rows scroll instead)',
+    editorBody.scrollWidth <= editorBody.clientWidth + 1, `${editorBody.scrollWidth} > ${editorBody.clientWidth}`);
+  editor().querySelector('.ita-bag-editor__cancel').click();
 } catch (e) {
   results.push('ERROR ' + e.stack);
 }

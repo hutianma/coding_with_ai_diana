@@ -242,6 +242,31 @@
   margin: 8px auto 0;
 }
 
+/* A fieldset is never narrower than its content by default, so a long row of photocards
+   would push the whole editor sideways on a phone. Let it shrink; the row scrolls instead. */
+.ita-bag-editor .cover-editor__controls { grid-template-columns: minmax(0, 1fr); }
+
+.ita-bag-editor .cover-editor__controls > fieldset {
+  min-width: 0;
+  min-inline-size: 0;
+}
+
+.ita-bag-editor .cover-editor__controls > fieldset:not(.patterns, .swatches) {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ita-bag-editor fieldset > legend {
+  margin-bottom: 6px;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--muted);
+  width: 100%;
+}
+
 .ita-bag-editor__arrange {
   display: flex;
   flex-wrap: wrap;
