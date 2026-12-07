@@ -188,7 +188,8 @@
 
 /* The whole cover is the magazine: the title part covers it all (it isn't dragged) */
 .cover-design .cover-design__label--magazine {
-  --mast-size: calc(min(var(--mast, 20cqi), 92cqi / (var(--chars, 6) * var(--em, 0.58))) * var(--title-size, 1));
+  /* As big as the style likes (times Title size), but never wider than the cover */
+  --mast-size: min(var(--mast, 20cqi) * var(--title-size, 1), 92cqi / (var(--chars, 6) * var(--em, 0.58)));
   --mag-ink: var(--ink-on-cover);
   --mag-glow: none;
   inset: 0;
@@ -216,7 +217,10 @@
 
 .cover-design__label--magazine > * { position: absolute; }
 
-/* The cover photo: your window card, filling the cover, under the words */
+/* The cover photo: your window card, filling the cover, under the words (and no stitching,
+   fur halo or sheen drawn over it) */
+.cover-design--has-photo::before { display: none; }
+
 .cover-design .cover-design__window--photo {
   z-index: 0;
   inset: 0;

@@ -106,10 +106,29 @@ export const isMagazine = (cover) => MAGAZINE_STYLES.some((m) => m.value === cov
 export const LINE_MAX = 40; // a magazine's small lines
 const LETTERS_MAX = 14; // longer names don't fit as letter stickers (they go on a name sticker)
 
+// The characters you see (an emoji or an accented letter is one, even if made of several)
+function graphemes(text) {
+  if (globalThis.Intl?.Segmenter) return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)].map((g) => g.segment);
+  return [...text];
+}
+
+// A name drawn a piece at a time: read out whole (the pieces are only for the eyes)
+function spellOut(el, name, className, spaceClass) {
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', name);
+  el.append(...graphemes(name).map((char) => {
+    const piece = document.createElement('span');
+    piece.className = char.trim() ? className : `${className} ${spaceClass}`;
+    piece.textContent = char; // plain text, never HTML
+    piece.setAttribute('aria-hidden', 'true');
+    return piece;
+  }));
+}
+
 // A magazine's small lines: what you wrote, or made up from when the binder was made
 const SEASONS = ['Winter', 'Winter', 'Spring', 'Spring', 'Spring', 'Summer', 'Summer', 'Summer', 'Autumn', 'Autumn', 'Autumn', 'Winter'];
 export function magazineLines(binder, cover = coverOf(binder)) {
-  const made = new Date(binder.createdAt ?? Date.now());
+  const made = new Date(binder.createdAt || Date.now()); // (the very first binder's is 0: unknown)
   return {
     issue: cover.issue || `Vol. 01 · ${SEASONS[made.getMonth()]} ${made.getFullYear()}`,
     headline: cover.headline || 'The photocard issue',
@@ -163,7 +182,7 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
 
   const label = document.createElement('span');
   label.className = 'cover-design__label';
-  if (magazine) magazineTitle(label, binder, cover);
+  if (magazine) magazineTitle(label, binder, cover, count);
   else journalTitle(label, binder.name, cover, count);
   placeTitle(label, cover.title);
 
@@ -200,21 +219,13 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
 // A journal-style title: the name (and the card count) on tape, a sticker, paper…
 function journalTitle(label, name, cover, count) {
   let style = cover.titleStyle;
-  const letters = [...name];
-  if (style === 'letters' && letters.length > LETTERS_MAX) style = 'nameSticker';
+  if (style === 'letters' && graphemes(name).length > LETTERS_MAX) style = 'nameSticker';
   label.classList.add(`cover-design__label--${style}`);
   const title = document.createElement('span');
   title.className = 'cover-design__title';
   if (style !== 'labelMaker') title.style.fontFamily = fontCss(cover.font); // a label maker has its own letters
   if (style === 'letters') {
-    // Each letter its own little sticker (plain text, never HTML)
-    title.append(...letters.map((char) => {
-      const tile = document.createElement('span');
-      tile.className = char.trim() ? 'cover-design__letter' : 'cover-design__letter cover-design__letter--space';
-      tile.textContent = char;
-      return tile;
-    }));
-    title.setAttribute('aria-label', name);
+    spellOut(title, name, 'cover-design__letter', 'cover-design__letter--space'); // each letter its own little sticker
   } else {
     title.textContent = name; // plain text, never HTML
   }
@@ -227,11 +238,12 @@ function journalTitle(label, name, cover, count) {
   }
 }
 
-// A magazine cover: the name as the masthead, the small lines, and each style's extras
-function magazineTitle(label, binder, cover) {
+// A magazine cover: the name as the masthead, the small lines (with the card count, if
+// given), and each style's extras
+function magazineTitle(label, binder, cover, count) {
   const style = cover.titleStyle;
   label.classList.add('cover-design__label--magazine', `cover-design__mag--${style}`);
-  label.style.setProperty('--chars', Math.max(3, [...binder.name].length)); // a long name gets smaller
+  label.style.setProperty('--chars', Math.max(3, graphemes(binder.name).length)); // a long name gets smaller
   const { issue, headline } = magazineLines(binder, cover);
   const part = (className, text = '') => {
     const span = document.createElement('span');
@@ -241,13 +253,11 @@ function magazineTitle(label, binder, cover) {
   };
   const mast = part('cover-design__title cover-design__mast');
   if (style === 'magZine') {
-    // Every letter cut from a different page
-    mast.append(...[...binder.name].map((char) => part(char.trim() ? 'cover-design__cutout' : 'cover-design__cutout cover-design__cutout--space', char)));
-    mast.setAttribute('aria-label', binder.name);
+    spellOut(mast, binder.name, 'cover-design__cutout', 'cover-design__cutout--space'); // every letter cut from a different page
   } else {
     mast.textContent = binder.name;
   }
-  label.append(mast, part('cover-design__issue', issue), part('cover-design__headline', headline));
+  label.append(mast, part('cover-design__issue', count ? `${issue} · ${count}` : issue), part('cover-design__headline', headline));
   if (style === 'magY2k') label.append(part('cover-design__burst', 'NEW!'));
   if (style === 'magMinimal') label.append(part('cover-design__big-number', '01'));
   if (['magFashion', 'magBold', 'magOutline'].includes(style)) label.append(part('cover-design__barcode'));

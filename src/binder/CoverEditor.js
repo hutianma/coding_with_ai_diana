@@ -148,7 +148,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     design.className = 'cover-editor__design';
     design.replaceChildren();
     // Stickers are drawn by the sticker layer on top, so they can be moved
-    decorateCover(design, { name: draft.name || ' ', cover: { ...draft.cover, stickers: [] } }, cards);
+    decorateCover(design, { name: draft.name || ' ', createdAt: binder.createdAt, cover: { ...draft.cover, stickers: [] } }, cards);
     const label = design.querySelector('.cover-design__label');
     if (isMagazine(draft.cover)) return; // a magazine's title stays put
     label.tabIndex = 0;

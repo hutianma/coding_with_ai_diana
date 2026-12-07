@@ -72,6 +72,11 @@ try {
   check('a magazine cover: the name as masthead, its small lines (made up, or yours, as plain text)', mag.classList.contains('cover-design--magazine')
     && mag.querySelector('.cover-design__mast').textContent === 'Bias' && mag.querySelector('.cover-design__issue').textContent === 'Vol. 01 · Winter 2026'
     && mag.querySelector('.cover-design__headline').textContent === 'Winter <b>love</b>' && !mag.querySelector('b'));
+  const firstBinder = decorateCover(document.createElement('div'), { name: 'Bias', createdAt: 0, cover: { titleStyle: 'magBold', stickers: [] } }, {}, { count: '3 cards' });
+  check('…the very first binder (made at "0") gets this year, and the card count', firstBinder.querySelector('.cover-design__issue').textContent.endsWith(`${new Date().getFullYear()} · 3 cards`),
+    firstBinder.querySelector('.cover-design__issue').textContent);
+  check('letter stickers keep an emoji in one piece (and are read out as the whole name)', titled({ titleStyle: 'letters' }, 'A👩‍👩‍👧').querySelectorAll('.cover-design__letter').length === 2
+    && titled({ titleStyle: 'letters' }, 'Bias').querySelector('.cover-design__title').getAttribute('role') === 'img');
   const photoBlob = await testPicture(120);
   const magPhoto = titled({ titleStyle: 'magY2k', window: { cardId: 'c', shape: 'heart' } }, 'Bias', { c: { front: photoBlob } });
   check('…its window card is the cover photo, filling the cover', magPhoto.classList.contains('cover-design--has-photo') && !!magPhoto.querySelector('.cover-design__window--photo img')
@@ -269,6 +274,10 @@ try {
     && editor().querySelector('input[name="headline"]').value === 'All about you');
 
   const templates = [...editor().querySelectorAll('.cover-template')];
+  editor().querySelector('[data-template="y2kTeen"]').click();
+  await wait(50);
+  check('a template keeps the magazine line you wrote', editor().querySelector('input[name="headline"]').value === 'All about you'
+    && editor().querySelector('.cover-editor__design .cover-design__headline').textContent === 'All about you');
   check('a row of 10 templates, each shown as a small cover', templates.length === 10 && templates.every((t) => t.querySelector('.cover-design')));
   const nameBefore = editor().querySelector('input[name="name"]').value;
   editor().querySelector('[data-template="plumNight"]').click();

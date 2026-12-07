@@ -1,6 +1,7 @@
 // Ready-made cover designs to start from (in the cover editor and for a new binder). A
 // template sets the cover's look: material, color, pattern, title style, font, where the
-// title sits, and its stickers (all drawn for this app). Your binder's name, window card and pockets stay.
+// title sits, and its stickers (all drawn for this app). Your binder's name, window card,
+// pockets and a magazine's small lines stay.
 import { makeId } from '../storage/ids.js';
 
 // Stickers: [name, x, y, scale, rotation] (x, y: the sticker's centre on the cover, 0–1)
@@ -62,7 +63,6 @@ export function templateCover(value) {
   const template = COVER_TEMPLATES.find((t) => t.value === value);
   if (!template) return null;
   return {
-    issue: '', headline: '', // a magazine's small lines: made up
     ...template.cover,
     title: { ...template.cover.title },
     stickers: template.stickers.map(([name, x, y, scale, rotation]) => ({ id: makeId('sticker'), kind: 'builtin', name, x, y, scale, rotation })),

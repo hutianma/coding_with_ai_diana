@@ -433,7 +433,10 @@
 
 .cover-editor__magazine-lines[hidden] { display: none; }
 
-/* Templates: a row of small covers to start from (scrolls sideways) */
+/* Templates: a row of small covers to start from (scrolls sideways). Their titles are
+   made small enough for the little covers. */
+.cover-template__cover .cover-design__label:not(.cover-design__label--magazine) .cover-design__title { font-size: 9cqi; }
+
 .cover-editor__templates {
   min-width: 0;
   margin: 0;
