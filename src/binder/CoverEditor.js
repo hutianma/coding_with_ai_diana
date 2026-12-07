@@ -1,6 +1,8 @@
-// Design your binder's cover: name and font, material and color, a window with one
-// of your cards, and stickers. A live preview at the top; Save keeps it, Cancel doesn't.
-import { decorateCover, coverOf, placeTitle, MATERIALS, COVER_COLORS, FONTS, WINDOW_SHAPES, TITLE_SIZE } from './CoverDesign.js';
+// Design your binder's cover: start from a template if you like, then name and font,
+// material, color and pattern, a window with one of your cards, and stickers. A live preview at the top; Save keeps it, Cancel doesn't.
+import { decorateCover, coverOf, placeTitle, MATERIALS, COVER_COLORS, COVER_PATTERNS, FONTS, WINDOW_SHAPES, TITLE_SIZE } from './CoverDesign.js';
+import { COVER_TEMPLATES, templateCover } from './coverTemplates.js';
+import { currentTheme } from '../decor/theme.js';
 import { createStickerLayer } from '../decor/StickerLayer.js';
 import { createStickerPalette } from '../decor/stickerPalette.js';
 import { stickerImages } from '../decor/stickers.js';
@@ -23,6 +25,10 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     cover: { ...start, title: { ...start.title }, window: startWindow, stickers: start.stickers.map((s) => ({ ...s })) },
   };
   const startImages = new Set(stickerImages(start.stickers));
+  const droppedImages = new Set(); // your own sticker images a template took off the cover
+  // Templates (the Christmas ones first at Christmas)
+  const christmasFirst = currentTheme() === 'christmas';
+  const templates = [...COVER_TEMPLATES].sort((a, b) => (christmasFirst ? !!b.christmas - !!a.christmas : 0));
 
   const dialog = document.createElement('dialog');
   dialog.className = 'workshop cover-editor';
@@ -38,6 +44,15 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
         <div class="cover-editor__sticker-tools"></div>
       </div>
       <div class="cover-editor__controls">
+        <fieldset class="cover-editor__templates">
+          <legend>Templates <small>(tap one to start from it)</small></legend>
+          <div class="cover-editor__template-row">
+            ${templates.map((t) => `
+              <button type="button" class="cover-template" data-template="${t.value}" aria-label="${t.name} template">
+                <span class="cover-template__cover"></span><span class="cover-template__name">${t.name}</span>
+              </button>`).join('')}
+          </div>
+        </fieldset>
         <label class="workshop__text">
           <span>Name</span>
           <input type="text" name="name" maxlength="${NAME_MAX}" autocomplete="off">
@@ -72,6 +87,11 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
           <label class="swatch swatch--custom" title="Any color">
             <input type="color" name="custom-color" aria-label="Any color">
           </label>
+        </fieldset>
+        <fieldset class="patterns cover-editor__patterns">
+          <legend>Pattern <small class="cover-editor__pattern-note">(not on fur)</small></legend>
+          ${COVER_PATTERNS.map((p) => `
+            <label class="pattern"><input type="radio" name="pattern" value="${p.value}"><span>${p.label}</span></label>`).join('')}
         </fieldset>
         <fieldset class="cover-editor__window">
           <legend>Window</legend>
@@ -173,24 +193,35 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
   function check(name, value) {
     const input = dialog.querySelector(`input[name="${name}"][value="${value}"]`);
     if (input) input.checked = true;
+    else dialog.querySelectorAll(`input[name="${name}"]`).forEach((i) => { i.checked = false; });
+  }
+  // Fur hides patterns: the choice waits until another material
+  const patternBox = $('.cover-editor__patterns');
+  const markPatternBox = () => { patternBox.disabled = draft.cover.material === 'furry'; };
+  // Show the draft's settings in the controls (at the start, and after a template)
+  function showSettings() {
+    check('font', draft.cover.font);
+    check('material', draft.cover.material);
+    check('color', draft.cover.color);
+    check('pattern', draft.cover.pattern);
+    markPatternBox();
+    $('input[name="title-size"]').value = draft.cover.title.size;
+    $('input[name="custom-color"]').value = toHex(draft.cover.color);
   }
   check('layout', draft.layout);
-  check('font', draft.cover.font);
-  check('material', draft.cover.material);
-  check('color', draft.cover.color);
   check('shape', draft.cover.window?.shape ?? 'rounded');
-  $('input[name="title-size"]').value = draft.cover.title.size;
+  showSettings();
   $('input[name="title-size"]').addEventListener('input', (event) => {
     draft.cover.title.size = Number(event.target.value);
     placeTitle(design.querySelector('.cover-design__label'), draft.cover.title);
   });
-  $('input[name="custom-color"]').value = toHex(draft.cover.color);
 
   dialog.addEventListener('change', (event) => {
     const { name, value } = event.target;
     if (name === 'layout') draft.layout = value;
     if (name === 'font') draft.cover.font = value;
-    if (name === 'material') draft.cover.material = value;
+    if (name === 'material') { draft.cover.material = value; markPatternBox(); }
+    if (name === 'pattern') draft.cover.pattern = value;
     if (name === 'color' || name === 'custom-color') {
       draft.cover.color = value;
       if (name === 'custom-color') dialog.querySelectorAll('input[name="color"]').forEach((i) => { i.checked = false; });
@@ -256,6 +287,21 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     $('.window-shapes').hidden = !draft.cover.window;
   }
 
+  // Templates: each shown as a small cover; tapping one puts its look on this cover (the
+  // name, window card and pockets stay)
+  for (const button of dialog.querySelectorAll('.cover-template')) {
+    decorateCover(button.querySelector('.cover-template__cover'), { name: '', cover: templateCover(button.dataset.template) });
+    button.addEventListener('click', () => {
+      if (busy) return; // not while saving
+      const { stickers, ...look } = templateCover(button.dataset.template);
+      for (const image of stickerImages(draft.cover.stickers)) droppedImages.add(image);
+      Object.assign(draft.cover, look);
+      stickerLayer.replaceAll(stickers);
+      showSettings();
+      drawDesign();
+    });
+  }
+
   // Stickers
   $('.cover-editor__palette').replaceWith(createStickerPalette(stickerLayer, { setBusy, showError, isOpen: () => dialog.isConnected }));
 
@@ -274,7 +320,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
   // ones taken off the cover; after Cancel, the ones added in this session
   function close(saved = false) {
     const kept = new Set(stickerImages(saved ? draft.cover.stickers : start.stickers));
-    const all = new Set([...startImages, ...stickerImages(draft.cover.stickers)]);
+    const all = new Set([...startImages, ...droppedImages, ...stickerImages(draft.cover.stickers)]);
     for (const image of all) if (!kept.has(image)) releaseImage(image);
     dialog.close();
     dialog.remove();

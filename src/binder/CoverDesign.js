@@ -4,6 +4,7 @@
 import { imageUrl } from '../cards/imageUrls.js';
 import { createSticker } from '../decor/stickers.js';
 import { furTexture, FUR_TILE_CSS } from './furTexture.js';
+import { PATTERNS, patternBackground } from '../decor/patterns.js';
 
 export const MATERIALS = [
   { value: 'pastel', name: 'Pastel' },
@@ -25,6 +26,14 @@ export const COVER_COLORS = [
   { value: '#ffe08a', name: 'Butter' },
   { value: '#f7f3ee', name: 'Cream' },
   { value: '#2b2230', name: 'Black' },
+  // Soft Korean colors (like the Daily theme)
+  { value: '#e3c3ca', name: 'Gray pink' },
+  { value: '#c5d6a8', name: 'Matcha' },
+  { value: '#d9d2ea', name: 'Lavender' },
+  { value: '#e6d3bf', name: 'Milk tea' },
+  { value: '#cfd2d8', name: 'Silver' },
+  { value: '#7d4e6d', name: 'Plum' },
+  { value: '#4a4650', name: 'Charcoal' },
 ];
 
 // Fonts already on phones and computers (nothing to download)
@@ -43,12 +52,32 @@ export const WINDOW_SHAPES = [
   { value: 'arch', name: 'Arch' },
 ];
 
+// Patterns over the cover (patterns.js). Not on fur (it would hide them).
+export const COVER_PATTERNS = PATTERNS;
+export const patternShows = (cover) => cover.pattern !== 'plain' && cover.material !== 'furry';
+
+// The pattern's color, judged by how the cover looks (frosted: the color is mostly white):
+// soft white on a dark cover; white bands for gingham and stripes (like real gingham, the
+// color and white) unless the cover is nearly white already; otherwise a deeper shade.
+function patternInk(hex, pattern, material) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  if (Number.isNaN(n)) return 'rgba(74, 42, 58, 0.18)';
+  let rgb = [16, 8, 0].map((shift) => (n >> shift) & 255);
+  if (material === 'frosted') rgb = rgb.map((c) => c * 0.3 + 255 * 0.7);
+  const light = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+  const bands = pattern === 'gingham' || pattern === 'stripes';
+  if (light < 120) return 'rgba(255, 255, 255, 0.22)';
+  if (bands && light < 220) return 'rgba(255, 255, 255, 0.42)';
+  const deeper = rgb.map((c) => Math.round(c * 0.62));
+  return `rgba(${deeper.join(', ')}, ${bands ? 0.22 : 0.38})`; // bands double where they cross
+}
+
 // The title's position (its centre, as fractions of the cover) and size (1 = normal)
 export const DEFAULT_TITLE = { x: 0.5, y: 0.17, size: 1 };
 export const TITLE_SIZE = { min: 0.6, max: 1.8 };
 
 export function defaultCover(color = COVER_COLORS[0].value) {
-  return { material: 'pastel', color, font: 'rounded', title: { ...DEFAULT_TITLE }, window: null, stickers: [] };
+  return { material: 'pastel', color, pattern: 'plain', font: 'rounded', title: { ...DEFAULT_TITLE }, window: null, stickers: [] };
 }
 
 // The binder's cover settings, filling in anything missing (older binders had only a color)
@@ -56,6 +85,7 @@ export function coverOf(binder) {
   const cover = { ...defaultCover(binder.coverColor), ...(binder.cover ?? {}) };
   cover.material = RENAMED[cover.material] ?? cover.material;
   if (!MATERIALS.some((m) => m.value === cover.material)) cover.material = 'pastel';
+  if (!PATTERNS.some((p) => p.value === cover.pattern)) cover.pattern = 'plain';
   // Covers saved before the title could move: above the window if there is one
   const startY = binder.cover?.window && !binder.cover?.title ? 0.1 : DEFAULT_TITLE.y;
   cover.title = { ...DEFAULT_TITLE, y: startY, ...(cover.title ?? {}) };
@@ -95,7 +125,15 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
     label.append(small);
   }
 
-  const parts = [label];
+  const parts = [];
+  // The pattern (sized by the cover's width, so it looks the same on a small or big cover)
+  if (patternShows(cover)) {
+    const pattern = document.createElement('span');
+    pattern.className = 'cover-design__pattern';
+    pattern.style.background = patternBackground(cover.pattern, patternInk(cover.color, cover.pattern, cover.material), { scale: 0.22, unit: 'cqi' });
+    parts.push(pattern);
+  }
+  parts.push(label);
   if (windowCard?.front) {
     const win = document.createElement('span');
     win.className = `cover-design__window cover-design__window--${cover.window.shape ?? 'rounded'}`;

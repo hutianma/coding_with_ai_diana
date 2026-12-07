@@ -199,6 +199,13 @@ export function createStickerLayer(surface, stickers, { render = createSticker, 
       return sticker;
     },
 
+    // Put these stickers in place of all the ones there (e.g. from a cover template)
+    replaceAll(list) {
+      select(null);
+      stickers.splice(0, stickers.length, ...list);
+      draw();
+    },
+
     // Draw one sticker again after its look changed (e.g. a text was edited)
     redraw(sticker) {
       const old = layer.querySelector(`[data-sticker-id="${sticker.id}"]`);

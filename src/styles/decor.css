@@ -125,6 +125,19 @@
   pointer-events: none;
 }
 
+/* A pattern over the material (CoverDesign.js), under the material's own details (stitching,
+   sheen: z-index 1, below) and the title, window and stickers */
+.cover-design__pattern {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+}
+
+.cover-design--pu::before,
+.cover-design--furry::before,
+.cover-design--pearl::before { z-index: 1; }
+
 /* Title: placed by its centre (left/top set in CoverDesign.js), so it can be dragged */
 .cover-design__label {
   position: absolute;
@@ -401,3 +414,57 @@
   .cover-editor__stage { position: sticky; top: 0; }
   .cover-editor__preview { width: min(260px, (100svh - 260px) / 1.45); }
 }
+
+/* Pattern choices: greyed out on fur, saying why */
+.cover-editor__patterns:disabled { opacity: 0.5; }
+.cover-editor__patterns:not(:disabled) .cover-editor__pattern-note { display: none; }
+
+/* Templates: a row of small covers to start from (scrolls sideways) */
+.cover-editor__templates {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cover-editor__templates legend {
+  width: 100%;
+  margin-bottom: 6px;
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.cover-editor__template-row {
+  display: flex;
+  gap: 10px;
+  padding: 4px 2px 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+
+.cover-template {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  font-size: 0.72rem;
+  color: var(--ink);
+  background: none;
+  cursor: pointer;
+  scroll-snap-align: start;
+}
+
+.cover-template__cover {
+  display: block;
+  width: 58px;
+  aspect-ratio: 0.72;
+  border-radius: 3px 7px 7px 3px;
+  box-shadow: 0 2px 6px rgba(40, 10, 30, 0.2);
+}
+
+.cover-template__cover .cover-design__label { display: none; }
+.cover-template:focus-visible .cover-template__cover { outline: 2px solid var(--accent); outline-offset: 3px; }
