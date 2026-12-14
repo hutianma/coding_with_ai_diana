@@ -47,9 +47,11 @@ export async function loadCollection() {
   const binders = binderList.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
   if (!binders.length) binders.push(newBinder({ id: 'mine', createdAt: 0 }));
   // Cards saved without a pocket (e.g. if a save was interrupted) go in the first binder
+  // that isn't shared with friends
   const placed = new Set(binders.flatMap((b) => b.pages.flatMap((page) => page.slots ?? [])));
+  const home = binders.find((b) => !b.shared) ?? binders[0];
   for (const card of cardList.sort((a, b) => a.createdAt - b.createdAt)) {
-    if (!placed.has(card.id)) placeInNextPocket(binders[0], card.id);
+    if (!placed.has(card.id)) placeInNextPocket(home, card.id);
   }
   return { binders, cards };
 }

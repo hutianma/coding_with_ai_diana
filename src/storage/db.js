@@ -97,9 +97,24 @@ async function run(storeName, mode, work) {
 export const getAll = (storeName) => run(storeName, 'readonly', (s) => s.getAll());
 export const get = (storeName, id) => run(storeName, 'readonly', (s) => s.get(id));
 
+// Told after every save: listener(changes). (Together uses it to send changes to friends.)
+const writeListeners = new Set();
+export function onWrite(listener) {
+  writeListeners.add(listener);
+  return () => writeListeners.delete(listener);
+}
+const told = (changes) => writeListeners.forEach((listener) => {
+  try { listener(changes); } catch { /* a listener's problem isn't the save's */ }
+});
+
 // Save or delete several records in different stores all at once (all or nothing).
 // Each change is { store, value } to save, or { store, deleteId } to delete.
 export async function writeMany(changes) {
+  await writeOnly(changes);
+  told(changes);
+}
+
+async function writeOnly(changes) {
   const db = await openDb();
   if (!db) {
     for (const { store, value, deleteId } of changes) {
