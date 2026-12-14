@@ -268,7 +268,8 @@
   outline-offset: 2px;
 }
 
-.sleeve-editor .cover-editor__controls > fieldset:not(.patterns, .swatches) {
+.sleeve-editor .cover-editor__controls > fieldset:not(.patterns, .swatches),
+.sleeve-editor .cover-editor__panel > fieldset:not(.patterns, .swatches) {
   display: grid;
   gap: 8px;
   margin: 0;

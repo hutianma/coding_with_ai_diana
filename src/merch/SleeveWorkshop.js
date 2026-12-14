@@ -3,6 +3,7 @@
 import { createCardSleeve, newSleeve, sleeveOf, sleeveRatio, startColor, STYLES, ANIMALS, PATTERNS, SLEEVE_COLORS, CHARMS } from './CardSleeve.js';
 import { createStickerLayer } from '../decor/StickerLayer.js';
 import { createStickerPalette } from '../decor/stickerPalette.js';
+import { addEditorTabs } from '../decor/editorTabs.js';
 import { stickerImages } from '../decor/stickers.js';
 import { imageUrl, releaseImage } from '../cards/imageUrls.js';
 import { cardName } from '../cards/Card.js';
@@ -36,41 +37,51 @@ export function openSleeveWorkshop({ existing = null, cards = {}, cardId = null,
         <div class="cover-editor__sticker-tools"></div>
       </div>
       <div class="cover-editor__controls">
-        <fieldset>
-          <legend>Photocard</legend>
-          <div class="journal-editor__things sleeve-editor__cards"></div>
-        </fieldset>
-        <fieldset class="patterns">
-          <legend>Sleeve</legend>
-          ${radios('style', STYLES)}
-        </fieldset>
-        <fieldset class="patterns" data-for="plush">
-          <legend>Animal</legend>
-          ${radios('animal', ANIMALS)}
-        </fieldset>
-        <fieldset class="patterns" data-for="puffy">
-          <legend>Pattern</legend>
-          ${radios('pattern', PATTERNS)}
-        </fieldset>
-        <fieldset class="swatches">
-          <legend>Color</legend>
-          ${SLEEVE_COLORS.map((c) => `
-            <label class="swatch" style="--swatch:${c.value}">
-              <input type="radio" name="color" value="${c.value}">
-              <span class="visually-hidden">${c.name}</span>
-            </label>`).join('')}
-          <label class="swatch swatch--custom" title="Any color">
-            <input type="color" name="custom-color" aria-label="Any color">
-          </label>
-        </fieldset>
-        <fieldset class="patterns">
-          <legend>Charm</legend>
-          ${radios('charm', CHARMS)}
-        </fieldset>
-        <fieldset class="cover-editor__stickers">
-          <legend>Stickers <small>(tap to add, then drag on the sleeve)</small></legend>
-          <div class="sleeve-editor__palette"></div>
-        </fieldset>
+        <section class="cover-editor__panel" data-tab="Card">
+          <fieldset>
+            <legend>Photocard</legend>
+            <div class="journal-editor__things sleeve-editor__cards"></div>
+          </fieldset>
+        </section>
+        <section class="cover-editor__panel" data-tab="Sleeve">
+          <fieldset class="patterns">
+            <legend>Sleeve</legend>
+            ${radios('style', STYLES)}
+          </fieldset>
+          <fieldset class="patterns" data-for="plush">
+            <legend>Animal</legend>
+            ${radios('animal', ANIMALS)}
+          </fieldset>
+          <fieldset class="patterns" data-for="puffy">
+            <legend>Pattern</legend>
+            ${radios('pattern', PATTERNS)}
+          </fieldset>
+        </section>
+        <section class="cover-editor__panel" data-tab="Color">
+          <fieldset class="swatches">
+            <legend>Color</legend>
+            ${SLEEVE_COLORS.map((c) => `
+              <label class="swatch" style="--swatch:${c.value}">
+                <input type="radio" name="color" value="${c.value}">
+                <span class="visually-hidden">${c.name}</span>
+              </label>`).join('')}
+            <label class="swatch swatch--custom" title="Any color">
+              <input type="color" name="custom-color" aria-label="Any color">
+            </label>
+          </fieldset>
+        </section>
+        <section class="cover-editor__panel" data-tab="Charm">
+          <fieldset class="patterns">
+            <legend>Charm</legend>
+            ${radios('charm', CHARMS)}
+          </fieldset>
+        </section>
+        <section class="cover-editor__panel" data-tab="Stickers">
+          <fieldset class="cover-editor__stickers">
+            <legend>Stickers <small>(tap to add, then drag on the sleeve)</small></legend>
+            <div class="sleeve-editor__palette"></div>
+          </fieldset>
+        </section>
       </div>
     </div>
     <p class="workshop__error" role="alert" hidden></p>
@@ -84,6 +95,8 @@ export function openSleeveWorkshop({ existing = null, cards = {}, cardId = null,
   const errorEl = $('.workshop__error');
   const saveBtn = $('.workshop__primary');
   let busy = false;
+  // On phones: the sleeve stays at the top, the settings are tabs (Card, Sleeve, Color, Charm, Stickers)
+  const tabs = addEditorTabs(dialog, { label: 'Sleeve settings' });
 
   // ---------- Preview ----------
   // The sleeve is drawn again on every change; the stickers sit on top in their own layer
@@ -185,6 +198,7 @@ export function openSleeveWorkshop({ existing = null, cards = {}, cardId = null,
     for (const image of new Set([...startImages, ...stickerImages(draft.stickers)])) {
       if (!keep.has(image)) releaseImage(image);
     }
+    tabs.stop();
     dialog.close();
     dialog.remove();
   }

@@ -4,6 +4,7 @@
 import { createJournalSurface, createPiece, canShow, paperOf, PAPERS, TAPES, TEXT_COLORS, TEXT_MAX } from './JournalPage.js';
 import { createStickerLayer } from '../decor/StickerLayer.js';
 import { createStickerPalette } from '../decor/stickerPalette.js';
+import { addEditorTabs } from '../decor/editorTabs.js';
 import { stickerImages } from '../decor/stickers.js';
 import { FONTS } from '../binder/CoverDesign.js';
 import { imageUrl, releaseImage } from '../cards/imageUrls.js';
@@ -43,47 +44,55 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
         <div class="cover-editor__sticker-tools"></div>
       </div>
       <div class="cover-editor__controls">
-        <fieldset class="patterns">
-          <legend>Paper</legend>
-          ${PAPERS.map((p) => `
-            <label class="pattern"><input type="radio" name="paper" value="${p.value}"><span>${p.name}</span></label>`).join('')}
-        </fieldset>
-        <fieldset>
-          <legend>Your photocards <small>(tap to add)</small></legend>
-          <div class="journal-editor__things" data-list="cards"></div>
-        </fieldset>
-        <fieldset>
-          <legend>Your badges, polaroids &amp; sleeves</legend>
-          <div class="journal-editor__things" data-list="merch"></div>
-        </fieldset>
-        <fieldset>
-          <legend>Stickers</legend>
-          <div class="journal-editor__palette"></div>
-        </fieldset>
-        <fieldset>
-          <legend>Washi tape</legend>
-          <div class="journal-editor__tapes">
-            ${TAPES.map((t) => `
-              <button type="button" class="journal-editor__tape" data-tape="${t.value}" aria-label="Add ${t.name} washi tape"><span class="tape tape--${t.value}"></span></button>`).join('')}
-          </div>
-        </fieldset>
-        <fieldset class="journal-editor__text">
-          <legend>Text</legend>
-          <textarea name="text" rows="2" maxlength="${TEXT_MAX}" placeholder="Write something…" aria-label="Text"></textarea>
-          <button type="button" class="workshop__secondary journal-editor__add-text">＋ Add text</button>
-          <p class="workshop__hint journal-editor__text-hint">Tap a text on the page to change it</p>
-          <div class="patterns fonts">
-            ${FONTS.map((f) => `
-              <label class="pattern"><input type="radio" name="font" value="${f.value}"><span style="font-family:${f.css.replace(/"/g, '&quot;')}">${f.name}</span></label>`).join('')}
-          </div>
-          <div class="swatches">
-            ${TEXT_COLORS.map((c) => `
-              <label class="swatch" style="--swatch:${c.value}">
-                <input type="radio" name="text-color" value="${c.value}">
-                <span class="visually-hidden">${c.name}</span>
-              </label>`).join('')}
-          </div>
-        </fieldset>
+        <section class="cover-editor__panel" data-tab="Paper">
+          <fieldset class="patterns">
+            <legend>Paper</legend>
+            ${PAPERS.map((p) => `
+              <label class="pattern"><input type="radio" name="paper" value="${p.value}"><span>${p.name}</span></label>`).join('')}
+          </fieldset>
+        </section>
+        <section class="cover-editor__panel" data-tab="My stuff">
+          <fieldset>
+            <legend>Your photocards <small>(tap to add)</small></legend>
+            <div class="journal-editor__things" data-list="cards"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Your badges, polaroids &amp; sleeves</legend>
+            <div class="journal-editor__things" data-list="merch"></div>
+          </fieldset>
+        </section>
+        <section class="cover-editor__panel" data-tab="Stickers">
+          <fieldset>
+            <legend>Stickers</legend>
+            <div class="journal-editor__palette"></div>
+          </fieldset>
+          <fieldset>
+            <legend>Washi tape</legend>
+            <div class="journal-editor__tapes">
+              ${TAPES.map((t) => `
+                <button type="button" class="journal-editor__tape" data-tape="${t.value}" aria-label="Add ${t.name} washi tape"><span class="tape tape--${t.value}"></span></button>`).join('')}
+            </div>
+          </fieldset>
+        </section>
+        <section class="cover-editor__panel" data-tab="Text">
+          <fieldset class="journal-editor__text">
+            <legend>Text</legend>
+            <textarea name="text" rows="2" maxlength="${TEXT_MAX}" placeholder="Write something…" aria-label="Text"></textarea>
+            <button type="button" class="workshop__secondary journal-editor__add-text">＋ Add text</button>
+            <p class="workshop__hint journal-editor__text-hint">Tap a text on the page to change it</p>
+            <div class="patterns fonts">
+              ${FONTS.map((f) => `
+                <label class="pattern"><input type="radio" name="font" value="${f.value}"><span style="font-family:${f.css.replace(/"/g, '&quot;')}">${f.name}</span></label>`).join('')}
+            </div>
+            <div class="swatches">
+              ${TEXT_COLORS.map((c) => `
+                <label class="swatch" style="--swatch:${c.value}">
+                  <input type="radio" name="text-color" value="${c.value}">
+                  <span class="visually-hidden">${c.name}</span>
+                </label>`).join('')}
+            </div>
+          </fieldset>
+        </section>
       </div>
     </div>
     <p class="workshop__error" role="alert" hidden></p>
@@ -98,6 +107,17 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   const errorEl = $('.workshop__error');
   const textInput = $('textarea[name="text"]');
   let busy = false;
+  // On phones: the page stays at the top, the settings are tabs (Paper, My stuff, Stickers, Text)
+  const tabs = addEditorTabs(dialog, { label: 'Journal page settings' });
+  const TEXT_TAB = 3;
+  // A text tapped on the page (not dragged): its settings come into view
+  let tapStart = null;
+  preview.addEventListener('pointerdown', (event) => { tapStart = { x: event.clientX, y: event.clientY }; }, { capture: true });
+  preview.addEventListener('pointerup', (event) => {
+    const tapped = tapStart && Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y) < 8;
+    tapStart = null;
+    if (tapped && layer.selected?.kind === 'text') tabs.show(TEXT_TAB);
+  }, { capture: true });
 
   // ---------- Preview ----------
   // The paper is drawn here; everything on it is drawn by the sticker layer, so it can be moved
@@ -244,6 +264,7 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
     for (const image of new Set([...startImages, ...stickerImages(draft.items)])) {
       if (!keep.has(image)) releaseImage(image);
     }
+    tabs.stop();
     dialog.close();
     dialog.remove();
   }

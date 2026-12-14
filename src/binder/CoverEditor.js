@@ -8,20 +8,12 @@ import { COVER_TEMPLATES, templateCover } from './coverTemplates.js';
 import { currentTheme } from '../decor/theme.js';
 import { createStickerLayer } from '../decor/StickerLayer.js';
 import { createStickerPalette } from '../decor/stickerPalette.js';
+import { addEditorTabs } from '../decor/editorTabs.js';
 import { stickerImages } from '../decor/stickers.js';
 import { imageUrl, releaseImage } from '../cards/imageUrls.js';
 import { countCards, plural } from './layout.js';
 
 const NAME_MAX = 40;
-// The settings, in groups. On a phone they're tabs you swipe between, under the cover
-// (so the cover always stays in sight); on a bigger screen they're one list.
-const SECTIONS = [
-  { id: 'templates', name: 'Templates' },
-  { id: 'title', name: 'Title' },
-  { id: 'look', name: 'Look' },
-  { id: 'window', name: 'Window' },
-  { id: 'stickers', name: 'Stickers' },
-];
 
 // onSave({ name, cover, layout }) must save it (and may throw if saving fails).
 // isNew: a binder that's being made (its pockets, 2×2 or 3×3, can be chosen only now).
@@ -45,7 +37,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
   const templates = [...COVER_TEMPLATES].sort((a, b) => (christmasFirst ? !!b.christmas - !!a.christmas : 0));
 
   const dialog = document.createElement('dialog');
-  dialog.className = 'workshop cover-editor cover-editor--tabs';
+  dialog.className = 'workshop cover-editor';
   dialog.setAttribute('aria-labelledby', 'cover-editor-title');
   dialog.innerHTML = `
     <header class="workshop__header">
@@ -57,13 +49,8 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
         <div class="cover-editor__preview"><div class="cover-editor__design"></div></div>
         <div class="cover-editor__sticker-tools"></div>
       </div>
-      <div class="cover-editor__tabs" role="tablist" aria-label="Cover settings">
-        ${SECTIONS.map((sec, i) => `
-          <button type="button" class="cover-editor__tab" role="tab" id="cover-tab-${sec.id}" aria-controls="cover-panel-${sec.id}"
-            aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${sec.name}</button>`).join('')}
-      </div>
       <div class="cover-editor__controls">
-        <section class="cover-editor__panel" id="cover-panel-templates" role="tabpanel" aria-labelledby="cover-tab-templates">
+        <section class="cover-editor__panel" data-tab="Templates">
           <fieldset class="cover-editor__templates">
             <legend>Templates <small>(tap one to start from it)</small></legend>
             <div class="cover-editor__template-row">
@@ -74,7 +61,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
             </div>
           </fieldset>
         </section>
-        <section class="cover-editor__panel" id="cover-panel-title" role="tabpanel" aria-labelledby="cover-tab-title">
+        <section class="cover-editor__panel" data-tab="Title">
           <label class="workshop__text">
             <span>Name</span>
             <input type="text" name="name" maxlength="${NAME_MAX}" autocomplete="off">
@@ -115,7 +102,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
             </label>
           </div>
         </section>
-        <section class="cover-editor__panel" id="cover-panel-look" role="tabpanel" aria-labelledby="cover-tab-look">
+        <section class="cover-editor__panel" data-tab="Look">
           <fieldset class="patterns">
             <legend>Material</legend>
             ${MATERIALS.map((m) => `
@@ -138,7 +125,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
               <label class="pattern"><input type="radio" name="pattern" value="${p.value}"><span>${p.label}</span></label>`).join('')}
           </fieldset>
         </section>
-        <section class="cover-editor__panel" id="cover-panel-window" role="tabpanel" aria-labelledby="cover-tab-window">
+        <section class="cover-editor__panel" data-tab="Window">
           <fieldset class="cover-editor__window">
             <legend>Window <small class="cover-editor__window-note">(on a magazine: the cover photo)</small></legend>
             <div class="cover-editor__cards" role="radiogroup" aria-label="Card in the window"></div>
@@ -148,7 +135,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
             </div>
           </fieldset>
         </section>
-        <section class="cover-editor__panel" id="cover-panel-stickers" role="tabpanel" aria-labelledby="cover-tab-stickers">
+        <section class="cover-editor__panel" data-tab="Stickers">
           <fieldset class="cover-editor__stickers">
             <legend>Stickers <small>(tap to add, then drag on the cover)</small></legend>
             <div class="cover-editor__palette"></div>
@@ -429,71 +416,8 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
   $('.cover-editor__palette').replaceWith(createStickerPalette(stickerLayer, { setBusy, showError, isOpen: () => dialog.isConnected }));
 
   // ---------- Tabs (phones) ----------
-  // The panels sit side by side and scroll sideways (swipe, or tap a tab); the tab of the
-  // panel in view is marked. On a bigger screen the tabs are hidden and the panels stack.
-  const controls = $('.cover-editor__controls');
-  const tabs = [...dialog.querySelectorAll('.cover-editor__tab')];
-  const panels = [...dialog.querySelectorAll('.cover-editor__panel')];
-  const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function markTab(index) {
-    tabs.forEach((tab, i) => {
-      tab.setAttribute('aria-selected', String(i === index));
-      tab.tabIndex = i === index ? 0 : -1;
-    });
-    tabs[index].scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-  }
-  // While a tapped tab's panel slides in, the panels passed on the way aren't marked
-  let goingTo = null;
-  let goingTimer = 0;
-  function showPanel(index) {
-    markTab(index);
-    goingTo = index;
-    clearTimeout(goingTimer);
-    goingTimer = setTimeout(() => { goingTo = null; }, 1000); // (in case the scroll never ends)
-    const left = panels[index].getBoundingClientRect().left - controls.getBoundingClientRect().left + controls.scrollLeft;
-    controls.scrollTo({ left, behavior: reduceMotion() ? 'auto' : 'smooth' });
-  }
-  tabs.forEach((tab, i) => tab.addEventListener('click', () => showPanel(i)));
-  dialog.querySelector('.cover-editor__tabs').addEventListener('keydown', (event) => {
-    const now = tabs.indexOf(document.activeElement);
-    if (now < 0) return;
-    const next = { ArrowLeft: now - 1, ArrowRight: now + 1, Home: 0, End: tabs.length - 1 }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    const index = (next + tabs.length) % tabs.length;
-    tabs[index].focus();
-    showPanel(index);
-  });
-  // Swiping: mark the panel that's mostly in view (a finger on the panels takes over from a tapped tab)
-  controls.addEventListener('pointerdown', () => { goingTo = null; });
-  let scrollFrame = 0;
-  controls.addEventListener('scroll', () => {
-    cancelAnimationFrame(scrollFrame);
-    scrollFrame = requestAnimationFrame(() => {
-      if (!controls.clientWidth) return;
-      const index = Math.min(panels.length - 1, Math.max(0, Math.round(controls.scrollLeft / controls.clientWidth)));
-      if (goingTo !== null) {
-        if (index === goingTo) goingTo = null; // arrived
-        return;
-      }
-      if (tabs[index].getAttribute('aria-selected') !== 'true') markTab(index);
-    });
-  }, { passive: true });
-  // Tabs only on phones: on a bigger screen the groups are plain sections in one list
-  const phone = window.matchMedia('(max-width: 700px)');
-  function useTabs() {
-    panels.forEach((panel, i) => {
-      if (phone.matches) {
-        panel.setAttribute('role', 'tabpanel');
-        panel.setAttribute('aria-labelledby', tabs[i].id);
-      } else {
-        panel.removeAttribute('role');
-        panel.removeAttribute('aria-labelledby');
-      }
-    });
-  }
-  useTabs();
-  phone.addEventListener?.('change', useTabs);
+  // The groups: Templates, Title, Look, Window, Stickers
+  const tabs = addEditorTabs(dialog, { label: 'Cover settings' });
 
   // ---------- Save / cancel ----------
   function showError(message) {
@@ -512,8 +436,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     const kept = new Set(stickerImages(saved ? draft.cover.stickers : start.stickers));
     const all = new Set([...startImages, ...droppedImages, ...stickerImages(draft.cover.stickers)]);
     for (const image of all) if (!kept.has(image)) releaseImage(image);
-    phone.removeEventListener?.('change', useTabs);
-    clearTimeout(goingTimer);
+    tabs.stop();
     dialog.close();
     dialog.remove();
   }

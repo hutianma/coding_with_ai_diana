@@ -307,6 +307,8 @@ export async function uploadPhoto(path, blob) {
     });
   } catch (err) {
     if (err.status === 409 || (err.status === 400 && /exists|duplicate/i.test(err.body))) return;
+    // Sending failed partway: maybe the photo, not the internet
+    if (err.offline && !(await blob.arrayBuffer().then(() => true, () => false))) throw photoUnreadable(err);
     throw err;
   }
 }
