@@ -16,6 +16,7 @@ import { giftContents, isSafe, renumber, bytesToImage } from '../gift/giftFile.j
 import { writeMany, onWrite } from '../storage/db.js';
 import { isJournal, placeInNextPocket } from '../storage/collection.js';
 import * as api from './api.js';
+import { followBinder } from './live.js';
 
 const DOC_FIELDS = ['name', 'coverColor', 'layout', 'pages', 'cover'];
 const EMPTY_DOC = '{}';
@@ -272,12 +273,17 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
       docKey = now.docKey;
     }
     const members = remote.members.map((m) => ({ id: m.user_id, name: m.name, color: m.color }));
+    // Who added each thing (for their color); what you just sent is yours
+    const addedBy = {};
+    for (const item of now.items.values()) addedBy[item.id] = remoteItems.get(item.id)?.added_by ?? api.myId();
     binder.shared = {
       ...shared,
       version,
       owner: remote.owner === api.myId(),
+      ownerId: remote.owner,
       meId: api.myId(),
       members,
+      addedBy,
       syncedAt: Date.now(),
       base: { docKey, items: hashes(now.items) },
     };
@@ -354,30 +360,45 @@ async function getPhoto(path) {
 
 // ---------- Keeping shared binders in step while the app is open ----------
 
-// Syncs a shared binder a moment after you change it, when you open it (syncNow) and when
-// you come back to the app. ctx: { binders, cards, merch }. current(): the open binder.
-// onChanged(binder): friends' changes arrived (draw it again). onEnded(binder): it isn't
-// shared any more. onError(binder, err): it couldn't sync (it tries again next time).
-export function watchShared({ ctx, current = () => null, onChanged = () => {}, onEnded = () => {}, onError = () => {} }) {
+// Syncs a shared binder a moment after you change it, when you open it (syncNow), when you
+// come back to the app or online, and, for the binder you have open (follow), as soon as a
+// friend changes it. ctx: { binders, cards, merch }. current(): the open binder.
+// onChanged(binder): friends' changes arrived (draw it again). onEnded(binder, why): it isn't
+// shared any more. onStatus(binder, state): 'syncing' | 'synced' | 'offline' | 'error' (err).
+export function watchShared({ ctx, current = () => null, onChanged = () => {}, onEnded = () => {}, onStatus = () => {} }) {
   let timer = null;
+  let following = null; // { binder, connection }
   const run = async (binder, options) => {
     if (!binder?.shared) return null;
+    onStatus(binder, 'syncing');
     try {
       const result = await syncBinder(binder, ctx, options);
       if (result.ended) onEnded(binder, result.ended);
-      else if (result.changed) onChanged(binder);
+      else {
+        onStatus(binder, 'synced');
+        if (result.changed) onChanged(binder);
+      }
       return result;
     } catch (err) {
-      onError(binder, err);
+      onStatus(binder, err.offline ? 'offline' : 'error', err);
       return null;
     }
+  };
+  // Live changes arrive in bursts (a card and the page it's on): one sync for them
+  let nudge = null;
+  const nudged = (binder) => {
+    if (nudge) return; // (one is coming)
+    nudge = setTimeout(() => {
+      nudge = null;
+      run(binder);
+    }, 600);
   };
   const checkAll = async () => {
     for (const binder of ctx.binders.filter((b) => b.shared)) {
       try {
         if (await hasLocalChanges(binder, ctx)) run(binder);
       } catch (err) {
-        onError(binder, err);
+        onStatus(binder, 'error', err);
       }
     }
   };
@@ -389,13 +410,32 @@ export function watchShared({ ctx, current = () => null, onChanged = () => {}, o
   const onVisible = () => {
     if (!document.hidden) run(current());
   };
+  const onOnline = () => {
+    run(current());
+    checkAll();
+  };
   document.addEventListener('visibilitychange', onVisible);
+  addEventListener('online', onOnline);
+
+  // Follow the open shared binder live (or nothing: null)
+  function follow(binder) {
+    if (following?.binder === binder && following.id === binder?.shared?.id) return;
+    following?.connection.close();
+    following = null;
+    if (!binder?.shared) return;
+    following = { binder, id: binder.shared.id, connection: followBinder(binder.shared.id, { onChange: () => nudged(binder) }) };
+  }
+
   return {
     syncNow: run,
+    follow,
     stop() {
       stopWriting();
       clearTimeout(timer);
+      clearTimeout(nudge);
+      follow(null);
       document.removeEventListener('visibilitychange', onVisible);
+      removeEventListener('online', onOnline);
     },
   };
 }
