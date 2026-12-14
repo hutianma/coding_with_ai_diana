@@ -39,6 +39,10 @@ export function createServer() {
         }
         send(text) {
           const msg = JSON.parse(text);
+          if (msg.topic === 'phoenix' && msg.event === 'heartbeat') {
+            this.deliver({ topic: 'phoenix', event: 'phx_reply', ref: msg.ref, payload: { status: 'ok', response: {} } });
+            return;
+          }
           if (msg.event !== 'phx_join') return;
           this.uid = users.get(msg.payload.access_token);
           this.binderId = msg.topic.replace('realtime:together-', '');
@@ -86,6 +90,14 @@ export function createServer() {
     }
   };
   server.notify = notify;
+  // Deletes reach every phone listening to that binder (Realtime can't filter or check them)
+  const notifyDelete = (binderId, table, old) => {
+    for (const socket of server.sockets) {
+      if (socket.joined && socket.binderId === binderId) {
+        socket.deliver({ topic: socket.topic, event: 'postgres_changes', payload: { ids: [2], data: { schema: 'public', table, type: 'DELETE', old_record: old } } });
+      }
+    }
+  };
   const query = (url) => Object.fromEntries(new URL(URL_BASE + url).searchParams);
   const val = (v) => (v ?? '').replace(/^eq\./, '');
   const ok = (body, status = 200) => ({ status, body });
@@ -163,6 +175,7 @@ export function createServer() {
           db.items.delete(id);
           db.members = db.members.filter((m) => m.binder_id !== id);
           for (const [code, inv] of db.invites) if (inv.binder_id === id) db.invites.delete(code);
+          notifyDelete(id, 'together_binders', { id });
         }
         return { status: 204 };
       }
@@ -197,14 +210,14 @@ export function createServer() {
       if (method === 'GET') return ok(isMember(uid, b) ? server.members(b).map(({ user_id, name, color }) => ({ user_id, name, color })) : []);
       if (method === 'DELETE') {
         if (val(q.user_id) === uid) db.members = db.members.filter((m) => !(m.binder_id === b && m.user_id === uid));
-        notify(b, 'together_members', {});
+        notifyDelete(b, 'together_members', { binder_id: b, user_id: uid });
         return { status: 204 };
       }
       if (method === 'PATCH') {
         const me = db.members.find((m) => m.binder_id === b && m.user_id === uid && val(q.user_id) === uid);
         if (me) Object.assign(me, { name: json().name, color: json().color });
         notify(b, 'together_members', { binder_id: b, user_id: uid });
-        return { status: 204 };
+        return ok(me ? [{ name: me.name }] : []);
       }
     }
     if (path === '/rest/v1/together_invites' && method === 'POST') {

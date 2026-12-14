@@ -360,6 +360,9 @@ try {
   check('changing your name and color saves it for your friends', server.members(sharedA.id)[0].name === 'Dee' && server.members(sharedA.id)[0].color === '#5fbf8f');
   await until(() => /Up to date with Dee/.test(status(docB)), 8000);
   check('…and your friend sees the new name by itself', /Up to date with Dee/.test(status(docB)), status(docB));
+  const dee = () => [...docB.querySelectorAll('.book .added-by')].map((dot) => dot.style.getPropertyValue('--who'));
+  for (let i = 0; i < 4 && !dee().length; i++) { docB.querySelector('[data-dir="prev"]')?.click(); await wait(700); }
+  check('…and your dots on their phone change to your new color', dee().length > 0 && dee().every((c) => c === '#5fbf8f'), dee().join());
 
   // Offline: your change waits on the phone, and goes once you're back
   await openFromShelf(A);
@@ -389,8 +392,13 @@ try {
   await toShelf(B);
   docB.querySelector('.shelf-view__together').click(); await wait(50);
   check('a friend\'s menu says Leave (you keep your own copy)', /Leave/.test(menu(docB).textContent) && /you keep your own copy/.test(menu(docB).textContent));
+  await openFromShelf(A);
+  await until(() => /Up to date with Mina/.test(status(docA)), 5000);
   menu(docB).querySelector('[data-make="leave"]').click();
   await until(() => /You left/.test(toast(docB)), 5000);
+  await until(() => /invite friends/.test(status(docA)), 6000);
+  check('when a friend leaves, the open binder hears it by itself', /invite friends/.test(status(docA)), status(docA));
+  await toShelf(A);
   check('leaving takes you off the server, and your copy stays (not shared)', server.members(sharedA.id).length === 1 && !docB.querySelector('.shelf__shared-tag') && /5 cards/.test(docB.querySelector('.shelf__count').textContent), docB.querySelector('.shelf__count')?.textContent);
 
   // In WeChat: the join sheet says to open it in Safari
