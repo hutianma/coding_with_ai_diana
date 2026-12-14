@@ -2,7 +2,7 @@
 -- Run in the Supabase dashboard: SQL Editor → New query → paste → Run.
 --
 -- What it allows (anyone using the app, without an account):
---   • upload a NEW gift (at most 60 MB, a random 22-letter name, no folders)
+--   • upload a NEW gift (at most 50 MB, the free plan's limit; a random 22-letter name, no folders)
 --   • download a gift if they know its exact name (it's in the gift link)
 -- What nobody can do through the app's key: list the gifts, replace one or delete one.
 -- Gifts are locked on the phone before they're uploaded (the key is only in the link),
@@ -11,7 +11,7 @@
 -- ---------- Step 1: the "gifts" storage bucket ----------
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('gifts', 'gifts', true, 62914560, array['application/octet-stream'])
+values ('gifts', 'gifts', true, 52428800, array['application/octet-stream'])
 on conflict (id) do update
   set public = true,
       file_size_limit = excluded.file_size_limit,
@@ -29,7 +29,7 @@ create policy "Anyone can upload a new gift"
 
 -- ---------- Step 2: delete gifts after 30 days ----------
 -- Files must be deleted through the Storage API (deleting rows here would leave the files
--- behind), so a daily job asks the API to delete old gifts, using the project's secret key
+-- behind), so an hourly job asks the API to delete old gifts (up to 1000 an hour), using the project's secret key
 -- kept in the Vault. Before running this part, put the key in the Vault once (replace the
 -- text in quotes with your Secret key from Project Settings → API Keys; never share it):
 --
@@ -68,8 +68,13 @@ begin
 end;
 $$;
 
--- Only the daily job may run it (not the app, not anyone online)
+-- Only the hourly job may run it (not the app, not anyone online)
 revoke execute on function public.delete_old_gifts() from public, anon, authenticated;
 
 select cron.unschedule('delete-old-gifts') where exists (select 1 from cron.job where jobname = 'delete-old-gifts');
-select cron.schedule('delete-old-gifts', '15 3 * * *', 'select public.delete_old_gifts()');
+select cron.schedule('delete-old-gifts', '15 * * * *', 'select public.delete_old_gifts()');
+
+-- To check it works: select public.delete_old_gifts();  (the number of gifts it asked to delete)
+-- Known limit: anyone with the app's public key can upload gifts (up to 50 MB each) until the
+-- 1 GB free storage is full. Fine while it's friends; later, uploads could go through an Edge
+-- Function that limits how many gifts one person can send.
