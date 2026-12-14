@@ -429,8 +429,8 @@
 
 .cover-editor__window-note[hidden] { display: none; }
 
-/* Moving the title: no text selection while the finger is on it */
-.cover-editor--tabs .cover-editor__preview { -webkit-user-select: none; user-select: none; }
+/* Moving things on the preview: no text selection while the finger is on it */
+.cover-editor--tabs :is(.cover-editor__preview, .journal-editor__preview, .sleeve-editor__preview) { -webkit-user-select: none; user-select: none; }
 .cover-editor__preview.is-moving-title .cover-editor__design .cover-design__label { cursor: grabbing; }
 .cover-editor__design .cover-design__mast[role="button"]:focus-visible { outline: 2px dashed var(--accent); outline-offset: 2px; }
 
@@ -446,8 +446,17 @@
   }
 
   .cover-editor--tabs .cover-editor__stage { flex: none; padding: 0 16px; }
-  /* (and no page scrolling: the cover doesn't scroll here) */
-  .cover-editor--tabs .cover-editor__preview { touch-action: none; }
+  /* (and no page scrolling: the preview doesn't scroll here) */
+  .cover-editor--tabs :is(.cover-editor__preview, .journal-editor__preview, .sleeve-editor__preview) { touch-action: none; }
+  /* The journal page and the sleeve: as small as the cover, so the settings have room */
+  .cover-editor--tabs .journal-editor__preview {
+    width: min(46vw, 200px, (100svh - 340px) / 1.45);
+    min-width: 120px;
+  }
+  .cover-editor--tabs .sleeve-editor__preview {
+    width: min(40vw, 170px, (100svh - 340px) * var(--ratio, 0.6));
+    min-width: 100px;
+  }
   .cover-editor--tabs .cover-editor__preview {
     width: min(46vw, 200px, (100svh - 340px) / 1.45);
     min-width: 120px; /* (smaller, and the title's letters would no longer fit) */
