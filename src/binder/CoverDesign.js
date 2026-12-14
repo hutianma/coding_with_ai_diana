@@ -156,6 +156,7 @@ export function coverOf(binder) {
   // Covers saved before the title could move: above the window if there is one
   const startY = binder.cover?.window && !binder.cover?.title ? 0.1 : DEFAULT_TITLE.y;
   cover.title = { ...DEFAULT_TITLE, y: startY, ...(cover.title ?? {}) };
+  if ('magShift' in cover) cover.magShift = magShiftOf(cover);
   return cover;
 }
 
@@ -257,10 +258,31 @@ function magazineTitle(label, binder, cover, count) {
   } else {
     mast.textContent = binder.name;
   }
-  label.append(mast, part('cover-design__issue', count ? `${issue} · ${count}` : issue), part('cover-design__headline', headline));
+  const issueEl = part('cover-design__issue', count ? `${issue} · ${count}` : issue);
+  // Where the small line sits just under the name, it moves with the name
+  if (ISSUE_FOLLOWS.has(style)) issueEl.classList.add('cover-design__issue--follows');
+  label.append(mast, issueEl, part('cover-design__headline', headline));
   if (style === 'magY2k') label.append(part('cover-design__burst', 'NEW!'));
   if (style === 'magMinimal') label.append(part('cover-design__big-number', '01'));
   if (['magFashion', 'magBold', 'magOutline'].includes(style)) label.append(part('cover-design__barcode'));
+  placeMagazine(label, cover);
+}
+
+// Magazine styles whose small line sits just under the name (it moves with the name)
+const ISSUE_FOLLOWS = new Set(['magFashion', 'magBold', 'magY2k', 'magNews', 'magScript', 'magOutline']);
+
+// How far a magazine's name has been moved from where its style puts it, in cover widths
+// (so it looks the same on a small or big cover): numbers only, within about one cover
+export function magShiftOf(cover) {
+  const clamp = (n, limit) => (typeof n === 'number' && Number.isFinite(n) ? Math.min(limit, Math.max(-limit, n)) : 0);
+  return { x: clamp(cover.magShift?.x, 1), y: clamp(cover.magShift?.y, 1.5) };
+}
+
+// Put a magazine's name (and the small line, if it follows) where it was moved
+export function placeMagazine(label, cover) {
+  const { x, y } = magShiftOf(cover);
+  label.style.setProperty('--mag-dx', `${x}`);
+  label.style.setProperty('--mag-dy', `${y}`);
 }
 
 // Put the title where it was dragged, at its size

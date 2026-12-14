@@ -415,6 +415,102 @@
   .cover-editor__preview { width: min(260px, (100svh - 260px) / 1.45); }
 }
 
+/* ---------- Cover editor: settings in groups ---------- */
+/* The groups (Templates, Title, Look, Window, Stickers). Bigger screens: one list, no tabs. */
+.cover-editor__tabs { display: none; }
+
+.cover-editor__panel {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.cover-editor__window-note[hidden] { display: none; }
+
+/* Moving the title: no text selection while the finger is on it */
+.cover-editor--tabs .cover-editor__preview { -webkit-user-select: none; user-select: none; }
+.cover-editor__preview.is-moving-title .cover-editor__design .cover-design__label { cursor: grabbing; }
+.cover-editor__design .cover-design__mast[role="button"]:focus-visible { outline: 2px dashed var(--accent); outline-offset: 2px; }
+
+/* Phones: the cover stays at the top, always in sight; under it a row of tabs, and the
+   groups side by side, swiped sideways (each scrolls up and down on its own if it's long) */
+@media (max-width: 700px) {
+  .cover-editor--tabs .cover-editor__body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+    padding: 4px 0 0;
+  }
+
+  .cover-editor--tabs .cover-editor__stage { flex: none; padding: 0 16px; }
+  /* (and no page scrolling: the cover doesn't scroll here) */
+  .cover-editor--tabs .cover-editor__preview { touch-action: none; }
+  .cover-editor--tabs .cover-editor__preview {
+    width: min(46vw, 200px, (100svh - 340px) / 1.45);
+    min-width: 120px; /* (smaller, and the title's letters would no longer fit) */
+  }
+
+  .cover-editor--tabs .cover-editor__tabs {
+    flex: none;
+    display: flex;
+    gap: 6px;
+    padding: 2px 12px 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .cover-editor--tabs .cover-editor__tabs::-webkit-scrollbar { display: none; }
+
+  .cover-editor__tab {
+    flex: 1 0 auto;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--muted);
+    background: var(--chip-bg);
+    cursor: pointer;
+  }
+  .cover-editor__tab[aria-selected="true"] { color: #fff; background: var(--accent); }
+  .cover-editor__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .cover-editor--tabs .cover-editor__controls {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: 0;
+    align-items: stretch;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .cover-editor--tabs .cover-editor__controls::-webkit-scrollbar { display: none; }
+
+  .cover-editor--tabs .cover-editor__panel {
+    flex: 0 0 100%;
+    align-content: start;
+    box-sizing: border-box;
+    padding: 6px 16px 12px;
+    overflow-x: hidden; /* (a sideways swipe changes the tab) */
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+}
+
+@media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
+  .cover-editor--tabs .cover-editor__controls { scroll-behavior: smooth; }
+}
+
 /* Choices that don't apply now (patterns on fur, the font on a magazine): greyed out,
    saying why */
 .cover-editor__controls fieldset:disabled { opacity: 0.5; }

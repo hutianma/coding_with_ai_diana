@@ -186,7 +186,8 @@
 
 /* ---------- Magazine covers ---------- */
 
-/* The whole cover is the magazine: the title part covers it all (it isn't dragged) */
+/* The whole cover is the magazine: the title part covers it all (its name and small line
+   can be moved, below) */
 .cover-design .cover-design__label--magazine {
   /* As big as the style likes (times Title size), but never wider than the cover */
   --mast-size: min(var(--mast, 20cqi) * var(--title-size, 1), 92cqi / (var(--chars, 6) * var(--em, 0.58)));
@@ -216,6 +217,13 @@
 }
 
 .cover-design__label--magazine > * { position: absolute; }
+
+/* The name can be dragged to another spot, and the small line under it with it
+   (--mag-dx/--mag-dy: in cover widths) */
+.cover-design__label--magazine > .cover-design__mast,
+.cover-design__label--magazine > .cover-design__issue--follows {
+  translate: calc(var(--mag-dx, 0) * 100cqi) calc(var(--mag-dy, 0) * 100cqi);
+}
 
 /* The cover photo: your window card, filling the cover, under the words (and no stitching,
    fur halo or sheen drawn over it) */
