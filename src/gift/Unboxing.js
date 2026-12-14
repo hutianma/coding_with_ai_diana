@@ -1,8 +1,10 @@
-// Opening a gift: choose the gift file, then unwrap it. Tap the box: the bow comes undone, the
+// Opening a gift: from a gift link (tapped in a chat), or choose a gift file. Then unwrap it. Tap the box: the bow comes undone, the
 // lid lifts off, the binder rises out and the note from your friend appears. "Keep it" puts
 // the binder on your shelf (yours to edit); "Not now" leaves it (open the file again later).
 // With Reduce Motion, the box simply fades to the binder.
 import { openGift, GiftError, findBlobs } from './giftFile.js';
+import { downloadGift, linkLooksRight } from './giftCloud.js';
+import { unlockGift } from './giftCrypto.js';
 import { createGiftBox } from './giftBox.js';
 import { decorateCover } from '../binder/CoverDesign.js';
 import { createCard } from '../cards/Card.js';
@@ -27,6 +29,47 @@ export async function openGiftFromFile({ onKeep, pickFile = choose }) {
     return null;
   }
   return openUnboxing(gift, { onKeep });
+}
+
+// Inside WeChat's own browser, what you keep stays inside WeChat (not in Safari's Pocket Fandom)
+export const inWeChat = () => /MicroMessenger/i.test(navigator.userAgent);
+const WECHAT_NOTE = 'You\'re in WeChat. To keep this binder in your own Pocket Fandom, first tap ··· (top right) → Open in Safari (在浏览器打开). If you keep it here, it stays inside WeChat.';
+
+// Open a gift link: download the locked gift, unlock it with the key in the link, unwrap it.
+// link: from readGiftLink. onKeep(gift) must save it. A small sheet says what's happening
+// (and what's wrong, if something is).
+export async function openGiftFromLink(link, { onKeep, now = Date.now() }) {
+  const sheet = document.createElement('dialog');
+  sheet.className = 'unboxing unboxing--loading';
+  sheet.setAttribute('aria-labelledby', 'gift-loading-title');
+  sheet.innerHTML = `
+    <h2 id="gift-loading-title" class="unboxing__title">🎁 Getting your gift…</h2>
+    <p class="unboxing__hint" role="status">Unwrapping the paper takes a moment.</p>
+    <footer class="unboxing__footer"><button class="workshop__secondary unboxing__later" type="button" hidden>Close</button></footer>`;
+  const closeSheet = () => { sheet.close(); sheet.remove(); };
+  sheet.querySelector('.unboxing__later').addEventListener('click', closeSheet);
+  sheet.addEventListener('cancel', (event) => { event.preventDefault(); closeSheet(); });
+  document.body.append(sheet);
+  sheet.showModal();
+
+  let gift;
+  try {
+    if (!linkLooksRight(link)) throw new GiftError('This gift link is incomplete. Ask your friend to send it again.');
+    if (link.expires !== null && now > link.expires) throw new GiftError('This gift link has expired: gift links work for 30 days. Ask your friend to send it again.');
+    const bytes = await downloadGift(link.name);
+    const unlocked = await unlockGift(bytes, link.key);
+    gift = await openGift(new File([unlocked], 'gift.json', { type: 'application/json' }));
+    checkDraws(gift);
+  } catch (err) {
+    if (gift) releasePictures(gift);
+    sheet.querySelector('.unboxing__title').textContent = 'This gift couldn\'t be opened';
+    sheet.querySelector('.unboxing__hint').textContent = err instanceof GiftError ? err.message : 'Ask your friend to send the link again.';
+    sheet.querySelector('.unboxing__later').hidden = false;
+    sheet.querySelector('.unboxing__later').focus();
+    return null;
+  }
+  closeSheet();
+  return openUnboxing(gift, { onKeep, note: inWeChat() ? WECHAT_NOTE : '' });
 }
 
 // Let go of a gift's pictures (when it isn't kept)
@@ -73,7 +116,7 @@ function checkDraws({ binder, cards, merch }) {
   if (!binder.pages.length) throw new GiftError('This gift is empty.');
 }
 
-export function openUnboxing(gift, { onKeep }) {
+export function openUnboxing(gift, { onKeep, note: tip = '' }) {
   const { note, wrap, binder, cards } = gift;
   const dialog = document.createElement('dialog');
   dialog.className = 'unboxing';
@@ -88,6 +131,7 @@ export function openUnboxing(gift, { onKeep }) {
       <p class="unboxing__from"></p>
       <p class="unboxing__what"></p>
     </div>
+    <p class="unboxing__tip" hidden></p>
     <p class="workshop__error" role="alert" hidden></p>
     <footer class="unboxing__footer">
       <button class="workshop__secondary unboxing__later" type="button">Not now</button>
@@ -101,6 +145,8 @@ export function openUnboxing(gift, { onKeep }) {
   $('.unboxing__message').textContent = note.message;
   $('.unboxing__from').textContent = note.from ? `From ${note.from} 💝` : '';
   $('.unboxing__what').textContent = `“${binder.name}” · ${plural(countCards(binder), 'card')}`;
+  $('.unboxing__tip').textContent = tip;
+  $('.unboxing__tip').hidden = !tip;
 
   const box = createGiftBox(wrap);
   const cover = document.createElement('span');

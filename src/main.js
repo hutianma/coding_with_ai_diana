@@ -15,7 +15,8 @@ import { openBadgeWorkshop, openPolaroidWorkshop } from './merch/MerchWorkshop.j
 import { openSleeveWorkshop } from './merch/SleeveWorkshop.js';
 import { openItaBagWorkshop } from './merch/ItaBagWorkshop.js';
 import { openGiftWorkshop } from './gift/GiftWorkshop.js';
-import { openGiftFromFile } from './gift/Unboxing.js';
+import { openGiftFromFile, openGiftFromLink, inWeChat } from './gift/Unboxing.js';
+import { readGiftLink } from './gift/giftCloud.js';
 import { countCards } from './binder/layout.js';
 import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
 import { lightsMessage, openLightsMessage } from './decor/christmas.js';
@@ -161,15 +162,27 @@ async function start() {
     });
   }
 
-  // Open a gift file; kept, it goes on the shelf and opens
-  function openGift() {
-    openGiftFromFile({
-      onKeep: async (gift) => {
-        const made = await saveGift(binders, gift, cards, merch);
-        openBinder(made);
-      },
-    });
+  // A gift you keep goes on the shelf and opens
+  async function keepGift(gift) {
+    const made = await saveGift(binders, gift, cards, merch);
+    openBinder(made);
   }
+
+  // Open a gift file
+  function openGift() {
+    openGiftFromFile({ onKeep: keepGift });
+  }
+
+  // A gift link (…#gift=…) opens the gift. The "#…" is taken out of the address first, so
+  // reloading doesn't open it again (tapping the link does). Not in WeChat: there, "Open in
+  // Safari" takes the address as it is, and must still carry the gift.
+  function openGiftInLink() {
+    const link = readGiftLink();
+    if (!link) return;
+    if (!inWeChat()) history.replaceState(null, '', location.pathname + location.search);
+    openGiftFromLink(link, { onKeep: keepGift });
+  }
+  addEventListener('hashchange', openGiftInLink); // a link tapped while the app is open
 
   // A new binder: design its cover (and choose its pockets), then open it
   function makeBinder() {
@@ -347,6 +360,7 @@ async function start() {
   }
 
   openBinder(binder, startPage);
+  openGiftInLink();
 }
 
 function createNotice(text) {

@@ -338,3 +338,38 @@
     linear-gradient(180deg, transparent 30%, #fff 30% 42%, transparent 42%),
     linear-gradient(150deg, #f7a8d0, #8c7af0);
 }
+
+/* ---------- Gift links (M14) ---------- */
+
+.gift-editor__more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px 16px 0;
+}
+
+.gift-editor__more[hidden],
+.gift-editor__more [hidden] { display: none; }
+.gift-editor__more .workshop__secondary { padding: 8px 14px; font-size: 0.85rem; }
+.gift-editor__done { overflow-wrap: anywhere; }
+
+/* Inside WeChat: keep it in Safari instead */
+.unboxing__tip {
+  width: min(100%, 340px);
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #6b4a12;
+  background: #fff3d6;
+}
+
+.unboxing__tip[hidden] { display: none; }
+
+/* Getting a gift from a link */
+.unboxing--loading[open] { justify-content: center; }
+.unboxing--loading .unboxing__hint { max-width: 320px; text-align: center; line-height: 1.45; }
+.unboxing--loading .unboxing__footer { margin-top: 12px; }
+.unboxing--loading .unboxing__footer [hidden] { display: none; }
