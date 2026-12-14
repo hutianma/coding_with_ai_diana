@@ -4,7 +4,7 @@
 // Everything is after the "#", so it never reaches GitHub or Supabase in a web address. The
 // server only ever has the locked bytes; it deletes them after 30 days (supabase/gift-links.sql).
 // Nobody can list the gifts or replace one: only upload a new one, and download one by name.
-import { CLOUD } from '../config.js';
+import { cloud, setCloud, cloudReady } from '../cloud.js';
 import { GiftError } from './giftFile.js';
 import { randomId } from './giftCrypto.js';
 
@@ -16,14 +16,7 @@ const BUCKET = 'gifts';
 const NAME = /^[A-Za-z0-9_-]{22}$/;
 const KEY = /^[A-Za-z0-9_-]{43}$/;
 
-let settings = { ...CLOUD };
-
-// For tests: use another server (or none)
-export function setCloud(next) {
-  settings = { ...next };
-}
-
-export const cloudReady = () => Boolean(settings.url && settings.anonKey);
+export { setCloud, cloudReady }; // (tests set the server here)
 
 // ---------- The link ----------
 
@@ -52,6 +45,7 @@ export const linkLooksRight = (link) => NAME.test(link.name) && KEY.test(link.ke
 export function uploadGift(locked, { onProgress = () => {}, signal = null } = {}) {
   if (!cloudReady()) return Promise.reject(new Error('Gift links aren\'t set up yet.'));
   const name = randomId(16);
+  const settings = cloud();
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${settings.url}/storage/v1/object/${BUCKET}/${name}`);
@@ -80,7 +74,7 @@ export async function downloadGift(name) {
   if (!NAME.test(name)) throw new GiftError('This gift link is incomplete. Ask your friend to send it again.');
   let response;
   try {
-    response = await fetch(`${settings.url}/storage/v1/object/public/${BUCKET}/${name}`, { cache: 'no-store' });
+    response = await fetch(`${cloud().url}/storage/v1/object/public/${BUCKET}/${name}`, { cache: 'no-store' });
   } catch {
     throw new GiftError('Couldn\'t get the gift. Check your internet connection, then tap the link again.');
   }
