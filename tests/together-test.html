@@ -46,7 +46,6 @@ try {
   const server = createServer();
 
   // ---------- Merging, and two copies keeping in step (one sign-in, two copies) ----------
-  const db = await import('/src/storage/db.js'); // (this page's own storage, not ?memory)
   const U = await load('u', '/index.html?memory&demo');
   const imp = (path) => U.eval(`import('${path}')`);
   const [cloud, api, sync, layout] = await Promise.all([imp('/src/cloud.js'), imp('/src/together/api.js'), imp('/src/together/sync.js'), imp('/src/binder/layout.js')]);
@@ -142,15 +141,6 @@ try {
   await sync.syncBinder(b1, one);
   await sync.syncBinder(b2, two);
 
-  // After a save, the app holds the photos just saved (Safari removes the old files)
-  const saved = { id: 'blob-check', front: png(250, window) };
-  const first = saved.front;
-  await db.writeMany([{ store: 'cards', value: saved }]);
-  const second = saved.front;
-  await db.writeMany([{ store: 'cards', value: saved }]);
-  check('after saving, the photos read back replace the ones held (the same picture)', second !== first && second instanceof Blob && second.size === first.size
-    && saved.front !== second && db.sameAs(saved.front) === first && db.sameAs(second) === first);
-  await db.writeMany([{ store: 'cards', deleteId: 'blob-check' }]);
 
   // The same card changed on both sides: the one who syncs last wins
   one.cards['card-a'] = { ...one.cards['card-a'], back: { ...one.cards['card-a'].back, text: 'from one' } };

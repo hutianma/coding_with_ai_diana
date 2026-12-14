@@ -114,57 +114,6 @@ export async function writeMany(changes) {
   told(changes);
 }
 
-// Safari keeps each photo saved here as a file, and a photo read from here is only a link to
-// that file. Saving the record again makes a new file and removes the old one, so the photo
-// the app still holds can't be read any more ("The object can not be found here."). So after a
-// save, the photos just saved are read back and put in place of the old ones (in place: the
-// same objects the app uses).
-function hasBlob(value, depth = 0) {
-  if (value instanceof Blob) return true;
-  if (!value || typeof value !== 'object' || depth > 8) return false;
-  return Object.values(value).some((v) => hasBlob(v, depth + 1));
-}
-
-const firstCopy = new WeakMap(); // a photo read back → the one it replaced first (the same picture)
-// The photo this one replaced (so what's known about it, like its fingerprint, still holds)
-export function sameAs(blob) {
-  return firstCopy.get(blob) ?? null;
-}
-
-function copyBlobs(target, source, depth = 0) {
-  if (!target || !source || typeof target !== 'object' || typeof source !== 'object' || depth > 8) return;
-  for (const key of Object.keys(target)) {
-    if (target[key] instanceof Blob) {
-      if (source[key] instanceof Blob && source[key] !== target[key]) {
-        firstCopy.set(source[key], firstCopy.get(target[key]) ?? target[key]);
-        target[key] = source[key];
-      }
-    } else copyBlobs(target[key], source[key], depth + 1);
-  }
-}
-
-async function useSavedBlobs(db, changes) {
-  const saved = changes.filter((c) => c.deleteId === undefined && hasBlob(c.value));
-  if (!saved.length) return;
-  const names = [...new Set(saved.map((c) => c.store))];
-  await new Promise((resolve) => {
-    const tx = db.transaction(names, 'readonly');
-    for (const { store, value } of saved) {
-      const request = tx.objectStore(store).get(value.id);
-      request.onsuccess = () => copyBlobs(value, request.result);
-    }
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => resolve(); // (the save itself worked: keep the old ones)
-    tx.onabort = () => resolve();
-  });
-}
-
-// Read one record's photos again from here (when the ones held can't be read any more)
-export async function reloadBlobs(storeName, value) {
-  const stored = await get(storeName, value.id);
-  if (stored) copyBlobs(value, stored);
-}
-
 async function writeOnly(changes) {
   const db = await openDb();
   if (!db) {
@@ -184,7 +133,7 @@ async function writeOnly(changes) {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error ?? new Error('Saving was cancelled (is the device out of space?)'));
-  })).then(() => useSavedBlobs(db, changes));
+  }));
 }
 
 // Give up on a save that never finishes, so the app shows an error instead of waiting forever
