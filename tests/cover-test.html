@@ -154,6 +154,20 @@ try {
   const size = doc.querySelector('dialog.cover-editor input[name="title-size"]');
   size.value = '1.5'; size.dispatchEvent(new win.Event('input'));
   check('the title size slider makes it bigger', label().style.getPropertyValue('--title-size') === '1.5');
+  const onCover = () => { const a = label().getBoundingClientRect(); const b = pv.getBoundingClientRect(); return a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1; };
+  check('…and it stays on the cover', onCover());
+  // A title wider than the cover: the arrow keys don't push it off to one side
+  const nameField = doc.querySelector('dialog.cover-editor input[name="name"]');
+  const nameWas = nameField.value;
+  size.value = String(size.max); size.dispatchEvent(new win.Event('input'));
+  nameField.value = 'Supercalifragilisticexpialidocious'; nameField.dispatchEvent(new win.Event('input'));
+  label().focus();
+  for (let i = 0; i < 5; i++) label().dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  const big = label().getBoundingClientRect(); const pvr = pv.getBoundingClientRect();
+  check('a title too big for the cover stays centred', big.width <= pvr.width + 1 ? onCover() : Math.abs((big.left + big.right) / 2 - (pvr.left + pvr.right) / 2) < 3,
+    `${big.left}-${big.right} on ${pvr.left}-${pvr.right}`);
+  nameField.value = nameWas; nameField.dispatchEvent(new win.Event('input'));
+  size.value = '1.5'; size.dispatchEvent(new win.Event('input'));
 
   check('window: shapes are hidden until a card is chosen', doc.querySelector('.window-shapes').hidden);
   doc.querySelectorAll('.cover-editor__card')[1].click();
@@ -345,6 +359,11 @@ try {
   check('reopening shows the magazine and your line', editor().querySelector('input[name="titleStyle"]:checked')?.value === 'magNews'
     && editor().querySelector('input[name="headline"]').value === 'All about you');
 
+  const shiftNow = () => parseFloat(editor().querySelector('.cover-editor__design .cover-design__label').style.getPropertyValue('--mag-dy')) || 0;
+  check('reopening keeps the moved name', Math.abs(shiftNow() - savedDy) < 0.001);
+  set('titleStyle', 'magZine');
+  check('another magazine style starts with its name where that style puts it', shiftNow() === 0
+    && !editor().querySelector('.cover-editor__design .cover-design__issue').classList.contains('cover-design__issue--follows'));
   const templates = [...editor().querySelectorAll('.cover-template')];
   editor().querySelector('[data-template="y2kTeen"]').click();
   await wait(50);
