@@ -6,6 +6,8 @@
 // the binder (cover and pages), every card it shows (in pockets, on journal pages, in the cover
 // window, in sleeves) and every badge, polaroid and sleeve on its journal pages. Pictures are
 // stored as data URLs in an `images` list; the records point at them with { $image: n }.
+// A card's bigger original photo (kept for re-cropping) stays at home: the gift is much smaller,
+// and your friend re-crops from the card itself.
 //
 // A gift file comes from someone else, so opening one is careful: it must look exactly like a
 // gift, every picture must really be a PNG, JPEG, WebP or GIF, settings can't carry HTML or
@@ -14,11 +16,16 @@ import { isJournal, LAYOUTS } from '../storage/collection.js';
 import { makeId } from '../storage/ids.js';
 import { emptySlots } from '../binder/layout.js';
 import { PATTERNS } from '../decor/patterns.js';
+import { TEXT_MAX as JOURNAL_TEXT_MAX } from '../journal/JournalPage.js';
+import { BACK_TEXT_MAX } from '../cards/CardBack.js';
+import { LINE_MAX } from '../binder/CoverDesign.js';
+
+const BINDER_NAME_MAX = 40; // as in the cover editor
 
 export const GIFT_APP = 'pocket-fandom';
 export const GIFT_TYPE = 'gift';
 export const GIFT_VERSION = 1;
-export const GIFT_MAX_BYTES = 150 * 1024 * 1024; // bigger files are refused (phones run out of memory)
+export const GIFT_MAX_BYTES = 60 * 1024 * 1024; // bigger files are refused (phones run out of memory)
 export const NOTE_MAX = 40; // "To" and "From"
 export const MESSAGE_MAX = 200;
 
@@ -81,9 +88,26 @@ export function giftContents(binder, cards = {}, merch = {}) {
 export function giftSize(binder, cards, merch) {
   const { cards: cardList, merch: merchList } = giftContents(binder, cards, merch);
   const blobs = [];
-  findBlobs([binder, cardList, merchList], blobs);
-  return Math.round(blobs.reduce((sum, b) => sum + b.size, 0) * 4 / 3) + 4096;
+  findBlobs([binder, cardList.map(withoutSource), merchList], blobs);
+  const bytes = [...new Set(blobs)].reduce((sum, b) => sum + b.size, 0);
+  return Math.round(bytes * 4 / 3) + 4096;
 }
+
+// What would stop your friend's app from opening this gift, said for you (or '' if nothing)
+export function giftProblem(binder, cards, merch) {
+  const { cards: cardList, merch: merchList } = giftContents(binder, cards, merch);
+  const blobs = [];
+  findBlobs([binder, cardList.map(withoutSource), merchList], blobs);
+  const pictures = new Set(blobs);
+  if (pictures.size > MAX_IMAGES) return `This binder has too many pictures for one gift (${pictures.size}; the most is ${MAX_IMAGES}).`;
+  if ([...pictures].some((b) => !SIGNATURES[b.type])) return 'A picture in this binder is in a kind of file a gift can\'t carry.';
+  const { gift: _, ...plainBinder } = binder;
+  const swapped = swapPictures([plainBinder, cardList.map(withoutSource), merchList], []);
+  if (!isSafe(swapped, 0)) return 'Something in this binder can\'t be put in a gift.';
+  return '';
+}
+
+const withoutSource = ({ source: _, ...card }) => card;
 
 // Every picture (Blob) in these records, added to list
 export function findBlobs(value, list) {
@@ -99,16 +123,7 @@ export function findBlobs(value, list) {
 export async function packGift({ binder, cards = {}, merch = {}, note = {}, wrap = defaultWrap() }) {
   const contents = giftContents(binder, cards, merch);
   const blobs = [];
-  const swap = (value) => {
-    if (value instanceof Blob) {
-      let n = blobs.indexOf(value);
-      if (n === -1) n = blobs.push(value) - 1;
-      return { $image: n };
-    }
-    if (Array.isArray(value)) return value.map(swap);
-    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, swap(v)]));
-    return value;
-  };
+  const swap = (value) => swapPictures(value, blobs);
   const { gift: _, ...plainBinder } = binder; // a gift you got can be passed on: as new
   const header = {
     app: GIFT_APP,
@@ -122,7 +137,7 @@ export async function packGift({ binder, cards = {}, merch = {}, note = {}, wrap
     },
     wrap: wrapOf(wrap),
     binder: swap(plainBinder),
-    cards: swap(contents.cards),
+    cards: swap(contents.cards.map(withoutSource)),
     merch: swap(contents.merch),
   };
   // Built in pieces so a big gift never has to be one huge string
@@ -134,6 +149,18 @@ export async function packGift({ binder, cards = {}, merch = {}, note = {}, wrap
   parts.push(']}');
   const name = `Pocket Fandom gift - ${fileSafe(binder.name) || 'binder'}.json`;
   return new File(parts, name, { type: 'application/json' });
+}
+
+// A copy with every picture replaced by { $image: n } (its place in `blobs`, added once)
+function swapPictures(value, blobs) {
+  if (value instanceof Blob) {
+    let n = blobs.indexOf(value);
+    if (n === -1) n = blobs.push(value) - 1;
+    return { $image: n };
+  }
+  if (Array.isArray(value)) return value.map((v) => swapPictures(v, blobs));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, swapPictures(v, blobs)]));
+  return value;
 }
 
 async function blobToDataUrl(blob) {
@@ -188,8 +215,14 @@ export async function openGift(file) {
 
   const images = data.images;
   if (!Array.isArray(images) || images.length > MAX_IMAGES) throw new GiftError(BROKEN);
-  const blobs = images.map(dataUrlToImage);
-  if (blobs.includes(null)) throw new GiftError(BROKEN);
+  // One at a time, letting go of each picture's text once it's decoded (saves memory)
+  const blobs = [];
+  for (let i = 0; i < images.length; i++) {
+    const blob = dataUrlToImage(images[i]);
+    if (!blob) throw new GiftError(BROKEN);
+    blobs.push(blob);
+    images[i] = null;
+  }
 
   const { binder, cards, merch } = data;
   if (!isPlainObject(binder) || !Array.isArray(cards) || !Array.isArray(merch)) throw new GiftError(BROKEN);
@@ -281,8 +314,10 @@ function renumber(binder, cardList, merchList) {
     if (cardIds.has(card.id)) return;
     const id = makeId('card');
     cardIds.set(card.id, id);
-    cards[id] = { ...card, id, createdAt: now + i };
+    // Re-cropping starts from the card itself (its original photo isn't in gifts)
+    cards[id] = { ...card, id, createdAt: now + i, source: card.front };
     if (!(cards[id].signature instanceof Blob)) delete cards[id].signature;
+    if (isPlainObject(card.back)) cards[id].back = { ...card.back, text: cleanText(card.back.text, BACK_TEXT_MAX) };
   });
 
   const merchIds = new Map();
@@ -305,6 +340,7 @@ function renumber(binder, cardList, merchList) {
         if (item.kind === 'card') return cardIds.has(item.cardId) ? [{ ...item, id: makeId('item'), cardId: cardIds.get(item.cardId) }] : [];
         if (item.kind === 'merch') return merchIds.has(item.merchId) ? [{ ...item, id: makeId('item'), merchId: merchIds.get(item.merchId) }] : [];
         if (item.kind === 'image' && !(item.image instanceof Blob)) return [];
+        if (item.kind === 'text') return [{ ...item, id: makeId('item'), text: cleanText(item.text, JOURNAL_TEXT_MAX) }];
         return [{ ...item, id: makeId('item') }];
       });
       return { ...page, id: makeId('page'), kind: 'journal', items };
@@ -315,6 +351,8 @@ function renumber(binder, cardList, merchList) {
 
   const cover = isPlainObject(binder.cover) ? { ...binder.cover } : undefined;
   if (cover) {
+    if ('issue' in cover) cover.issue = cleanText(cover.issue, LINE_MAX);
+    if ('headline' in cover) cover.headline = cleanText(cover.headline, LINE_MAX);
     cover.stickers = stickers(cover.stickers).filter((s) => s.kind !== 'image' || s.image instanceof Blob);
     if (isPlainObject(cover.window)) {
       cover.window = cardIds.has(cover.window.cardId) ? { ...cover.window, cardId: cardIds.get(cover.window.cardId) } : null;
@@ -325,7 +363,7 @@ function renumber(binder, cardList, merchList) {
 
   const made = {
     id: makeId('binder'),
-    name: cleanText(binder.name, 60) || 'A gift',
+    name: cleanText(binder.name, BINDER_NAME_MAX) || 'A gift',
     coverColor: typeof binder.coverColor === 'string' ? binder.coverColor : '#f2b8cc',
     layout,
     pages: pages.length ? pages : [{ id: makeId('page'), slots: emptySlots(layout) }],

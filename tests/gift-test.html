@@ -12,7 +12,7 @@
 <iframe id="f" style="width:390px;height:844px;border:0"></iframe>
 <pre id="out">running…</pre>
 <script type="module">
-import { giftContents, packGift, openGift, wrapOf, defaultWrap, dataUrlToImage, GiftError, GIFT_VERSION } from '/src/gift/giftFile.js';
+import { giftContents, giftProblem, packGift, openGift, wrapOf, defaultWrap, dataUrlToImage, GiftError, GIFT_VERSION } from '/src/gift/giftFile.js';
 
 const out = document.getElementById('out');
 const results = [];
@@ -63,6 +63,7 @@ try {
   const front = { c1: png(0), c2: png(60), c3: png(120), c4: png(180), c5: png(240) };
   const cards = Object.fromEntries(Object.entries(front).map(([id, blob], i) => [id, { id, front: blob, createdAt: i, back: { color: '#fff', pattern: 'plain', text: id === 'c1' ? 'Love <b>you</b> & "us"' : '' } }]));
   cards.c1.signature = png(300);
+  cards.c1.source = png(330); // the bigger original photo (stays at home)
   const merch = {
     b1: { id: 'b1', kind: 'badge', image: png(30), rim: '#f4f1ee', createdAt: 1 },
     s1: { id: 's1', kind: 'sleeve', cardId: 'c4', style: 'bunny', color: '#f4b6c8', stickers: [], createdAt: 2 },
@@ -113,6 +114,7 @@ try {
   const signed = gotCards.find((c) => c.signature);
   check('free text comes through as it was (shown as text, never as HTML)', !!byText('Love <b>you</b> & "us"') && gift.binder.pages[1].items.some((i) => i.text === 'Best night <3'));
   check('pictures come back exactly (fronts and signatures)', signed && await sameBytes(signed.front, front.c1) && await sameBytes(signed.signature, cards.c1.signature));
+  check('a card\'s original photo isn\'t in the gift: re-cropping starts from the card itself', !data.cards.some((c) => 'source' in c) && gotCards.every((c) => c.source === c.front));
   const page1 = gift.binder.pages[0];
   check('pockets point at the new cards, in the same places', page1.slots[0] === signed.id && !!gift.cards[page1.slots[1]] && page1.slots[2] === null, JSON.stringify(gift.binder.pages.map((p) => p.slots)) + ' signed ' + signed.id);
   const items = gift.binder.pages[1].items;
@@ -137,6 +139,15 @@ try {
   check('a picture pointer to nothing is refused', await refuses(await tampered(file, (d) => { d.cards[0].front = { $image: 99 }; }), /damaged/));
   check('webp/gif/jpeg headers are checked too', dataUrlToImage('data:image/jpeg;base64,' + btoa('\xff\xd8\xffabc')) instanceof Blob
     && dataUrlToImage('data:image/webp;base64,' + btoa('RIFF0000WEBPxx')) instanceof Blob && dataUrlToImage('data:image/webp;base64,' + btoa('RIFF0000AVI xx')) === null);
+  const long = await openGift(await tampered(file, (d) => {
+    d.binder.name = 'N'.repeat(300); d.cards[0].back.text = 'B'.repeat(300);
+    d.binder.pages[1].items.find((i) => i.kind === 'text').text = 'T'.repeat(300);
+  }));
+  check('words longer than the app allows are cut to its limits', long.binder.name.length === 40 && Object.values(long.cards).every((c) => c.back.text.length <= 40)
+    && long.binder.pages[1].items.find((i) => i.kind === 'text').text.length === 80);
+  check('a binder that would make a gift your friend can\'t open says so before sending', giftProblem(binder, cards, merch) === ''
+    && /kind of file/.test(giftProblem(binder, { ...cards, c2: { ...cards.c2, front: new Blob(['<svg/>'], { type: 'image/svg+xml' }) } }, merch))
+    && /can't be put in a gift/.test(giftProblem({ ...binder, coverColor: '"><b>' }, cards, merch)));
   check('unknown wrapping falls back to the default', JSON.stringify(wrapOf({ color: 'url(x)', pattern: 'nope' })) === JSON.stringify(defaultWrap()));
 
   // ---------- In the app ----------
@@ -190,7 +201,7 @@ try {
     && /#b7e4c7/.test(editorDialog().querySelector('.gift-box').style.getPropertyValue('--paper')));
   check('it says how a friend opens it, and to send it as a file in WeChat', /＋ New → Open a gift/.test(editorDialog().textContent) && /send it as a File/.test(editorDialog().textContent));
 
-  // Share sheet: cancelled first (stays open), then shared
+  // Wrap first, then send. Share sheet: cancelled first (stays open), then shared
   let shared = null;
   let cancelOnce = true;
   win.navigator.canShare = (d) => Array.isArray(d.files);
@@ -198,10 +209,20 @@ try {
     if (cancelOnce) { cancelOnce = false; throw new win.DOMException('closed', 'AbortError'); }
     shared = d;
   };
-  editorDialog().querySelector('.workshop__primary').click();
+  const primary = () => editorDialog().querySelector('.workshop__primary');
+  check('the button says Wrap gift first', primary().textContent === 'Wrap gift');
+  primary().click();
+  await until(() => primary().textContent === 'Send gift', 8000);
+  check('wrapped, it says so and becomes Send gift (nothing shared yet)', /Wrapped! \(\d+ KB\) Tap Send gift/.test(editorDialog().querySelector('.gift-editor__done').textContent) && !shared && cancelOnce);
+  type('message', 'Changed my mind');
+  check('changing anything unwraps it again', primary().textContent === 'Wrap gift' && editorDialog().querySelector('.gift-editor__done').hidden);
+  type('message', 'For you <3');
+  primary().click();
+  await until(() => primary().textContent === 'Send gift', 8000);
+  primary().click();
   await until(() => !editorDialog()?.classList.contains('is-busy') && !cancelOnce, 8000); await wait(100);
-  check('closing the share sheet leaves the gift editor open', !!editorDialog() && editorDialog().querySelector('.workshop__error').hidden);
-  editorDialog().querySelector('.workshop__primary').click();
+  check('closing the share sheet leaves the gift editor open, still wrapped', !!editorDialog() && editorDialog().querySelector('.workshop__error').hidden && primary().textContent === 'Send gift');
+  primary().click();
   await until(() => shared && !editorDialog(), 8000);
   const sentFile = shared?.files?.[0];
   check('Send gift shares the gift file, then closes', sentFile instanceof win.File && /^Pocket Fandom gift - My Photocards\.json$/.test(sentFile.name) && !editorDialog());
@@ -265,14 +286,14 @@ try {
   check('deleting one card leaves the other copy', doc.querySelectorAll('dialog.my-cards[open] .my-cards__item').length === 1);
   doc.querySelector('dialog.my-cards[open] .my-cards__close').click();
 
-  // An empty binder can't be sent
+  // With the New binder space in the middle, there's no binder to send
   await until(() => !doc.querySelector('dialog[open]'));
   doc.querySelector('.toolbar__shelf').click();
   await until(() => shelfView());
-  const empties = [...shelfView().querySelectorAll('.shelf__binder')];
+  for (let i = 0; i < 4; i++) { shelfView().querySelector('[data-dir="next"]').click(); await wait(300); }
   shelfView().querySelector('.shelf-view__gift').click(); await wait(50);
-  const options = [...menu().querySelectorAll('[data-make="send"]')];
-  check('Gift on the shelf always names a binder to send', options.length === 1 && /Send “.+” as a gift/.test(options[0].textContent) && empties.length === 2);
+  const sendNone = menu().querySelector('[data-make="send"]');
+  check('with the New binder space in the middle, Gift says to choose a binder first', /choose a binder first/.test(sendNone.textContent) && sendNone.disabled, sendNone.textContent);
   menu().querySelector('.make-menu__cancel').click();
 } catch (e) {
   results.push('ERROR ' + e.stack);

@@ -49,7 +49,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     giftBtn.type = 'button';
     giftBtn.className = 'shelf-view__gift';
     giftBtn.textContent = '🎁 Gift';
-    giftBtn.addEventListener('click', () => onGift(binders[Math.min(centered, binders.length - 1)] ?? null));
+    giftBtn.addEventListener('click', () => onGift(binders[centered] ?? null)); // null: the New binder space
     view.querySelector('.shelf-view__start').append(giftBtn);
   }
   const track = view.querySelector('.shelf__track');

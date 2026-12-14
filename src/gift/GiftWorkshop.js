@@ -1,7 +1,9 @@
 // Send a binder as a gift: write who it's for and from and a short message, choose the
-// wrapping paper and ribbon, then share the gift file (AirDrop, a chat app, email…) or, where
-// sharing files isn't possible, save it to send yourself.
-import { packGift, giftContents, giftSize, defaultWrap, wrapOf, WRAP_COLORS, WRAP_PATTERNS, RIBBON_COLORS, NOTE_MAX, MESSAGE_MAX, GIFT_MAX_BYTES } from './giftFile.js';
+// wrapping paper and ribbon. "Wrap gift" packs the gift file; then "Send gift" shares it
+// (AirDrop, a chat app, email…) or, where sharing files isn't possible, saves it to send
+// yourself. (Two taps because a phone only opens the share sheet straight after a tap, and
+// packing the pictures can take a few seconds.)
+import { packGift, giftContents, giftSize, giftProblem, defaultWrap, wrapOf, WRAP_COLORS, WRAP_PATTERNS, RIBBON_COLORS, NOTE_MAX, MESSAGE_MAX, GIFT_MAX_BYTES } from './giftFile.js';
 import { createGiftBox, setWrap } from './giftBox.js';
 import { decorateCover } from '../binder/CoverDesign.js';
 import { countCards, plural } from '../binder/layout.js';
@@ -76,7 +78,7 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
     <p class="workshop__error" role="alert" hidden></p>
     <footer class="workshop__footer">
       <button class="workshop__secondary gift-editor__cancel" type="button">Cancel</button>
-      <button class="workshop__primary" type="button">Send gift</button>
+      <button class="workshop__primary" type="button">Wrap gift</button>
     </footer>
   `;
   const $ = (sel) => dialog.querySelector(sel);
@@ -111,6 +113,7 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
     input.addEventListener('input', () => {
       draft[key] = input.value;
       if (key === 'to') drawTag();
+      unwrap();
     });
   }
 
@@ -126,22 +129,39 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
     if (!['color', 'pattern', 'ribbon'].includes(name)) return;
     draft.wrap = wrapOf({ ...draft.wrap, [name]: value });
     setWrap(box, draft.wrap);
+    unwrap();
   });
 
   const showError = (text) => {
     errorEl.textContent = text;
     errorEl.hidden = !text;
   };
-  if (size > GIFT_MAX_BYTES) {
-    showError(`This binder is too big to send as one gift (about ${formatSize(size)}; the most is ${formatSize(GIFT_MAX_BYTES)}).`);
+  const problem = size > GIFT_MAX_BYTES
+    ? `This binder is too big to send as one gift (about ${formatSize(size)}; the most is ${formatSize(GIFT_MAX_BYTES)}).`
+    : giftProblem(binder, cards, merch);
+  if (problem) {
+    showError(problem);
     sendBtn.disabled = true;
+  }
+
+  // The packed gift file, ready to send (packed again after any change)
+  let packed = null;
+  const showDone = (text) => {
+    doneEl.textContent = text;
+    doneEl.hidden = !text;
+  };
+  function unwrap() {
+    if (!packed) return;
+    packed = null;
+    sendBtn.textContent = 'Wrap gift';
+    showDone('');
   }
 
   let busy = false;
   const setBusy = (value) => {
     busy = value;
     dialog.classList.toggle('is-busy', value);
-    sendBtn.disabled = value;
+    sendBtn.disabled = value || Boolean(problem);
     cancelBtn.disabled = value;
   };
 
@@ -152,28 +172,42 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
 
   sendBtn.addEventListener('click', async () => {
     if (busy) return;
-    setBusy(true);
     showError('');
-    doneEl.hidden = true;
+    if (packed) {
+      // Straight after the tap (nothing awaited first), so the phone opens the share sheet
+      const sending = sendFile(packed, share);
+      setBusy(true);
+      try {
+        const how = await sending;
+        if (how === 'cancelled') return; // closed the share sheet: still here to try again
+        if (how === 'shared') {
+          close();
+          return;
+        }
+        // Saved instead of shared: say where it went
+        showDone('The gift file was saved (on iPhone: the Files app → Downloads). Send that file to your friend.');
+        cancelBtn.textContent = 'Done';
+      } catch (err) {
+        showError(`Couldn't send the gift. ${err.message ?? ''}`.trim());
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    setBusy(true);
+    showDone('');
     try {
-      const file = await packGift({
+      packed = await packGift({
         binder, cards, merch,
         note: { to: draft.to, from: draft.from, message: draft.message },
         wrap: draft.wrap,
       });
       if (draft.from.trim()) remember('giftFrom', draft.from.trim());
-      const how = await sendFile(file, share);
-      if (how === 'cancelled') return; // closed the share sheet: still here to try again
-      if (how === 'shared') {
-        close();
-        return;
-      }
-      // Saved instead of shared: say where it went
-      doneEl.textContent = 'The gift file was saved (on iPhone: the Files app → Downloads). Send that file to your friend.';
-      doneEl.hidden = false;
-      cancelBtn.textContent = 'Done';
+      sendBtn.textContent = 'Send gift';
+      showDone(`Wrapped! (${formatSize(packed.size)}) Tap Send gift to send it.`);
     } catch (err) {
-      showError(`Couldn't make the gift. ${err.message ?? ''}`.trim());
+      packed = null;
+      showError(`Couldn't wrap the gift. ${err.message ?? ''}`.trim());
     } finally {
       setBusy(false);
     }
@@ -193,7 +227,8 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
 }
 
 // Share the file with the phone's share sheet if it can share files, otherwise save it.
-// Returns 'shared', 'cancelled' or 'saved'.
+// Resolves to 'shared', 'cancelled' or 'saved'. (navigator.share is called before anything is
+// awaited, so it still counts as straight after the tap.)
 async function sendFile(file, share) {
   if (share) {
     await share(file);

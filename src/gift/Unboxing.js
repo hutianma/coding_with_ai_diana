@@ -22,14 +22,23 @@ export async function openGiftFromFile({ onKeep, pickFile = choose }) {
     gift = await openGift(file);
     checkDraws(gift);
   } catch (err) {
+    if (gift) releasePictures(gift);
     alert(err instanceof GiftError ? err.message : 'This gift couldn\'t be opened. Ask your friend to send it again.');
     return null;
   }
   return openUnboxing(gift, { onKeep });
 }
 
-// The phone's file picker, for one gift file
+// Let go of a gift's pictures (when it isn't kept)
+function releasePictures(gift) {
+  const blobs = [];
+  findBlobs([gift.binder, gift.cards, gift.merch], blobs);
+  blobs.forEach(releaseImage);
+}
+
+// The phone's file picker, for one gift file. Resolves to the File, or null if none was chosen.
 function choose() {
+  document.querySelectorAll('input.gift-picker').forEach((old) => old.remove());
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -45,6 +54,8 @@ function choose() {
     };
     input.addEventListener('change', () => finish(input.files[0] ?? null));
     input.addEventListener('cancel', () => finish(null));
+    // Browsers without the cancel event: back from the picker with no file chosen
+    window.addEventListener('focus', () => setTimeout(() => { if (!input.files.length) finish(null); }, 1500), { once: true });
     document.body.append(input);
     input.click();
   });
@@ -148,11 +159,7 @@ export function openUnboxing(gift, { onKeep }) {
   // Not kept: let go of its pictures
   function close(kept) {
     timers.forEach(clearTimeout);
-    if (!kept) {
-      const blobs = [];
-      findBlobs([gift.binder, gift.cards, gift.merch], blobs);
-      blobs.forEach(releaseImage);
-    }
+    if (!kept) releasePictures(gift);
     dialog.close();
     dialog.remove();
   }
