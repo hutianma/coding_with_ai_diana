@@ -1,0 +1,202 @@
+<!--
+  Automated gift link tests (M14): locking and unlocking a gift, the link's format, and in the
+  app: Wrap gift uploads a locked gift (to a pretend server here), Send link / Copy link,
+  a failed upload (save it as a file instead, or try again), and opening a link: unwrapping and
+  keeping it, and what an expired, missing or broken link says. Never talks to the real server.
+  Run:  python3 -m http.server 8765   (from the project folder)
+  Open: http://localhost:8765/tests/giftlink-test.html  → every line should say PASS.
+-->
+<!doctype html><meta charset="utf-8"><body>
+<h1>Gift link tests</h1>
+<iframe id="f" style="width:390px;height:844px;border:0"></iframe>
+<pre id="out">running…</pre>
+<script type="module">
+import { lockGift, unlockGift } from '/src/gift/giftCrypto.js';
+import { giftLink, readGiftLink, linkLooksRight, LINK_DAYS } from '/src/gift/giftCloud.js';
+import { GiftError } from '/src/gift/giftFile.js';
+
+const out = document.getElementById('out');
+const results = [];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const check = (name, ok, extra = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : '  ← ' + extra}`);
+let win, doc;
+
+async function until(test, ms = 8000) {
+  for (let t = 0; t < ms; t += 50) { if (test()) return true; await wait(50); }
+  return false;
+}
+async function throwsGift(promise, pattern) {
+  try { await promise; return 'no error'; } catch (err) { return err instanceof GiftError && pattern.test(err.message) ? true : `${err.name}: ${err.message}`; }
+}
+
+function png(hue, W) {
+  const c = W.document.createElement('canvas'); c.width = 30; c.height = 40;
+  const g = c.getContext('2d'); g.fillStyle = `hsl(${hue} 80% 50%)`; g.fillRect(0, 0, 30, 40);
+  const raw = atob(c.toDataURL('image/png').split(',')[1]);
+  return new W.Blob([Uint8Array.from(raw, (ch) => ch.charCodeAt(0))], { type: 'image/png' });
+}
+
+const editorDialog = () => doc.querySelector('dialog.gift-editor[open]');
+const unboxing = () => doc.querySelector('dialog.unboxing[open]:not(.unboxing--loading)');
+const loading = () => doc.querySelector('dialog.unboxing--loading[open]');
+const menu = () => doc.querySelector('dialog.make-menu[open]');
+const shelfView = () => doc.querySelector('.shelf-view');
+
+try {
+  // ---------- Locking ----------
+  const secret = new File(['{"hello":"gift"}'], 'g.json');
+  const { locked, key } = await lockGift(secret);
+  const lockedBytes = new Uint8Array(await locked.arrayBuffer());
+  check('a locked gift doesn\'t show what\'s in it', !new TextDecoder().decode(lockedBytes).includes('hello') && /^[A-Za-z0-9_-]{43}$/.test(key));
+  check('the key from the link unlocks it', new TextDecoder().decode(await unlockGift(lockedBytes, key)) === '{"hello":"gift"}');
+  const other = (await lockGift(secret)).key;
+  check('every gift gets its own key', other !== key);
+  check('a wrong key doesn\'t unlock it', await throwsGift(unlockGift(lockedBytes, other), /incomplete or the gift was damaged/));
+  check('a key cut short doesn\'t unlock it', await throwsGift(unlockGift(lockedBytes, key.slice(0, 20)), /incomplete/));
+  const changed = lockedBytes.slice(); changed[changed.length - 1] ^= 1;
+  check('a changed byte is noticed', await throwsGift(unlockGift(changed, key), /damaged/));
+
+  // ---------- The link ----------
+  const name = 'A'.repeat(22);
+  const expires = Date.UTC(2027, 0, 15);
+  const url = giftLink(name, key, expires, 'https://example.com/app/');
+  check('a gift link keeps everything after the "#" (never sent to a server)', url.startsWith('https://example.com/app/#gift=') && !url.split('#')[0].includes(key));
+  const read = readGiftLink(new URL(url).hash);
+  check('reading the link gives back the name, key and when it stops working', read.name === name && read.key === key && read.expires === expires);
+  check('a link without the end still reads (no expiry known)', readGiftLink(`#gift=${name}.${key}`).expires === null);
+  check('other addresses aren\'t gift links', readGiftLink('') === null && readGiftLink('#page=3') === null);
+  check('a link cut short is noticed', linkLooksRight(read) && !linkLooksRight(readGiftLink(`#gift=${name}.${key.slice(0, 30)}`)));
+
+  // ---------- In the app (with a pretend server) ----------
+  await new Promise((r) => { f.onload = r; f.src = '/index.html?memory'; });
+  win = f.contentWindow; doc = win.document;
+  win.requestAnimationFrame = (cb) => setTimeout(() => cb(win.performance.now()), 16);
+  win.cancelAnimationFrame = (id) => clearTimeout(id);
+  win.confirm = () => true;
+  await until(() => doc.querySelector('.book'), 20000);
+  const cloud = await win.eval("import('/src/gift/giftCloud.js')");
+  cloud.setCloud({ url: 'https://pretend.supabase.co', anonKey: 'sb_publishable_test' });
+
+  const server = new Map(); // name → bytes
+  let failUploads = 0;
+  let lastHeaders = {};
+  win.XMLHttpRequest = class {
+    constructor() { this.upload = {}; this.headers = {}; }
+    open(method, address) { this.method = method; this.address = address; }
+    setRequestHeader(k, v) { this.headers[k] = v; }
+    async send(body) {
+      lastHeaders = this.headers;
+      await wait(30);
+      this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 2 });
+      await wait(30);
+      if (failUploads > 0) { failUploads--; this.onerror?.(); return; }
+      const m = /\/storage\/v1\/object\/gifts\/([A-Za-z0-9_-]{22})$/.exec(this.address);
+      if (this.method !== 'POST' || !m) { this.status = 400; this.onload(); return; }
+      server.set(m[1], new Uint8Array(await body.arrayBuffer()));
+      this.status = 200; this.onload();
+    }
+  };
+  const realFetch = win.fetch.bind(win);
+  win.fetch = async (address, options) => {
+    const m = /^https:\/\/pretend\.supabase\.co\/storage\/v1\/object\/public\/gifts\/(.+)$/.exec(String(address));
+    if (!m) return realFetch(address, options);
+    const bytes = server.get(m[1]);
+    return bytes ? new win.Response(bytes, { status: 200 }) : new win.Response('{"error":"not_found"}', { status: 400 });
+  };
+
+  // Make one card
+  doc.querySelector('[data-action="new"]').click(); doc.querySelector('[data-make="card"]').click();
+  await until(() => doc.querySelector('input.photo-picker'));
+  const input = doc.querySelector('input.photo-picker');
+  const dt = new win.DataTransfer();
+  dt.items.add(new win.File([png(200, win)], 'p.png', { type: 'image/png' }));
+  input.files = dt.files;
+  input.dispatchEvent(new win.Event('change'));
+  await until(() => doc.querySelector('.crop__img')?.naturalWidth > 0);
+  for (let i = 0; i < 3; i++) { doc.querySelector('dialog[open] .workshop__primary').click(); await wait(400); }
+  await until(() => !doc.querySelector('dialog[open]'));
+  for (let i = 0; i < 5 && doc.querySelector('.toolbar__shelf')?.hidden; i++) { doc.querySelector('[data-dir="prev"]')?.click(); await wait(400); }
+  doc.querySelector('.toolbar__shelf').click();
+  await until(() => shelfView());
+  shelfView().querySelector('.shelf-view__gift').click(); await wait(50);
+  menu().querySelector('[data-make="send"]').click();
+  await until(() => editorDialog());
+  const primary = () => editorDialog().querySelector('.workshop__primary');
+  const done = () => editorDialog().querySelector('.gift-editor__done');
+  const more = () => editorDialog().querySelector('.gift-editor__more');
+  check('with gift links on, it says your friend taps the link (30 days, photos locked)', /taps the link/.test(editorDialog().textContent) && new RegExp(`${LINK_DAYS} days`).test(editorDialog().textContent) && /locked before they're uploaded/.test(editorDialog().textContent));
+  const type = (field, value) => {
+    const el = editorDialog().querySelector(`[name="${field}"]`);
+    el.value = value; el.dispatchEvent(new win.Event('input', { bubbles: true }));
+  };
+  type('to', 'Mina'); type('from', 'Diana'); type('message', 'Happy birthday!');
+
+  // A failed upload: the file can still be sent; Wrap gift tries again
+  failUploads = 1;
+  primary().click();
+  await until(() => !editorDialog().querySelector('.workshop__error').hidden, 8000);
+  check('a failed upload says so, and offers the file instead', /internet connection/.test(editorDialog().querySelector('.workshop__error').textContent)
+    && !more().hidden && !editorDialog().querySelector('.gift-editor__file').hidden && editorDialog().querySelector('.gift-editor__copy').hidden && primary().textContent === 'Wrap gift');
+  const progress = [];
+  const watch = new win.MutationObserver(() => progress.push(done().textContent));
+  watch.observe(done(), { childList: true, characterData: true, subtree: true });
+  primary().click();
+  await until(() => primary().textContent === 'Send link', 8000);
+  watch.disconnect();
+  check('Wrap gift uploads it, showing how far it got', progress.some((t) => /Uploading… 50%/.test(t)) && /Ready! Tap Send link/.test(done().textContent), progress.join(' | '));
+  check('only the locked gift reaches the server (with the public key)', server.size === 1 && !new TextDecoder().decode([...server.values()][0]).includes('Mina') && lastHeaders.apikey === 'sb_publishable_test');
+
+  // Copy link, then Send link
+  let copied = '';
+  Object.defineProperty(win.navigator, 'clipboard', { value: { writeText: async (t) => { copied = t; } }, configurable: true });
+  editorDialog().querySelector('.gift-editor__copy').click();
+  await until(() => copied && /Link copied/.test(done().textContent), 3000);
+  check('Copy link copies the gift link', /#gift=[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\.[0-9a-z]+$/.test(copied) && /Link copied/.test(done().textContent), copied);
+  let shared = null;
+  win.navigator.share = async (d) => { shared = d; };
+  primary().click();
+  await until(() => shared && !editorDialog(), 5000);
+  check('Send link shares the link with a friendly line, then closes', shared?.url === copied && /Diana sent you a gift in Pocket Fandom/.test(shared.text) && !editorDialog());
+
+  // Opening the link (as the friend would): the gift unwraps; the "#…" leaves the address
+  win.location.hash = new URL(shared.url).hash;
+  await until(() => unboxing(), 8000);
+  check('tapping the link opens the gift, wrapped', unboxing()?.querySelector('.unboxing__title').textContent === 'A gift for Mina!' && !loading());
+  check('the address no longer has the gift in it (a reload won\'t open it again)', win.location.hash === '');
+  check('outside WeChat there\'s no WeChat tip', unboxing().querySelector('.unboxing__tip').hidden);
+  unboxing().querySelector('.unboxing__box').click();
+  await until(() => !unboxing().querySelector('.unboxing__keep').hidden, 4000);
+  unboxing().querySelector('.unboxing__keep').click();
+  await until(() => !unboxing() && doc.querySelector('.book'), 8000);
+  await wait(300);
+  check('keeping it opens it as a binder of your own', /My Photocards/.test(doc.querySelector('.book')?.textContent ?? ''));
+
+  // Links that don't work
+  const linkError = async (hash) => {
+    win.location.hash = hash;
+    await until(() => loading()?.querySelector('.unboxing__later:not([hidden])'), 8000);
+    const text = loading()?.textContent ?? '';
+    loading()?.querySelector('.unboxing__later').click();
+    await until(() => !loading(), 2000);
+    return text;
+  };
+  const sent = readGiftLink(new URL(shared.url).hash);
+  check('an expired link says so', /expired: gift links work for 30 days/.test(await linkError(`#gift=${sent.name}.${sent.key}.${Math.floor((Date.now() - 1000) / 1000).toString(36)}`)));
+  check('a gift that isn\'t on the server any more says so', /isn't there any more/.test(await linkError(`#gift=${'B'.repeat(22)}.${sent.key}`)));
+  check('a link with the wrong key says it\'s incomplete', /incomplete or the gift was damaged/.test(await linkError(`#gift=${sent.name}.${other}`)));
+  check('a link cut short says it\'s incomplete', /incomplete/.test(await linkError(`#gift=${sent.name}.${sent.key.slice(0, 10)}`)));
+
+  // In WeChat: a tip to open it in Safari, so it's kept in their own Pocket Fandom
+  Object.defineProperty(win.navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone) MicroMessenger/8.0.50', configurable: true });
+  win.location.hash = new URL(shared.url).hash;
+  await until(() => unboxing(), 8000);
+  const tip = unboxing()?.querySelector('.unboxing__tip');
+  check('in WeChat, it says to open it in Safari to keep it in your own Pocket Fandom', tip && !tip.hidden && /Open in Safari/.test(tip.textContent));
+  check('the unwrapping screen fits a phone screen', unboxing().scrollWidth <= unboxing().clientWidth + 1);
+  unboxing().querySelector('.unboxing__later').click();
+} catch (e) {
+  results.push('ERROR ' + e.stack);
+}
+out.textContent = results.join('\n');
+out.dataset.done = 1;
+</script>

@@ -1,7 +1,7 @@
 <!--
   Automated gift tests (M13): what goes in a gift, packing and opening a gift file (new ids,
   pictures kept, everything pointing at the right things), refusing damaged or unsafe files,
-  and in the app: 🎁 Gift on the shelf, sending (with the share sheet), opening a gift from
+  and in the app (gift links off): 🎁 Gift on the shelf, sending a file (with the share sheet), opening a gift from
   ＋ New, unwrapping it, keeping it, and the gift living on as a binder of its own.
   Run:  python3 -m http.server 8765   (from the project folder)
   Open: http://localhost:8765/tests/gift-test.html  → every line should say PASS.
@@ -159,6 +159,8 @@ try {
   let alerted = '';
   win.alert = (text) => { alerted = text; };
   await until(() => doc.querySelector('.book'), 20000);
+  // Gifts as files here (gift links have their own tests, with a pretend server)
+  (await win.eval("import('/src/gift/giftCloud.js')")).setCloud({});
 
   doc.querySelector('[data-action="new"]').click(); await wait(100);
   check('＋ New offers "Open a gift"', /Open a gift/.test(menu()?.querySelector('[data-make="gift"]')?.textContent ?? ''));
