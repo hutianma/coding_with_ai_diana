@@ -339,3 +339,44 @@ export function showToast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
 }
+
+// ---------- Who's in ----------
+
+// The people in a shared binder (with their colors), and your name and color to change
+export function openMembersSheet({ binder, onSaved = () => {} }) {
+  const shared = binder.shared;
+  const ui = sheet(`Who's in “${binder.name}”`);
+  ui.primary.textContent = 'Save';
+  const list = document.createElement('ul');
+  list.className = 'together-members';
+  for (const member of shared.members ?? []) {
+    const li = document.createElement('li');
+    li.className = 'together-members__person';
+    li.style.setProperty('--who', member.color);
+    const tags = [member.id === shared.meId ? 'you' : '', member.id === shared.ownerId ? 'started it' : ''].filter(Boolean);
+    li.textContent = member.name + (tags.length ? ` (${tags.join(', ')})` : ''); // plain text
+    list.append(li);
+  }
+  ui.body.append(list);
+  const readMe = nameFields(ui, 'How your friends see you here (the dot on what you add has your color):');
+  ui.primary.addEventListener('click', async () => {
+    if (ui.isBusy) return;
+    ui.error('');
+    const you = readMe();
+    if (!you) return;
+    ui.busy(true);
+    ui.status('Saving…');
+    try {
+      await api.updateMe(shared.id);
+      binder.shared = { ...shared, members: (shared.members ?? []).map((m) => (m.id === shared.meId ? { ...m, name: you.name, color: you.color } : m)) };
+      await writeMany([{ store: 'binders', value: binder }]);
+    } catch (err) {
+      ui.busy(false);
+      ui.status('');
+      ui.error(`Couldn't save it. ${err.message ?? ''}`.trim());
+      return;
+    }
+    ui.close();
+    onSaved(binder);
+  });
+}
