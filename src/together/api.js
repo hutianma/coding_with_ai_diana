@@ -270,7 +270,8 @@ export async function join(code) {
 // Your name and color in one shared binder (as your friends see them)
 export async function updateMe(id) {
   const { name, color } = me();
-  await call(table('together_members', `binder_id=${eq(id)}&user_id=${eq(myId())}`), { method: 'PATCH', body: { name, color }, headers: { Prefer: 'return=minimal' } });
+  const response = await call(table('together_members', `binder_id=${eq(id)}&user_id=${eq(myId())}&select=name`), { method: 'PATCH', body: { name, color }, headers: { Prefer: 'return=representation' } });
+  if (!(await response.json()).length) throw new TogetherError('This phone isn\'t in this binder any more (it may have had to sign in again).');
 }
 
 export async function leave(id) {

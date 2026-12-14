@@ -368,7 +368,8 @@ export function openMembersSheet({ binder, onSaved = () => {} }) {
     ui.status('Saving…');
     try {
       await api.updateMe(shared.id);
-      binder.shared = { ...shared, members: (shared.members ?? []).map((m) => (m.id === shared.meId ? { ...m, name: you.name, color: you.color } : m)) };
+      const now = binder.shared ?? shared; // (a sync may have changed it meanwhile)
+      binder.shared = { ...now, members: (now.members ?? []).map((m) => (m.id === now.meId ? { ...m, name: you.name, color: you.color } : m)) };
       await writeMany([{ store: 'binders', value: binder }]);
     } catch (err) {
       ui.busy(false);

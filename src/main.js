@@ -159,12 +159,14 @@ async function start() {
     if (!statusEl || !binder.shared) return;
     const { state, err } = statuses.get(binder.id) ?? { state: 'synced' };
     const friends = (binder.shared.members ?? []).filter((m) => m.id !== binder.shared.meId).map((m) => m.name);
-    statusEl.textContent = {
+    const text = {
       syncing: '🤝 Syncing…',
       synced: friends.length ? `🤝 Up to date with ${friends.join(', ')}` : '🤝 Shared: invite friends with 🤝 on the shelf',
       offline: '🤝 Offline: your changes stay on this phone and go when you\'re back online.',
       error: `🤝 Couldn't sync just now. ${err?.message ?? ''} It tries again soon.`,
     }[state];
+    if (!text) return;
+    if (statusEl.textContent !== text) statusEl.textContent = text; // (screen readers hear changes only)
     statusEl.classList.toggle('notice--warning', state === 'offline' || state === 'error');
   }
 
@@ -197,6 +199,7 @@ async function start() {
         ? `This phone had to sign in again, so “${ended.name}” isn't shared with you here any more. Your copy stays; ask your friend for a new invite.`
         : `“${ended.name}” isn't shared any more. Your copy stays here.`);
       if (onShelf) showBookshelf();
+      else if (ended === binder) show(view?.page ?? 0); // (no status line or dots any more)
     },
   });
 

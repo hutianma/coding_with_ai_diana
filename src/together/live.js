@@ -27,6 +27,8 @@ export function followBinder(sharedId, { onChange, onState = () => {} }) {
   let timers = [];
   let poll = null;
   let retryTimer = null;
+  let heartbeatRef = null;
+  let answered = () => {};
 
   const send = (msgTopic, event, payload, msgRef = String(++ref)) => {
     if (ws?.readyState === 1) ws.send(JSON.stringify({ topic: msgTopic, event, payload, ref: msgRef, join_ref: joinRef }));
@@ -53,6 +55,7 @@ export function followBinder(sharedId, { onChange, onState = () => {} }) {
       retryLater();
       return;
     }
+    if (closed) return; // (closed while signing in)
     const url = `${cloud().url.replace(/^http/, 'ws')}/realtime/v1/websocket?apikey=${encodeURIComponent(cloud().anonKey)}&vsn=1.0.0`;
     try {
       ws = new WebSocket(url);
@@ -62,18 +65,38 @@ export function followBinder(sharedId, { onChange, onState = () => {} }) {
       return;
     }
     ws.onopen = () => {
+      if (closed) {
+        ws.close();
+        return;
+      }
       joinRef = String(++ref);
       const filter = (table, column) => ({ event: '*', schema: 'public', table, filter: `${column}=eq.${sharedId}` });
       send(topic, 'phx_join', {
         config: {
           broadcast: { self: false },
           presence: { key: '' },
-          postgres_changes: [filter('together_binders', 'id'), filter('together_items', 'binder_id'), filter('together_members', 'binder_id')],
+          postgres_changes: [
+            filter('together_binders', 'id'), filter('together_items', 'binder_id'), filter('together_members', 'binder_id'),
+            // Deletes can't be filtered by the server: hear them all and keep this binder's
+            // (they only carry ids). A friend leaving; the owner stopping sharing.
+            { event: 'DELETE', schema: 'public', table: 'together_members' },
+            { event: 'DELETE', schema: 'public', table: 'together_binders' },
+          ],
           private: false,
         },
         access_token: token,
       }, joinRef);
-      timers.push(setInterval(() => send('phoenix', 'heartbeat', {}), HEARTBEAT_MS));
+      let waiting = false;
+      timers.push(setInterval(() => {
+        // No answer to the last heartbeat: the connection died quietly (e.g. the phone slept)
+        if (waiting) {
+          ws.close();
+          return;
+        }
+        waiting = true;
+        heartbeatRef = send('phoenix', 'heartbeat', {});
+      }, HEARTBEAT_MS));
+      answered = () => { waiting = false; };
       timers.push(setInterval(async () => {
         try { send(topic, 'access_token', { access_token: await api.accessToken() }); } catch { /* next time */ }
       }, TOKEN_MS));
@@ -81,6 +104,7 @@ export function followBinder(sharedId, { onChange, onState = () => {} }) {
     ws.onmessage = (event) => {
       let msg;
       try { msg = JSON.parse(event.data); } catch { return; }
+      if (msg.topic === 'phoenix' && msg.ref === heartbeatRef) answered();
       if (msg.topic !== topic) return;
       if (msg.event === 'phx_reply' && msg.ref === joinRef) {
         if (msg.payload?.status === 'ok') {
@@ -93,7 +117,13 @@ export function followBinder(sharedId, { onChange, onState = () => {} }) {
           ws.close();
         }
       } else if (msg.event === 'postgres_changes') {
-        const record = msg.payload?.data?.record ?? msg.payload?.data?.new ?? {};
+        const data = msg.payload?.data ?? {};
+        if ((data.type ?? data.eventType) === 'DELETE') {
+          const old = data.old_record ?? data.old ?? {};
+          if (old.binder_id === sharedId || old.id === sharedId) onChange();
+          return;
+        }
+        const record = data.record ?? data.new ?? {};
         if (record.updated_by && record.updated_by === api.myId()) return; // your own change
         onChange();
       } else if (msg.event === 'phx_error' || msg.event === 'phx_close' || (msg.event === 'system' && msg.payload?.status === 'error')) {

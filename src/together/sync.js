@@ -273,6 +273,7 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
       docKey = now.docKey;
     }
     const members = remote.members.map((m) => ({ id: m.user_id, name: m.name, color: m.color }));
+    if (canon(members) !== canon(shared.members ?? [])) changed = true; // (names and colors: draw again)
     // Who added each thing (for their color); what you just sent is yours
     const addedBy = {};
     for (const item of now.items.values()) addedBy[item.id] = remoteItems.get(item.id)?.added_by ?? api.myId();
@@ -368,12 +369,16 @@ async function getPhoto(path) {
 export function watchShared({ ctx, current = () => null, onChanged = () => {}, onEnded = () => {}, onStatus = () => {} }) {
   let timer = null;
   let following = null; // { binder, connection }
-  const run = async (binder, options) => {
+  // quiet: a sync started by itself (not by you): "Syncing…" isn't shown for it
+  const run = async (binder, options, { quiet = false } = {}) => {
     if (!binder?.shared) return null;
-    onStatus(binder, 'syncing');
+    if (!quiet) onStatus(binder, 'syncing');
     try {
       const result = await syncBinder(binder, ctx, options);
-      if (result.ended) onEnded(binder, result.ended);
+      if (result.ended) {
+        onStatus(binder, 'ended');
+        onEnded(binder, result.ended);
+      }
       else {
         onStatus(binder, 'synced');
         if (result.changed) onChanged(binder);
@@ -386,17 +391,20 @@ export function watchShared({ ctx, current = () => null, onChanged = () => {}, o
   };
   // Live changes arrive in bursts (a card and the page it's on): one sync for them
   let nudge = null;
+  let nudging = null;
   const nudged = (binder) => {
-    if (nudge) return; // (one is coming)
+    if (nudge && nudging === binder) return; // (one is coming)
+    clearTimeout(nudge);
+    nudging = binder;
     nudge = setTimeout(() => {
       nudge = null;
-      run(binder);
+      run(binder, {}, { quiet: true });
     }, 600);
   };
   const checkAll = async () => {
     for (const binder of ctx.binders.filter((b) => b.shared)) {
       try {
-        if (await hasLocalChanges(binder, ctx)) run(binder);
+        if (await hasLocalChanges(binder, ctx)) run(binder, {}, { quiet: true });
       } catch (err) {
         onStatus(binder, 'error', err);
       }
@@ -408,10 +416,10 @@ export function watchShared({ ctx, current = () => null, onChanged = () => {}, o
     timer = setTimeout(checkAll, 1500);
   });
   const onVisible = () => {
-    if (!document.hidden) run(current());
+    if (!document.hidden) run(current(), {}, { quiet: true });
   };
   const onOnline = () => {
-    run(current());
+    run(current(), {}, { quiet: true });
     checkAll();
   };
   document.addEventListener('visibilitychange', onVisible);
