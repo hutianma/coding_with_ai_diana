@@ -3,11 +3,12 @@
 // (or tap a tab). On a bigger screen the tabs are hidden and the groups are one list.
 //
 // The editor's .cover-editor__controls holds the groups, each a
-// <section class="cover-editor__panel" data-tab="Name">. Returns { show(index), stop() }:
-// show a group; stop() when the editor closes.
+// <section class="cover-editor__panel" data-tab="Name">. label: what the tabs are (read
+// out by screen readers). Returns { show(index), stop() }: show a group; stop() when the
+// editor closes.
 let made = 0;
 
-export function addEditorTabs(dialog) {
+export function addEditorTabs(dialog, { label = 'Settings' } = {}) {
   const controls = dialog.querySelector('.cover-editor__controls');
   const panels = [...controls.querySelectorAll(':scope > .cover-editor__panel')];
   const key = `editor-tabs-${++made}`;
@@ -16,7 +17,7 @@ export function addEditorTabs(dialog) {
   const row = document.createElement('div');
   row.className = 'cover-editor__tabs';
   row.setAttribute('role', 'tablist');
-  row.setAttribute('aria-label', 'Settings');
+  row.setAttribute('aria-label', label);
   const tabs = panels.map((panel, i) => {
     panel.id ||= `${key}-panel-${i}`;
     const tab = document.createElement('button');
@@ -50,7 +51,7 @@ export function addEditorTabs(dialog) {
     markTab(index);
     goingTo = index;
     clearTimeout(goingTimer);
-    goingTimer = setTimeout(() => { goingTo = null; }, 1000); // (in case the scroll never ends)
+    goingTimer = setTimeout(settle, 1000); // (in case the scroll never ends)
     const left = panels[index].getBoundingClientRect().left - controls.getBoundingClientRect().left + controls.scrollLeft;
     controls.scrollTo({ left, behavior: reduceMotion() ? 'auto' : 'smooth' });
   }
@@ -69,11 +70,18 @@ export function addEditorTabs(dialog) {
   // Swiping: mark the group that's mostly in view (a finger on the groups takes over from a tapped tab)
   controls.addEventListener('pointerdown', () => { goingTo = null; });
   let scrollFrame = 0;
+  const inView = () => Math.min(panels.length - 1, Math.max(0, Math.round(controls.scrollLeft / controls.clientWidth)));
+  // The scrolling stopped: mark the group that's in view
+  function settle() {
+    goingTo = null;
+    clearTimeout(goingTimer);
+    if (controls.clientWidth && tabs[inView()].getAttribute('aria-selected') !== 'true') markTab(inView());
+  }
   controls.addEventListener('scroll', () => {
     cancelAnimationFrame(scrollFrame);
     scrollFrame = requestAnimationFrame(() => {
       if (!controls.clientWidth) return;
-      const index = Math.min(panels.length - 1, Math.max(0, Math.round(controls.scrollLeft / controls.clientWidth)));
+      const index = inView();
       if (goingTo !== null) {
         if (index === goingTo) goingTo = null; // arrived
         return;
@@ -81,6 +89,7 @@ export function addEditorTabs(dialog) {
       if (tabs[index].getAttribute('aria-selected') !== 'true') markTab(index);
     });
   }, { passive: true });
+  controls.addEventListener('scrollend', settle);
 
   // Tabs only on phones: on a bigger screen the groups are plain sections in one list
   const phone = window.matchMedia('(max-width: 700px)');

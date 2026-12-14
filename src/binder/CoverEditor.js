@@ -417,7 +417,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
 
   // ---------- Tabs (phones) ----------
   // The groups: Templates, Title, Look, Window, Stickers
-  const tabs = addEditorTabs(dialog);
+  const tabs = addEditorTabs(dialog, { label: 'Cover settings' });
 
   // ---------- Save / cancel ----------
   function showError(message) {

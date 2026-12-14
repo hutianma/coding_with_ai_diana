@@ -503,6 +503,11 @@
   }
   .cover-editor--tabs .cover-editor__controls::-webkit-scrollbar { display: none; }
 
+  /* A row inside a group that scrolls sideways (cards, templates) keeps the swipe to itself */
+  .cover-editor--tabs .cover-editor__panel :is(.journal-editor__things, .cover-editor__cards, .cover-editor__template-row) {
+    overscroll-behavior-x: contain;
+  }
+
   .cover-editor--tabs .cover-editor__panel {
     flex: 0 0 100%;
     align-content: start;

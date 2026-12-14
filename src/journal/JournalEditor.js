@@ -108,8 +108,16 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   const textInput = $('textarea[name="text"]');
   let busy = false;
   // On phones: the page stays at the top, the settings are tabs (Paper, My stuff, Stickers, Text)
-  const tabs = addEditorTabs(dialog);
+  const tabs = addEditorTabs(dialog, { label: 'Journal page settings' });
   const TEXT_TAB = 3;
+  // A text tapped on the page (not dragged): its settings come into view
+  let tapStart = null;
+  preview.addEventListener('pointerdown', (event) => { tapStart = { x: event.clientX, y: event.clientY }; }, { capture: true });
+  preview.addEventListener('pointerup', (event) => {
+    const tapped = tapStart && Math.hypot(event.clientX - tapStart.x, event.clientY - tapStart.y) < 8;
+    tapStart = null;
+    if (tapped && layer.selected?.kind === 'text') tabs.show(TEXT_TAB);
+  }, { capture: true });
 
   // ---------- Preview ----------
   // The paper is drawn here; everything on it is drawn by the sticker layer, so it can be moved
@@ -202,7 +210,6 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   function showTextFor(item) {
     const isText = item?.kind === 'text';
     if (isText) {
-      tabs.show(TEXT_TAB); // a text tapped on the page: its settings come into view
       textInput.value = item.text;
       textStyle.font = item.font ?? FONTS[0].value;
       textStyle.color = item.color ?? TEXT_COLORS[0].value;

@@ -96,7 +96,7 @@ export function openSleeveWorkshop({ existing = null, cards = {}, cardId = null,
   const saveBtn = $('.workshop__primary');
   let busy = false;
   // On phones: the sleeve stays at the top, the settings are tabs (Card, Sleeve, Color, Charm, Stickers)
-  const tabs = addEditorTabs(dialog);
+  const tabs = addEditorTabs(dialog, { label: 'Sleeve settings' });
 
   // ---------- Preview ----------
   // The sleeve is drawn again on every change; the stickers sit on top in their own layer
