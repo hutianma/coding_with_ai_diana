@@ -15,7 +15,7 @@ import { openBadgeWorkshop, openPolaroidWorkshop } from './merch/MerchWorkshop.j
 import { openSleeveWorkshop } from './merch/SleeveWorkshop.js';
 import { openItaBagWorkshop } from './merch/ItaBagWorkshop.js';
 import { openGiftWorkshop } from './gift/GiftWorkshop.js';
-import { openGiftFromFile, openGiftFromLink } from './gift/Unboxing.js';
+import { openGiftFromFile, openGiftFromLink, inWeChat } from './gift/Unboxing.js';
 import { readGiftLink } from './gift/giftCloud.js';
 import { countCards } from './binder/layout.js';
 import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
@@ -174,11 +174,12 @@ async function start() {
   }
 
   // A gift link (…#gift=…) opens the gift. The "#…" is taken out of the address first, so
-  // reloading doesn't open it again (tapping the link does).
+  // reloading doesn't open it again (tapping the link does). Not in WeChat: there, "Open in
+  // Safari" takes the address as it is, and must still carry the gift.
   function openGiftInLink() {
     const link = readGiftLink();
     if (!link) return;
-    history.replaceState(null, '', location.pathname + location.search);
+    if (!inWeChat()) history.replaceState(null, '', location.pathname + location.search);
     openGiftFromLink(link, { onKeep: keepGift });
   }
   addEventListener('hashchange', openGiftInLink); // a link tapped while the app is open
