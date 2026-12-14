@@ -2,7 +2,9 @@
   Automated Together tests (M15): merging designs, two copies of a shared binder keeping in
   step (changes on both sides, the same card changed on both, deleting, a race for the design,
   bad data from the server, stopping sharing), and in the app with two pretend phones: share a
-  binder, invite, join from the link, a friend's new card arriving, Sync now, leaving.
+  binder, invite, join from the link, a friend's new card arriving, Sync now, leaving; and
+  (part 2) changes arriving by themselves, friends' colors, Who's in, offline, and checking
+  every so often when the live connection doesn't work.
   Uses a pretend server (tests/fakeSupabase.js), never the real one.
   Run:  python3 -m http.server 8765   (from the project folder)
   Open: http://localhost:8765/tests/together-test.html  → every line should say PASS.
@@ -298,13 +300,106 @@ try {
   await until(() => /Synced/.test(toast(docA)), 8000);
   check('Sync now brings your friend\'s card', /friends' changes are here/.test(toast(docA)) && /2 cards/.test(open(docA, '.shelf__count').textContent) && /shared with Mina/.test(open(docA, '.shelf__count').textContent), `${toast(docA)} / ${open(docA, '.shelf__count')?.textContent}`);
 
+  // ---------- Part 2: live changes, colors, who's in, offline ----------
+  const openFromShelf = async (W) => {
+    const d = W.document;
+    await wait(600);
+    for (let i = 0; i < 4 && !d.querySelector('.book'); i++) {
+      d.querySelector('.shelf__slot.is-centered .shelf__binder')?.click(); // (takes it out, then opens it)
+      await until(() => d.querySelector('.book'), 700);
+    }
+    await wait(500);
+  };
+  const status = (d) => d.querySelector('.notice--together')?.textContent ?? '';
+  const coverCount = (d) => d.querySelector('.cover-face')?.textContent ?? '';
+  await openFromShelf(A);
+  await until(() => /Up to date with Mina/.test(status(docA)), 5000);
+  check('a shared binder says how syncing is going (up to date with Mina)', /Up to date with Mina/.test(status(docA)), status(docA));
+  await until(() => [...server.sockets].some((sk) => sk.joined && sk.binderId === sharedA.id && sk.uid === server.members(sharedA.id)[0].user_id), 5000);
+  check('the open shared binder listens for changes', [...server.sockets].some((sk) => sk.joined && sk.binderId === sharedA.id));
+
+  // The friend adds a card: it appears on the first phone by itself
+  await makeCard(B, 330);
+  await until(() => /3 cards/.test(coverCount(docA)), 10000);
+  check('a friend\'s new card appears by itself (no Sync now)', /3 cards/.test(coverCount(docA)), coverCount(docA));
+
+  // Their things have a dot in their color; yours don't
+  docA.querySelector('[data-dir="next"]').click();
+  await until(() => docA.querySelectorAll('.book .card[data-card-id]').length >= 3, 4000);
+  await wait(800);
+  const mina = server.members(sharedA.id).find((m) => m.name === 'Mina');
+  const dots = [...docA.querySelectorAll('.book .card[data-card-id] .added-by')];
+  check('what your friend added has a dot in their color (yours doesn\'t)', dots.length === 2 && dots.every((dot) => dot.style.getPropertyValue('--who') === mina.color), `${dots.length} dots`);
+  dots[0].closest('.card').click();
+  await until(() => docA.querySelector('dialog.viewer[open]'), 3000);
+  check('picking up their card says who added it', docA.querySelector('dialog.viewer[open] .viewer__note')?.textContent === 'Added by Mina');
+  docA.querySelector('dialog.viewer[open] .viewer__close').click();
+  await until(() => !docA.querySelector('dialog.viewer[open]'), 3000);
+
+  // A journal page your friend made has their dot too
+  const row = server.db.binders.get(sharedA.id);
+  row.data = { ...row.data, pages: [...row.data.pages, { id: 'jr-live', kind: 'journal', paper: 'dots', items: [], addedBy: mina.user_id }] };
+  row.version += 1;
+  server.notify(sharedA.id, 'together_binders', { id: sharedA.id, updated_by: mina.user_id });
+  for (let i = 0; i < 6 && !docA.querySelector('.book .page--journal'); i++) { await wait(700); docA.querySelector('[data-dir="next"]').click(); }
+  await until(() => docA.querySelector('.book .page--journal .added-by--page'), 4000);
+  check('a journal page your friend made has their dot', docA.querySelector('.book .page--journal .added-by--page')?.style.getPropertyValue('--who') === mina.color);
+
+  // Who's in: everyone with their color; change your name
+  await toShelf(A);
+  docA.querySelector('.shelf-view__together').click(); await wait(50);
+  menu(docA).querySelector('[data-make="who"]').click();
+  await until(() => sheet(docA)?.querySelector('.together-members'), 3000);
+  const people = [...sheet(docA).querySelectorAll('.together-members__person')].map((li) => li.textContent);
+  check('Who\'s in lists everyone (you, who started it)', people.join(' | ') === 'Diana (you, started it) | Mina', people.join(' | '));
+  check('the Who\'s in sheet fits a phone screen', sheet(docA).scrollWidth <= sheet(docA).clientWidth + 1);
+  sheet(docA).querySelector('[name="name"]').value = 'Dee';
+  sheet(docA).querySelector('input[name="color"][value="#5fbf8f"]').click();
+  sheet(docA).querySelector('.workshop__primary').click();
+  await until(() => !sheet(docA), 5000);
+  check('changing your name and color saves it for your friends', server.members(sharedA.id)[0].name === 'Dee' && server.members(sharedA.id)[0].color === '#5fbf8f');
+  await until(() => /Up to date with Dee/.test(status(docB)), 8000);
+  check('…and your friend sees the new name by itself', /Up to date with Dee/.test(status(docB)), status(docB));
+  const dee = () => [...docB.querySelectorAll('.book .added-by')].map((dot) => dot.style.getPropertyValue('--who'));
+  for (let i = 0; i < 4 && !dee().length; i++) { docB.querySelector('[data-dir="prev"]')?.click(); await wait(700); }
+  check('…and your dots on their phone change to your new color', dee().length > 0 && dee().every((c) => c === '#5fbf8f'), dee().join());
+
+  // Offline: your change waits on the phone, and goes once you're back
+  await openFromShelf(A);
+  server.offline = true;
+  await makeCard(A, 20);
+  await until(() => /Offline/.test(status(docA)), 8000);
+  check('offline, it says your changes stay on the phone until you\'re back', /Offline: your changes stay on this phone/.test(status(docA)), status(docA));
+  server.offline = false;
+  A.dispatchEvent(new A.Event('online'));
+  await until(() => server.itemsOf(sharedA.id).length === 4 && /Up to date/.test(status(docA)), 8000);
+  check('…and back online, it goes', server.itemsOf(sharedA.id).length === 4 && /Up to date/.test(status(docA)), `${server.itemsOf(sharedA.id).length} / ${status(docA)}`);
+
+  // The live connection stops working: it checks every so often instead
+  (await A.eval("import('/src/together/live.js')")).setPollInterval(400);
+  await toShelf(A);
+  await openFromShelf(A); // (follows again, with the shorter wait)
+  server.realtimeDown = true;
+  server.dropSockets();
+  await wait(300);
+  await makeCard(B, 60);
+  await until(() => /5 cards/.test(coverCount(docA)), 10000);
+  check('without the live connection, friends\' changes still arrive (checking every so often)', /5 cards/.test(coverCount(docA)), coverCount(docA));
+  server.realtimeDown = false;
+  await toShelf(A);
+
   // Can't delete a shared binder by accident; the friend can leave
   await toShelf(B);
   docB.querySelector('.shelf-view__together').click(); await wait(50);
   check('a friend\'s menu says Leave (you keep your own copy)', /Leave/.test(menu(docB).textContent) && /you keep your own copy/.test(menu(docB).textContent));
+  await openFromShelf(A);
+  await until(() => /Up to date with Mina/.test(status(docA)), 5000);
   menu(docB).querySelector('[data-make="leave"]').click();
   await until(() => /You left/.test(toast(docB)), 5000);
-  check('leaving takes you off the server, and your copy stays (not shared)', server.members(sharedA.id).length === 1 && !docB.querySelector('.shelf__shared-tag') && /2 cards/.test(docB.querySelector('.shelf__count').textContent));
+  await until(() => /invite friends/.test(status(docA)), 6000);
+  check('when a friend leaves, the open binder hears it by itself', /invite friends/.test(status(docA)), status(docA));
+  await toShelf(A);
+  check('leaving takes you off the server, and your copy stays (not shared)', server.members(sharedA.id).length === 1 && !docB.querySelector('.shelf__shared-tag') && /5 cards/.test(docB.querySelector('.shelf__count').textContent), docB.querySelector('.shelf__count')?.textContent);
 
   // In WeChat: the join sheet says to open it in Safari
   open(docA, '.shelf-view__together').click(); await wait(50);

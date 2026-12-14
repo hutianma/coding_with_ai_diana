@@ -9,8 +9,9 @@ import { createItaBag, itaBagName, itaBagRatio } from './ItaBag.js';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 // cards / merch: { id: thing } (a sleeve shows the card inside it; a bag, its things)
-export function openMerchViewer(item, from, { cards = {}, merch = {} } = {}) {
-  if (item.kind === 'sleeve') return openSleeveViewer(item, from, cards[item.cardId]);
+// note: a line under it (e.g. "Added by Mina").
+export function openMerchViewer(item, from, { cards = {}, merch = {}, note = '' } = {}) {
+  if (item.kind === 'sleeve') return openSleeveViewer(item, from, cards[item.cardId], note);
   if (item.kind === 'itabag') return openItaBagViewer(item, from, { cards, merch });
   if (item.kind === 'badge') {
     const front = createBadge(item, { live: !reducedMotion.matches });
@@ -21,6 +22,7 @@ export function openMerchViewer(item, from, { cards = {}, merch = {} } = {}) {
     let scale = 0;
     const toCanvas = () => (scale ||= front.querySelector('.badge__fill').width / front.getBoundingClientRect().width);
     return openViewer({
+      note,
       name: badgeName(item),
       shape: 'badge',
       front,
@@ -35,6 +37,7 @@ export function openMerchViewer(item, from, { cards = {}, merch = {} } = {}) {
   }
 
   return openViewer({
+    note,
     name: polaroidName(item),
     shape: 'polaroid',
     ratio: polaroidRatio(item),
@@ -45,7 +48,7 @@ export function openMerchViewer(item, from, { cards = {}, merch = {} } = {}) {
 }
 
 // A sleeve: tilt to make it shine and its charm swing; flip it to see the back
-function openSleeveViewer(item, from, card) {
+function openSleeveViewer(item, from, card, note = '') {
   const front = createCardSleeve(item, card);
   const back = createCardSleeve(item, card, { side: 'back' });
   front.removeAttribute('role');
@@ -53,6 +56,7 @@ function openSleeveViewer(item, from, card) {
   const charms = [front, back].map((el) => el.querySelector('.card-sleeve__charm')).filter(Boolean);
   const swing = charms.length && !reducedMotion.matches ? createCharmSwing(charms) : null;
   return openViewer({
+    note,
     name: sleeveName(item),
     shape: 'sleeve',
     ratio: sleeveRatio(item),

@@ -90,6 +90,12 @@ export function signOut() {
 
 export const myId = () => loadSession()?.user?.id ?? null;
 
+// A fresh sign-in token (for the live connection)
+export async function accessToken() {
+  await signIn();
+  return session.access_token;
+}
+
 // Make sure this phone is signed in (signing in the first time). Resolves to your user id.
 export function signIn() {
   signingIn ??= doSignIn().finally(() => { signingIn = null; });
@@ -259,6 +265,13 @@ export async function inviteInfo(code) {
 export async function join(code) {
   const { name, color } = me();
   return rpc('together_join', { p_code: code, p_name: name, p_color: color });
+}
+
+// Your name and color in one shared binder (as your friends see them)
+export async function updateMe(id) {
+  const { name, color } = me();
+  const response = await call(table('together_members', `binder_id=${eq(id)}&user_id=${eq(myId())}&select=name`), { method: 'PATCH', body: { name, color }, headers: { Prefer: 'return=representation' } });
+  if (!(await response.json()).length) throw new TogetherError('This phone isn\'t in this binder any more (it may have had to sign in again).');
 }
 
 export async function leave(id) {

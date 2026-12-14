@@ -18,7 +18,9 @@ const phoneQuery = matchMedia('(max-width: 700px)');
 // onShelf: shows a "‹ Shelf" button while the binder is closed (put it back on the shelf).
 // onEditJournal(pageIndex): shows a ✎ button on journal pages.
 // binder.cards / binder.merch: { id: thing }, for what the pages show.
-export function mountBinder(root, binder, { startPage = 0, toolbarEnd = null, notice = null, fadeIn = true, onEditCover = null, onEditJournal = null, onShelf = null } = {}) {
+// marks: for a binder shared with friends, who added what, in their color:
+//   { things: { cardOrMerchId: { name, color } }, pages: { pageId: { name, color } } }
+export function mountBinder(root, binder, { startPage = 0, toolbarEnd = null, notice = null, fadeIn = true, onEditCover = null, onEditJournal = null, onShelf = null, marks = null } = {}) {
   // A binder always has at least one (empty) page, so it can be opened
   const pages = binder.pages.length ? binder.pages : [emptyPage(binder.layout)];
 
@@ -109,11 +111,24 @@ export function mountBinder(root, binder, { startPage = 0, toolbarEnd = null, no
     if (face.type === 'inside') return createInsideCover();
     if (face.type === 'page') {
       const page = pages[face.number - 1];
-      return page.kind === 'journal'
+      const el = page.kind === 'journal'
         ? createJournalPage(page, face.number, { cards: binder.cards, merch: binder.merch }, { editable: Boolean(onEditJournal) })
         : createPage(page, face.number, binder);
+      return addMarks(el, page);
     }
     return createBlankPage();
+  }
+
+  // A dot in a friend's color on what they added (and on journal pages they made)
+  function addMarks(el, page) {
+    if (!marks) return el;
+    for (const thing of el.querySelectorAll('.card[data-card-id], [data-merch-id]')) {
+      const who = marks.things?.[thing.dataset.cardId ?? thing.dataset.merchId];
+      if (who) (thing.closest('.piece') ?? thing).append(markDot(who));
+    }
+    const who = marks.pages?.[page.id];
+    if (who) el.append(markDot(who, 'added-by--page'));
+    return el;
   }
 
   function createCoverFace() {
@@ -154,12 +169,14 @@ export function mountBinder(root, binder, { startPage = 0, toolbarEnd = null, no
   // Pick up a card from its pocket (or a card, badge or polaroid from a journal page)
   const PICKABLE = '.card[data-card-id], [data-merch-id]';
   function pickUp(el) {
+    const who = marks?.things?.[el.dataset.cardId ?? el.dataset.merchId];
+    const note = who ? `Added by ${who.name}` : '';
     if (el.dataset.cardId) {
       const card = binder.cards?.[el.dataset.cardId];
-      if (card) openCardViewer(card, el);
+      if (card) openCardViewer(card, el, { note });
     } else {
       const item = binder.merch?.[el.dataset.merchId];
-      if (item) openMerchViewer(item, el, { cards: binder.cards });
+      if (item) openMerchViewer(item, el, { cards: binder.cards, note });
     }
   }
   stage.addEventListener('click', (event) => {
@@ -246,3 +263,11 @@ function createInsideCover() {
   return el;
 }
 
+function markDot(who, extra = '') {
+  const dot = document.createElement('span');
+  dot.className = `added-by ${extra}`.trim();
+  dot.style.setProperty('--who', who.color);
+  dot.title = `Added by ${who.name}`; // (plain text)
+  dot.setAttribute('aria-hidden', 'true');
+  return dot;
+}

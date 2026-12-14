@@ -19,7 +19,8 @@ import { openGiftFromFile, openGiftFromLink, inWeChat } from './gift/Unboxing.js
 import { readGiftLink } from './gift/giftCloud.js';
 import { cloudReady } from './cloud.js';
 import { watchShared } from './together/sync.js';
-import { openShareSheet, openInviteSheet, openJoinSheet, readJoinLink, leaveOrStop, showToast, MAX_PEOPLE } from './together/Together.js';
+import { openShareSheet, openInviteSheet, openJoinSheet, openMembersSheet, readJoinLink, leaveOrStop, showToast, MAX_PEOPLE } from './together/Together.js';
+import { myId } from './together/api.js';
 import { countCards } from './binder/layout.js';
 import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
 import { lightsMessage, openLightsMessage } from './decor/christmas.js';
@@ -98,6 +99,22 @@ async function start() {
     } else if (!hasCards) {
       notice = createNotice('These are sample cards. Tap “＋ New” to make your own from your photos.');
     }
+    // A binder shared with friends: how syncing is going, under the toolbar
+    statusEl = null;
+    if (binder.shared && hasCards) {
+      statusEl = createNotice('');
+      statusEl.classList.add('notice--together');
+      statusEl.setAttribute('role', 'status');
+      showStatus();
+      if (notice) {
+        const both = document.createElement('div');
+        both.className = 'notice-stack';
+        both.append(notice, statusEl);
+        notice = both;
+      } else {
+        notice = statusEl;
+      }
+    }
     // Until you've made a card, the sample cards are shown in your binder's own cover
     const shown = hasCards
       ? { ...binder, cards, merch }
@@ -118,13 +135,16 @@ async function start() {
       }),
       onEditJournal: hasCards ? editJournal : null,
       onShelf: showBookshelf,
+      marks: hasCards ? marksFor(binder) : null,
     });
+    together.follow(binder.shared ? binder : null); // friends' changes appear as they happen
   }
 
   // ---------- The bookshelf ----------
 
   function showBookshelf() {
     view?.destroy();
+    together.follow(null);
     view = mountShelf(app, { binders, cards, current: binder, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme, onGift: chooseGift, onTogether: cloudReady() ? chooseTogether : null });
     onShelf = true;
   }
@@ -132,9 +152,44 @@ async function start() {
   // ---------- Together (binders shared with friends) ----------
 
   const ctx = { binders, cards, merch };
+  let statusEl = null; // the open shared binder's sync status
+  const statuses = new Map(); // binder id → { state, err }
+
+  function showStatus() {
+    if (!statusEl || !binder.shared) return;
+    const { state, err } = statuses.get(binder.id) ?? { state: 'synced' };
+    const friends = (binder.shared.members ?? []).filter((m) => m.id !== binder.shared.meId).map((m) => m.name);
+    const text = {
+      syncing: '🤝 Syncing…',
+      synced: friends.length ? `🤝 Up to date with ${friends.join(', ')}` : '🤝 Shared: invite friends with 🤝 on the shelf',
+      offline: '🤝 Offline: your changes stay on this phone and go when you\'re back online.',
+      error: `🤝 Couldn't sync just now. ${err?.message ?? ''} It tries again soon.`,
+    }[state];
+    if (!text) return;
+    if (statusEl.textContent !== text) statusEl.textContent = text; // (screen readers hear changes only)
+    statusEl.classList.toggle('notice--warning', state === 'offline' || state === 'error');
+  }
+
+  // Who added what in a shared binder (friends only: your own things have no dot)
+  function marksFor(shown) {
+    const shared = shown.shared;
+    if (!shared) return null;
+    const people = new Map((shared.members ?? []).filter((m) => m.id !== shared.meId).map((m) => [m.id, { name: m.name, color: m.color }]));
+    const things = {};
+    for (const [id, who] of Object.entries(shared.addedBy ?? {})) if (people.has(who)) things[id] = people.get(who);
+    const pages = {};
+    for (const page of shown.pages) if (people.has(page.addedBy)) pages[page.id] = people.get(page.addedBy);
+    return { things, pages };
+  }
+
   const together = watchShared({
     ctx,
     current: () => (onShelf ? null : binder),
+    onStatus: (which, state, err) => {
+      statuses.set(which.id, { state, err });
+      if (which === binder && !onShelf) showStatus();
+      else if (state === 'error') showToast(`Couldn't sync “${which.name}”. ${err?.message ?? ''} It tries again later.`.trim());
+    },
     onChanged: (changed) => {
       if (onShelf) showBookshelf();
       else if (changed === binder) show(view?.page ?? 0);
@@ -144,8 +199,8 @@ async function start() {
         ? `This phone had to sign in again, so “${ended.name}” isn't shared with you here any more. Your copy stays; ask your friend for a new invite.`
         : `“${ended.name}” isn't shared any more. Your copy stays here.`);
       if (onShelf) showBookshelf();
+      else if (ended === binder) show(view?.page ?? 0); // (no status line or dots any more)
     },
-    onError: (failed, err) => showToast(`Couldn't sync “${failed.name}”. ${err.message ?? ''} It tries again later.`.trim()),
   });
 
   // 🤝 Share on the shelf: share the binder in the middle, or invite, sync, leave
@@ -169,13 +224,15 @@ async function start() {
       title: `Together: “${middle.name}”`,
       options: [
         { value: 'invite', label: 'Invite a friend', note: `${people} of ${MAX_PEOPLE} people`, disabled: people >= MAX_PEOPLE },
-        { value: 'sync', label: 'Sync now', note: others.length ? `with ${others.join(', ')}` : 'nobody else has joined yet' },
+        { value: 'who', label: 'Who\'s in', note: others.length ? `you and ${others.join(', ')}` : 'only you so far' },
+        { value: 'sync', label: 'Sync now', note: 'changes also arrive by themselves' },
         shared.owner
           ? { value: 'leave', label: 'Stop sharing', note: 'everyone keeps their own copy' }
           : { value: 'leave', label: 'Leave', note: 'you keep your own copy' },
       ],
       onChoose: async (choice) => {
         if (choice === 'invite') openInviteSheet({ binder: middle });
+        else if (choice === 'who') openMembersSheet({ binder: middle, onSaved: () => { showToast('Saved: your friends will see it.'); if (onShelf) showBookshelf(); } });
         else if (choice === 'sync') {
           showToast('Syncing…');
           const result = await together.syncNow(middle);
@@ -305,7 +362,10 @@ async function start() {
       isNew: true,
       cards,
       merch,
-      onSave: async (page) => show(await saveJournalPage(binder, page, insertAt)),
+      onSave: async (page) => {
+        if (binder.shared) page.addedBy = binder.shared.meId ?? myId(); // (its dot for friends)
+        show(await saveJournalPage(binder, page, insertAt));
+      },
     });
   }
 

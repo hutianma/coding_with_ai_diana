@@ -98,7 +98,7 @@ Making things *with* and *for* a friend: a shared journal for the two of you, or
 | **M13: Gift** | 🎁 Gift on the shelf wraps one binder as a gift file (its cards, journal pages and the merch on them, photos included): To, From, a short message, wrapping paper and ribbon. Tap Wrap gift, then Send gift to share it with the phone's share sheet (AirDrop, WeChat as a *file*, email…). Cards' bigger original photos stay at home, so gifts stay small (60 MB at most). Your friend opens it with ＋ New → Open a gift, unwraps it (the bow comes undone, the lid lifts, the binder rises out with your note) and keeps it on their shelf, theirs to edit ("🎁 From …"). No server: photos go only from your phone to theirs. Damaged or unsafe files are refused. | A friend unwraps a binder you made | ✅ Done |
 | **M14: Gift links** | Send a gift as a link instead of a file: Wrap gift locks the gift on your phone (a new key for every gift) and uploads only the locked bytes; Send link / Copy link shares a link your friend just taps, even in WeChat, to unwrap the gift. The key is only in the link (after the "#", never sent to any server), so nobody else, us included, can see the photos. Links work for 30 days, then the gift is deleted. "Save as file instead" still works. | A friend taps a link in WeChat and unwraps the gift | ✅ Done |
 | **M15: Together, part 1** | 🤝 Share on the shelf shares a binder with up to 5 friends: your name and color (no email or password: each phone signs in by itself), then Invite sends a link (works for 7 days) your friend taps to join. Everyone's changes (cards, journal pages, cover, stickers) reach the others when they open the binder, come back to the app or tap Sync now, and a moment after their own changes. If two people change the same thing, the last one to sync wins; pages are merged one by one. Photos are uploaded privately: only the binder's members can see them. Leave (a friend) or Stop sharing (the owner: the binder and its photos are deleted from the server); everyone keeps their own copy. | Two phones decorate one binder | ✅ Done |
-| **M15: Together, part 2** | Changes appear live, without syncing; what each of you added has your own color ("Added by Mina"); who's in the binder; a clear note when you're offline. | You see a friend's card appear | ⬜ |
+| **M15: Together, part 2** | Changes appear by themselves: the binder you have open listens to the server (Supabase Realtime), and checks every 30 seconds where that doesn't work. What a friend added (cards, merch, journal pages) has a dot in their color, and picking it up says "Added by Mina". 🤝 → Who's in lists everyone with their color; change your name and color there. Under the toolbar: up to date, syncing, or offline (you can keep going offline: changes stay on the phone and go when you're back). | You see a friend's card appear | ✅ Done |
 | **M16: Photos shortcut** | A free iOS Shortcut, "Make a photocard": in Photos, Share → Make a photocard crops the photo to 55:85, rounds the corners, adds a border and saves it back to Photos. Shared with an iCloud link (no App Store, nothing to pay). | Make a card from Photos without opening the app | ⬜ |
 | **Later** | Seeing each other's fingers move live · notes on a page · a WeChat mini program, if links aren't enough for friends in China | — | ⬜ |
 
@@ -130,7 +130,7 @@ Decided with Diana in December 2026:
 | Export | `<canvas>` for images; `MediaRecorder` for page-flip videos | Works in the browser |
 | Hosting | GitHub Pages | Free; every merge to `main` goes live |
 | Gift links | Supabase Storage + Web Crypto (AES-GCM) | Free tier; gifts are locked on the phone, the key stays in the link |
-| Together | Supabase anonymous sign-in, Postgres with row level security, private Storage bucket; plain `fetch`, no Supabase library | Only a binder's members can see it; nothing to install or build |
+| Together | Supabase anonymous sign-in, Postgres with row level security, private Storage bucket, Realtime (a websocket) for live changes; plain `fetch` and `WebSocket`, no Supabase library | Only a binder's members can see it or hear about its changes; nothing to install or build |
 
 ### Page turning (built in M2–M3)
 - The binder is a stack of **leaves** (sheets), each with a front and back face, rotating around the spine with CSS `rotateY` (`src/binder/PageFlip.js`).
@@ -193,11 +193,12 @@ Binder {
   name: string
   cover: CoverDesign       // M7
   layout: "2x2" | "3x3"
-  pages: { id: string, slots: (CardId | null)[] }[]
+  pages: { id: string, slots: (CardId | null)[] }[]   // a journal page in a shared binder also has addedBy: userId
   gift?: { from: string, to: string, message: string, wrap: { color, pattern, ribbon }, receivedAt: Date }  // M13: a binder you were given
   shared?: {               // M15: shared with friends
     id: uuid               // the binder on the server (each phone's copy keeps its own local id)
-    owner: boolean, meId: uuid, members: { id, name, color }[]
+    owner: boolean, ownerId: uuid, meId: uuid, members: { id, name, color }[]
+    addedBy: { cardOrMerchId: userId }   // M15 part 2: whose color its dot has
     version: number        // the server's design version when we last matched
     base: { docKey, items: { id: hash } }   // what the server had then (to tell whose change is whose)
   }

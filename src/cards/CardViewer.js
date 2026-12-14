@@ -10,7 +10,8 @@ const MAX_TILT = 14; // degrees
 let motionAllowed = false; // iPhone asks once per visit before sharing the phone's tilt
 
 // card: the card to show. from: the card element in the binder (where it lifts from).
-export function openCardViewer(card, from) {
+// note: a line under it (e.g. "Added by Mina").
+export function openCardViewer(card, from, { note = '' } = {}) {
   const front = createCard(card);
   front.removeAttribute('role');
   front.removeAttribute('aria-label');
@@ -20,6 +21,7 @@ export function openCardViewer(card, from) {
     back: createCardBack(card.back ?? { ...DEFAULT_BACK, text: 'Sample' }),
     finish: finishOf(card),
     from,
+    note,
   });
 }
 
@@ -32,7 +34,8 @@ export function openCardViewer(card, from) {
 //   onShake(dx, dy): the item was moved by (dx, dy) screen px — by the phone shaking or a finger
 //   dragShakes: dragging moves the item around (and shakes it) instead of turning it over
 // buttons: extra [{ label, onClick }] shown next to Flip. onClose: called when put back.
-export function openViewer({ name, front: frontContent, back: backContent, shape = 'card', ratio = null, finish = 'glossy', from = null, onGravity = null, onShake = null, dragShakes = false, buttons = [], onClose = null }) {
+// note: a short line shown above the buttons (plain text).
+export function openViewer({ name, front: frontContent, back: backContent, shape = 'card', ratio = null, finish = 'glossy', from = null, onGravity = null, onShake = null, dragShakes = false, buttons = [], onClose = null, note = '' }) {
   const dialog = document.createElement('dialog');
   dialog.className = `viewer viewer--shape-${shape}`;
   if (ratio) dialog.style.setProperty('--ratio', ratio); // before it's measured for the lift
@@ -65,6 +68,12 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
 
   // Extra buttons (e.g. Shake for a badge)
   const closeBtn = $('.viewer__close');
+  if (note) {
+    const line = document.createElement('p');
+    line.className = 'viewer__note';
+    line.textContent = note;
+    $('.viewer__controls').before(line);
+  }
   for (const { label, onClick } of buttons) {
     const btn = document.createElement('button');
     btn.type = 'button';
