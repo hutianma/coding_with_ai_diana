@@ -166,10 +166,23 @@ try {
     await until(() => tabs[0].getAttribute('aria-selected') === 'true', 2000);
     check('swiping back marks the first tab', tabs[0].getAttribute('aria-selected') === 'true');
     // Tapping a text on the page brings the Text settings into view
-    press(pieces()[0], 6);
-    press(textPiece(), 7);
+    const tap = (el, id, moveBy = 0) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      el.dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true, pointerId: id, isPrimary: true, clientX: x, clientY: y }));
+      if (moveBy) layer.dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, pointerId: id, isPrimary: true, clientX: x + moveBy, clientY: y }));
+      layer.dispatchEvent(new win.PointerEvent('pointerup', { bubbles: true, pointerId: id, isPrimary: true, clientX: x + moveBy, clientY: y }));
+    };
+    tap(pieces()[0], 6);
+    tap(textPiece(), 7, 30); // dragging a text doesn't change the tab
+    await wait(400);
+    const dragged = shown(0) && tabs[0].getAttribute('aria-selected') === 'true';
+    tap(pieces()[0], 8);
+    tap(textPiece(), 9);
     await until(() => shown(3), 3000);
-    check('tapping a text on the page shows the Text tab', shown(3) && tabs[3].getAttribute('aria-selected') === 'true' && box.value === 'Concert day!! ♡');
+    check('tapping a text on the page shows the Text tab (dragging it doesn\'t)', dragged && shown(3) && tabs[3].getAttribute('aria-selected') === 'true' && box.value === 'Concert day!! ♡',
+      `dragged ${dragged} shown3 ${shown(3)} sel ${tabs.map((t) => t.getAttribute('aria-selected'))} box ${box.value}`);
     const frame = document.getElementById('f');
     frame.style.width = '320px'; frame.style.height = '568px';
     await wait(200);
