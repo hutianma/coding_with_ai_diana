@@ -1,0 +1,195 @@
+// A pretend Supabase server for the Together tests (never the real one): sign-ins, the
+// together_* tables with the same rules as supabase/together.sql (only members see and change
+// a binder), the RPCs, and the private "together" photo bucket. Like the real database, it
+// gives JSON back with the keys in another order.
+//
+//   const server = createServer();
+//   server.install(iframeWindow);   // that window's fetch now talks to it (one sign-in per window)
+export const URL_BASE = 'https://pretend.supabase.co';
+
+export function createServer() {
+  const users = new Map(); // token → user id
+  let n = 0;
+  const db = { binders: new Map(), members: [], items: new Map(), invites: new Map() }; // items: binderId → Map(id → row)
+  const photos = new Map(); // path → { bytes, type }
+  const server = {
+    db, photos, log: [], realCalls: [], offline: false,
+    beforePatch: null, // (binder) => {}: runs once before the next design save (to make a race)
+    install(win) {
+      const realFetch = win.fetch.bind(win);
+      win.fetch = async (address, options = {}) => {
+        const url = String(address);
+        if (/supabase\.co/.test(url) && !url.startsWith(URL_BASE)) { // never the real server
+          server.realCalls.push(url);
+          throw new TypeError('Failed to fetch');
+        }
+        if (!url.startsWith(URL_BASE)) return realFetch(address, options);
+        if (server.offline) throw new TypeError('Failed to fetch');
+        await new Promise((r) => setTimeout(r, 5));
+        const { status, body, type } = await handle(url.slice(URL_BASE.length), options);
+        server.log.push(`${options.method ?? 'GET'} ${url.slice(URL_BASE.length).split('?')[0]} ${status}`);
+        const text = body === undefined ? '' : type ? body : JSON.stringify(shuffle(body));
+        return new win.Response(status === 204 ? null : text, { status, headers: { 'Content-Type': type ?? 'application/json' } });
+      };
+    },
+    members: (binderId) => db.members.filter((m) => m.binder_id === binderId),
+    itemsOf: (binderId) => [...(db.items.get(binderId)?.values() ?? [])],
+  };
+
+  const isMember = (uid, b) => db.members.some((m) => m.binder_id === b && m.user_id === uid);
+  const query = (url) => Object.fromEntries(new URL(URL_BASE + url).searchParams);
+  const val = (v) => (v ?? '').replace(/^eq\./, '');
+  const ok = (body, status = 200) => ({ status, body });
+  const fail = (status, message, extra = {}) => ({ status, body: { message, ...extra } });
+
+  async function handle(url, options) {
+    const method = options.method ?? 'GET';
+    const headers = options.headers ?? {};
+    const path = url.split('?')[0];
+    const q = query(url);
+    const json = () => JSON.parse(options.body);
+
+    if (path === '/auth/v1/signup' || path === '/auth/v1/token') {
+      if (path === '/auth/v1/token') {
+        const old = [...users.entries()].find(([t]) => `refresh-${t}` === json().refresh_token);
+        if (!old) return fail(400, 'Invalid Refresh Token');
+        const token = `tok-${++n}`;
+        users.set(token, old[1]);
+        return ok({ access_token: token, refresh_token: `refresh-${token}`, expires_in: 3600, user: { id: old[1] } });
+      }
+      const token = `tok-${++n}`;
+      const id = crypto.randomUUID();
+      users.set(token, id);
+      return ok({ access_token: token, refresh_token: `refresh-${token}`, expires_in: 3600, user: { id } });
+    }
+    const uid = users.get(String(headers.Authorization ?? '').replace('Bearer ', ''));
+    if (!uid) return fail(401, 'JWT expired');
+
+    // ---------- RPCs ----------
+    if (path === '/rest/v1/rpc/together_share') {
+      const { p_id, p_name, p_color } = json();
+      db.binders.set(p_id, { id: p_id, owner: uid, data: {}, version: 0 });
+      db.members.push({ binder_id: p_id, user_id: uid, name: p_name, color: p_color, joined_at: Date.now() });
+      db.items.set(p_id, new Map());
+      return ok(p_id);
+    }
+    if (path === '/rest/v1/rpc/together_invite_info') {
+      const invite = db.invites.get(json().p_code);
+      if (!invite || invite.expires < Date.now() || !db.binders.has(invite.binder_id)) return ok([]);
+      const b = db.binders.get(invite.binder_id);
+      const from = db.members.find((m) => m.binder_id === b.id && m.user_id === invite.created_by);
+      const count = server.members(b.id).length;
+      return ok([{ binder_name: b.data.name ?? 'A binder', from_name: from?.name ?? 'A friend', members: count, full_up: count >= 6 }]);
+    }
+    if (path === '/rest/v1/rpc/together_join') {
+      const { p_code, p_name, p_color } = json();
+      const invite = db.invites.get(p_code);
+      if (!invite || invite.expires < Date.now() || !db.binders.has(invite.binder_id)) return fail(400, 'This invite has expired.');
+      if (isMember(uid, invite.binder_id)) return ok(invite.binder_id);
+      if (server.members(invite.binder_id).length >= 6) return fail(400, 'This binder is full (6 people).');
+      db.members.push({ binder_id: invite.binder_id, user_id: uid, name: p_name, color: p_color, joined_at: Date.now() });
+      return ok(invite.binder_id);
+    }
+
+    // ---------- Tables ----------
+    if (path === '/rest/v1/together_binders') {
+      const id = val(q.id);
+      const b = db.binders.get(id);
+      const visible = b && isMember(uid, id);
+      if (method === 'GET') return ok(visible ? [{ data: clone(b.data), version: b.version, owner: b.owner }] : []);
+      if (method === 'PATCH') {
+        if (!visible) return ok([]);
+        if (server.beforePatch) { const run = server.beforePatch; server.beforePatch = null; run(b); }
+        if (String(b.version) !== val(q.version)) return ok([]);
+        const body = json();
+        b.data = clone(body.data);
+        b.version = body.version;
+        return ok([{ version: b.version }]);
+      }
+      if (method === 'DELETE') {
+        if (b && b.owner === uid) {
+          db.binders.delete(id);
+          db.items.delete(id);
+          db.members = db.members.filter((m) => m.binder_id !== id);
+          for (const [code, inv] of db.invites) if (inv.binder_id === id) db.invites.delete(code);
+        }
+        return { status: 204 };
+      }
+    }
+    if (path === '/rest/v1/together_items') {
+      if (method === 'POST') {
+        const rows = json();
+        for (const row of rows) {
+          if (!isMember(uid, row.binder_id)) return fail(403, 'new row violates row-level security policy');
+          if (!/^[A-Za-z0-9_-]{1,80}$/.test(row.id) || !['card', 'merch'].includes(row.kind)) return fail(400, 'check constraint');
+        }
+        for (const row of rows) {
+          const map = db.items.get(row.binder_id);
+          const old = map.get(row.id);
+          map.set(row.id, { id: row.id, kind: row.kind, data: clone(row.data), hash: row.hash, added_by: old?.added_by ?? uid });
+        }
+        return { status: 201 };
+      }
+      const b = val(q.binder_id);
+      if (!isMember(uid, b)) return method === 'GET' ? ok([]) : { status: 204 };
+      if (method === 'GET') return ok(server.itemsOf(b).map(clone));
+      if (method === 'DELETE') {
+        const ids = decodeURIComponent(q.id).replace(/^in\.\(|\)$/g, '').split(',').map((x) => x.replace(/^"|"$/g, ''));
+        for (const id of ids) db.items.get(b)?.delete(id);
+        return { status: 204 };
+      }
+    }
+    if (path === '/rest/v1/together_members') {
+      const b = val(q.binder_id);
+      if (method === 'GET') return ok(isMember(uid, b) ? server.members(b).map(({ user_id, name, color }) => ({ user_id, name, color })) : []);
+      if (method === 'DELETE') {
+        if (val(q.user_id) === uid) db.members = db.members.filter((m) => !(m.binder_id === b && m.user_id === uid));
+        return { status: 204 };
+      }
+    }
+    if (path === '/rest/v1/together_invites' && method === 'POST') {
+      const { code, binder_id } = json();
+      if (!isMember(uid, binder_id)) return fail(403, 'row-level security');
+      db.invites.set(code, { binder_id, created_by: uid, expires: Date.now() + 7 * 86400000 });
+      return { status: 201 };
+    }
+
+    // ---------- Photos ----------
+    const canUse = (p) => /^[0-9a-f-]{36}\/[0-9a-f]{64}$/.test(p) && isMember(uid, p.split('/')[0]);
+    if (path.startsWith('/storage/v1/object/together/') && method === 'POST') {
+      const p = path.slice('/storage/v1/object/together/'.length);
+      if (!canUse(p)) return fail(403, 'new row violates row-level security policy');
+      if (photos.has(p)) return { status: 400, body: { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' } };
+      const blob = options.body;
+      photos.set(p, { bytes: new Uint8Array(await blob.arrayBuffer()), type: headers['Content-Type'] });
+      return ok({ Key: `together/${p}` });
+    }
+    if (path.startsWith('/storage/v1/object/authenticated/together/')) {
+      const p = path.slice('/storage/v1/object/authenticated/together/'.length);
+      if (!canUse(p) || !photos.has(p)) return fail(400, 'Object not found', { statusCode: '404' });
+      return { status: 200, body: photos.get(p).bytes, type: photos.get(p).type };
+    }
+    if (path === '/storage/v1/object/list/together') {
+      const { prefix } = json();
+      if (!isMember(uid, prefix)) return ok([]);
+      return ok([...photos.keys()].filter((p) => p.startsWith(`${prefix}/`)).map((p) => ({ name: p.split('/')[1] })));
+    }
+    if (path === '/storage/v1/object/together' && method === 'DELETE') {
+      for (const p of json().prefixes) if (canUse(p)) photos.delete(p);
+      return ok([]);
+    }
+    return fail(404, `pretend server: no ${method} ${path}`);
+  }
+  return server;
+}
+
+const clone = (v) => JSON.parse(JSON.stringify(v));
+
+// The keys in reverse order (as jsonb reorders them), all the way down
+function shuffle(value) {
+  if (Array.isArray(value)) return value.map(shuffle);
+  if (value && typeof value === 'object' && !(value instanceof Uint8Array)) {
+    return Object.fromEntries(Object.keys(value).reverse().map((k) => [k, shuffle(value[k])]));
+  }
+  return value;
+}
