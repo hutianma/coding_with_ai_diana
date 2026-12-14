@@ -108,6 +108,40 @@ try {
   const quiet = await sync.syncBinder(b2, two);
   check('syncing again changes nothing (no going back and forth)', !quiet.changed && server.db.binders.get(sharedId).version === version && !(await sync.hasLocalChanges(b1, one)) && !(await sync.hasLocalChanges(b2, two)));
 
+  // Safari: a photo whose file it removed can't be read ("The object can not be found here.")
+  const udb = await imp('/src/storage/db.js');
+  const deadPhoto = () => {
+    const blob = png(200, U);
+    const fail = () => Promise.reject(new U.DOMException('The object can not be found here.', 'NotFoundError'));
+    blob.arrayBuffer = fail;
+    blob.slice = () => { const part = new U.Blob(['x']); part.arrayBuffer = fail; return part; };
+    return blob;
+  };
+  const cardS1 = card('card-s1', 200);
+  await udb.writeMany([{ store: 'cards', value: cardS1 }]); // (saved here with a good photo)
+  one.cards['card-s1'] = { ...cardS1, front: deadPhoto() }; // the app holds one it can't read
+  b1.pages.push({ id: 'pg-s', slots: ['card-s1', null, null, null] });
+  let syncErr = null;
+  await sync.syncBinder(b1, one).catch((err) => { syncErr = err; });
+  check('a photo Safari can\'t read any more is read again from this phone, and the sync goes on', !syncErr && server.itemsOf(sharedId).some((i) => i.id === 'card-s1' && i.data.front?.$photo)
+    && one.cards['card-s1'].front === cardS1.front, syncErr?.message);
+  const cardS2 = card('card-s2', 230);
+  cardS2.front = deadPhoto();
+  await udb.writeMany([{ store: 'cards', value: cardS2 }]); // (lost here too)
+  one.cards['card-s2'] = cardS2;
+  b1.pages.at(-1).slots[1] = 'card-s2';
+  syncErr = null;
+  await sync.syncBinder(b1, one).catch((err) => { syncErr = err; });
+  check('…a photo lost for good says so plainly', /can't be read on this phone/.test(syncErr?.message ?? ''), syncErr?.message);
+  // (tidy up: take that page out again on both copies)
+  b1.pages.pop();
+  delete one.cards['card-s1'];
+  delete one.cards['card-s2'];
+  await udb.writeMany([{ store: 'cards', deleteId: 'card-s1' }, { store: 'cards', deleteId: 'card-s2' }]);
+  await sync.syncBinder(b1, one);
+  await sync.syncBinder(b2, two);
+
+
   // The same card changed on both sides: the one who syncs last wins
   one.cards['card-a'] = { ...one.cards['card-a'], back: { ...one.cards['card-a'].back, text: 'from one' } };
   two.cards['card-a'] = { ...two.cards['card-a'], back: { ...two.cards['card-a'].back, text: 'from two' } };

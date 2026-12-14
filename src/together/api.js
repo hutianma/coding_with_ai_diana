@@ -292,6 +292,12 @@ export async function stopSharing(id) {
 // Upload a photo to the binder's folder (path: '<binder id>/<sha-256>'). A photo that's
 // already there counts as uploaded.
 export async function uploadPhoto(path, blob) {
+  // A photo Safari can't read any more says so, instead of looking like no internet
+  try {
+    await blob.slice(0, 1).arrayBuffer();
+  } catch (err) {
+    throw photoUnreadable(err);
+  }
   try {
     await call(`/storage/v1/object/${BUCKET}/${path}`, {
       method: 'POST',
@@ -303,6 +309,13 @@ export async function uploadPhoto(path, blob) {
     if (err.status === 409 || (err.status === 400 && /exists|duplicate/i.test(err.body))) return;
     throw err;
   }
+}
+
+// A photo on this phone that couldn't be read (marked, so a sync can read it again from storage)
+export function photoUnreadable(err) {
+  const marked = new Error(err?.message || 'A photo couldn\'t be read.');
+  marked.photoUnreadable = true;
+  return marked;
 }
 
 export async function downloadPhoto(path) {

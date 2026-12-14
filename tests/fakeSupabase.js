@@ -233,8 +233,9 @@ export function createServer() {
       const p = path.slice('/storage/v1/object/together/'.length);
       if (!canUse(p)) return fail(403, 'new row violates row-level security policy');
       if (photos.has(p)) return { status: 400, body: { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' } };
-      const blob = options.body;
-      photos.set(p, { bytes: new Uint8Array(await blob.arrayBuffer()), type: headers['Content-Type'] });
+      const body = options.body;
+      const bytes = typeof body.arrayBuffer === 'function' ? new Uint8Array(await body.arrayBuffer()) : new Uint8Array(body); // (a Blob, or bytes)
+      photos.set(p, { bytes, type: headers['Content-Type'] });
       return ok({ Key: `together/${p}` });
     }
     if (path.startsWith('/storage/v1/object/authenticated/together/')) {

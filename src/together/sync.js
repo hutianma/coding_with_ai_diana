@@ -13,7 +13,7 @@
 //   4. send what's different to the server (the design only if nobody changed it meanwhile;
 //      otherwise go round again).
 import { giftContents, isSafe, renumber, bytesToImage } from '../gift/giftFile.js';
-import { writeMany, onWrite } from '../storage/db.js';
+import { writeMany, onWrite, get } from '../storage/db.js';
 import { isJournal, placeInNextPocket } from '../storage/collection.js';
 import * as api from './api.js';
 import { followBinder } from './live.js';
@@ -40,9 +40,58 @@ async function hashText(text) {
 
 const blobHashes = new WeakMap(); // Blob → its sha-256 (a photo's name on the server)
 async function hashBlob(blob) {
-  if (!blobHashes.has(blob)) blobHashes.set(blob, hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())));
+  if (!blobHashes.has(blob)) {
+    let bytes;
+    try {
+      bytes = await blob.arrayBuffer();
+    } catch (err) {
+      throw api.photoUnreadable(err);
+    }
+    blobHashes.set(blob, hex(await crypto.subtle.digest('SHA-256', bytes)));
+  }
   return blobHashes.get(blob);
 }
+
+// Safari keeps each saved photo as a file, and a photo read from storage is only a link to
+// it. When the record is saved again, Safari makes a new file and removes the old one, so a
+// photo the app still holds may not be readable any more ("The object can not be found
+// here."). Those photos are read again from storage (each only if it can't be read: one
+// that can is kept as it is).
+async function reloadUnreadable(binder, ctx) {
+  const contents = giftContents(binder, ctx.cards, ctx.merch);
+  const records = [['binders', binder],
+    ...contents.cards.map((c) => ['cards', ctx.cards[c.id]]),
+    ...contents.merch.map((m) => ['merch', ctx.merch[m.id]])].filter(([, value]) => value);
+  for (const [store, value] of records) {
+    let stored;
+    const fix = async (held, key, depth) => {
+      const current = held[key];
+      if (current instanceof Blob) {
+        if (await canRead(current)) return;
+        stored ??= (await get(store, value.id)) ?? {};
+        const again = pathIn(stored, path);
+        if (again instanceof Blob && await canRead(again)) held[key] = again;
+        return;
+      }
+      if (current && typeof current === 'object' && depth < 8) {
+        for (const k of Object.keys(current)) {
+          path.push(k);
+          await fix(current, k, depth + 1);
+          path.pop();
+        }
+      }
+    };
+    const path = [];
+    for (const k of Object.keys(value)) {
+      path.push(k);
+      await fix(value, k, 0);
+      path.pop();
+    }
+  }
+}
+
+const canRead = (blob) => blob.slice(0, 1).arrayBuffer().then(() => true, () => false);
+const pathIn = (value, path) => path.reduce((v, k) => (v && typeof v === 'object' ? v[k] : undefined), value);
 
 // ---------- This phone's copy, as the server would have it ----------
 
@@ -128,9 +177,25 @@ const save = (changes) => writeMany(changes.map((change) => ({ ...change, fromSy
 // Resolves to { changed, ended, members }: changed — something from friends arrived;
 // ended — the binder isn't shared with you any more (it's now a normal binder here).
 export function syncBinder(binder, ctx, options = {}) {
-  const run = (queues.get(binder.id) ?? Promise.resolve()).catch(() => {}).then(() => doSync(binder, ctx, options));
+  const run = (queues.get(binder.id) ?? Promise.resolve()).catch(() => {}).then(() => doSyncReading(binder, ctx, options));
   queues.set(binder.id, run);
   return run;
+}
+
+// A photo Safari can't read any more: read this binder's photos again, and try once more
+async function doSyncReading(binder, ctx, options) {
+  try {
+    return await doSync(binder, ctx, options);
+  } catch (err) {
+    if (!err?.photoUnreadable) throw err;
+    await reloadUnreadable(binder, ctx);
+    try {
+      return await doSync(binder, ctx, options);
+    } catch (again) {
+      if (!again?.photoUnreadable) throw again;
+      throw new Error('A photo in this binder can\'t be read on this phone any more. Close the app and open it again; if this keeps showing, add that photo again.');
+    }
+  }
 }
 
 async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}) {
