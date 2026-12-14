@@ -98,7 +98,14 @@ export function signIn() {
 
 async function doSignIn() {
   if (!cloudReady()) throw new TogetherError('Together isn\'t set up in this version of the app.');
-  const current = loadSession();
+  let current = loadSession();
+  if (!(current?.expires_at > Date.now() / 1000 + 60)) {
+    // Another tab (or the home-screen app) may have renewed it already: use that one
+    const saved = recall('togetherSession');
+    if (saved) {
+      try { current = session = JSON.parse(saved); } catch { /* keep ours */ }
+    }
+  }
   if (current?.access_token && current.expires_at > Date.now() / 1000 + 60) return current.user.id;
   if (current?.refresh_token) {
     const response = await authCall('token?grant_type=refresh_token', { refresh_token: current.refresh_token });

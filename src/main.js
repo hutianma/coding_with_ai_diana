@@ -139,8 +139,10 @@ async function start() {
       if (onShelf) showBookshelf();
       else if (changed === binder) show(view?.page ?? 0);
     },
-    onEnded: (ended) => {
-      showToast(`“${ended.name}” isn't shared any more. Your copy stays here.`);
+    onEnded: (ended, why) => {
+      showToast(why === 'signed-out'
+        ? `This phone had to sign in again, so “${ended.name}” isn't shared with you here any more. Your copy stays; ask your friend for a new invite.`
+        : `“${ended.name}” isn't shared any more. Your copy stays here.`);
       if (onShelf) showBookshelf();
     },
     onError: (failed, err) => showToast(`Couldn't sync “${failed.name}”. ${err.message ?? ''} It tries again later.`.trim()),

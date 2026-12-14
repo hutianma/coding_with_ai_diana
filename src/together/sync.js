@@ -14,7 +14,7 @@
 //      otherwise go round again).
 import { giftContents, isSafe, renumber, bytesToImage } from '../gift/giftFile.js';
 import { writeMany, onWrite } from '../storage/db.js';
-import { isJournal } from '../storage/collection.js';
+import { isJournal, placeInNextPocket } from '../storage/collection.js';
 import * as api from './api.js';
 
 const DOC_FIELDS = ['name', 'coverColor', 'layout', 'pages', 'cover'];
@@ -66,7 +66,8 @@ export async function snapshot(binder, cards, merch, folder) {
   const contents = giftContents(binder, cards, merch);
   const items = new Map();
   const add = async (kind, thing) => {
-    const { source: _, ...rest } = thing; // a card's bigger original photo stays at home
+    const rest = { ...thing };
+    if (kind === 'card') delete rest.source; // a card's bigger original photo stays at home
     const data = await swap(rest);
     items.set(thing.id, { id: thing.id, kind, data, hash: await hashText(canon(data)) });
   };
@@ -117,15 +118,8 @@ export function mergeDoc(base, mine, theirs) {
 // ---------- Syncing ----------
 
 const queues = new Map(); // binder id → the sync running for it
-let selfWrites = 0;
-async function save(changes) {
-  selfWrites++;
-  try {
-    await writeMany(changes);
-  } finally {
-    selfWrites--;
-  }
-}
+// The sync's own saves are marked, so they don't start another sync
+const save = (changes) => writeMany(changes.map((change) => ({ ...change, fromSync: true })));
 
 // Sync a shared binder. ctx: { binders, cards, merch } (the app's own, updated in place).
 // fresh: this phone's copy is new (just joined): take the server's copy as it is.
@@ -150,8 +144,10 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
 
     const remote = await api.fetchBinder(shared.id);
     if (!remote) {
+      // Not shared with you any more (or this phone had to sign in again, as someone new)
+      const signedOut = Boolean(shared.meId && shared.meId !== api.myId());
       await unshare(binder);
-      return { changed: true, ended: true, members: [] };
+      return { changed: true, ended: signedOut ? 'signed-out' : true, members: [] };
     }
     const remoteItems = new Map(remote.items.map((item) => [item.id, item]));
     const remoteDocKey = canon(remote.data ?? {});
@@ -161,6 +157,7 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
 
     // Which side each thing comes from
     const take = new Map(); // id → 'mine' | 'theirs'
+    const takeOut = new Set(); // what you took out (to take off the server too)
     for (const id of new Set([...local.items.keys(), ...remoteItems.keys(), ...Object.keys(base.items)])) {
       const mine = local.items.get(id)?.hash;
       const theirs = remoteItems.get(id)?.hash;
@@ -169,6 +166,7 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
         if (mine) take.set(id, 'mine');
       } else if (mine !== was && (mine || theirs === was)) {
         if (mine) take.set(id, 'mine'); // yours changed (or you took it out): yours wins
+        else takeOut.add(id);
       } else if (theirs) {
         const item = remoteItems.get(id);
         if (['card', 'merch'].includes(item.kind) && item.data && typeof item.data === 'object' && isSafe(item.data)) take.set(id, 'theirs');
@@ -205,6 +203,11 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
       (item.kind === 'card' ? cardList : merchList).push(thing);
     }
     const tidy = renumber(unswap(doc, photos), cardList, merchList, { keep: true, binderId: binder.id });
+    // A card nothing shows (e.g. its page was changed on both sides, and yours won) gets a pocket
+    const shown = new Set(tidy.binder.pages.flatMap((page) => (isJournal(page) ? page.items.map((item) => item.cardId) : page.slots)));
+    shown.add(tidy.binder.cover?.window?.cardId);
+    Object.values(tidy.merch).forEach((m) => m.kind === 'sleeve' && shown.add(m.cardId));
+    Object.keys(tidy.cards).filter((id) => !shown.has(id)).forEach((id) => placeInNextPocket(tidy.binder, id));
 
     // Save it here: the design, what came from friends, and what they took out
     const arrived = [...take].filter(([id, side]) => side === 'theirs' && (tidy.cards[id] || tidy.merch[id])).map(([id]) => id);
@@ -216,6 +219,9 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
       else delete next[key];
     }
     const designChanged = (await snapshot(next, {}, {}, folder)).docKey !== local.docKey;
+    // You changed something while this was going on: start again (so it isn't lost)
+    const meanwhile = await snapshot(binder, ctx.cards, ctx.merch, folder);
+    if (meanwhile.docKey !== local.docKey || canon(hashes(meanwhile.items)) !== canon(hashes(local.items))) continue;
     const otherBinders = ctx.binders.filter((b) => b !== binder);
     const deletions = gone.filter((id) => !usedElsewhere(id, otherBinders, ctx.merch));
     if (designChanged || arrived.length || gone.length) {
@@ -250,8 +256,8 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
       await api.uploadPhoto(uploads[i], now.photos.get(uploads[i]));
     }
     await api.saveItems(shared.id, sending);
-    const takenOut = [...remoteItems.keys()].filter((id) => !now.items.has(id));
-    await api.removeItems(shared.id, takenOut);
+    // (Only what you took out: a friend's thing this phone couldn't use stays for the others)
+    await api.removeItems(shared.id, [...takeOut].filter((id) => remoteItems.has(id) && !now.items.has(id)));
 
     let version = remote.version;
     let docKey = remoteDocKey;
@@ -278,7 +284,7 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
     await save([{ store: 'binders', value: binder }]);
     return { changed, ended: false, members };
   }
-  throw new api.TogetherError('Your friends are changing this binder right now. Try again in a moment.');
+  throw new api.TogetherError('This binder is changing a lot right now. Try again in a moment.');
 }
 
 // Does this phone's copy differ from what the server had last time? (No need to sync if not.)
@@ -334,8 +340,10 @@ async function getPhoto(path) {
   try {
     blob = bytesToImage(await api.downloadPhoto(path));
   } catch (err) {
-    if (err.offline || err.status >= 500) throw err; // try again later
-    blob = null; // not there (any more): what used it is left out
+    // Not there (any more): what used it is left out. Anything else: try again later.
+    const notFound = err.status === 404 || (err.status === 400 && /not.?found/i.test(err.body ?? ''));
+    if (!notFound) throw err;
+    blob = null;
   }
   if (blob) {
     blobHashes.set(blob, path.split('/')[1]);
@@ -356,7 +364,7 @@ export function watchShared({ ctx, current = () => null, onChanged = () => {}, o
     if (!binder?.shared) return null;
     try {
       const result = await syncBinder(binder, ctx, options);
-      if (result.ended) onEnded(binder);
+      if (result.ended) onEnded(binder, result.ended);
       else if (result.changed) onChanged(binder);
       return result;
     } catch (err) {
@@ -366,11 +374,15 @@ export function watchShared({ ctx, current = () => null, onChanged = () => {}, o
   };
   const checkAll = async () => {
     for (const binder of ctx.binders.filter((b) => b.shared)) {
-      if (await hasLocalChanges(binder, ctx)) run(binder);
+      try {
+        if (await hasLocalChanges(binder, ctx)) run(binder);
+      } catch (err) {
+        onError(binder, err);
+      }
     }
   };
   const stopWriting = onWrite((changes) => {
-    if (selfWrites > 0) return; // (the sync's own saves)
+    if (changes.every((change) => change.fromSync)) return; // (the sync's own saves)
     clearTimeout(timer);
     timer = setTimeout(checkAll, 1500);
   });

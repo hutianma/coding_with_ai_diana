@@ -7,6 +7,7 @@ import { syncBinder, unshare } from './sync.js';
 import { randomId } from '../gift/giftCrypto.js';
 import { inWeChat } from '../gift/Unboxing.js';
 import { saveNewBinder } from '../storage/collection.js';
+import { writeMany } from '../storage/db.js';
 import { makeId } from '../storage/ids.js';
 import { emptySlots } from '../binder/layout.js';
 
@@ -149,6 +150,7 @@ export function openShareSheet({ binder, ctx, onShared, share = null }) {
       const id = crypto.randomUUID ? crypto.randomUUID() : uuidFallback();
       await api.shareBinder(id);
       binder.shared = { id, owner: true, version: 0, base: { docKey: '{}', items: {} }, members: [] };
+      await writeMany([{ store: 'binders', value: binder }]); // (kept, even if the upload doesn't finish)
       await syncBinder(binder, ctx, { onProgress: (text) => ui.status(text) });
     } catch (err) {
       ui.busy(false);
