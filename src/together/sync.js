@@ -13,7 +13,7 @@
 //   4. send what's different to the server (the design only if nobody changed it meanwhile;
 //      otherwise go round again).
 import { giftContents, isSafe, renumber, bytesToImage } from '../gift/giftFile.js';
-import { writeMany, onWrite } from '../storage/db.js';
+import { writeMany, onWrite, reloadBlobs, sameAs } from '../storage/db.js';
 import { isJournal, placeInNextPocket } from '../storage/collection.js';
 import * as api from './api.js';
 import { followBinder } from './live.js';
@@ -40,8 +40,39 @@ async function hashText(text) {
 
 const blobHashes = new WeakMap(); // Blob → its sha-256 (a photo's name on the server)
 async function hashBlob(blob) {
-  if (!blobHashes.has(blob)) blobHashes.set(blob, hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())));
+  if (!blobHashes.has(blob)) {
+    const known = blobHashes.get(sameAs(blob)); // the same picture, saved again
+    blobHashes.set(blob, known ?? hex(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())));
+  }
   return blobHashes.get(blob);
+}
+
+// Safari: a photo whose file it removed can't be read any more
+const unreadable = (err) => ['NotFoundError', 'NotReadableError'].includes(err?.name);
+
+// Read again from this phone's storage the photos of this binder and its things that can't be read
+async function reloadUnreadable(binder, ctx) {
+  const contents = giftContents(binder, ctx.cards, ctx.merch);
+  const records = [['binders', binder],
+    ...contents.cards.map((c) => ['cards', ctx.cards[c.id]]),
+    ...contents.merch.map((m) => ['merch', ctx.merch[m.id]])].filter(([, value]) => value);
+  for (const [store, value] of records) {
+    const blobs = [];
+    findBlobs(value, blobs);
+    for (const blob of blobs) {
+      try {
+        await blob.slice(0, 1).arrayBuffer();
+      } catch {
+        await reloadBlobs(store, value); // (its photos, read back from where they're saved)
+        break;
+      }
+    }
+  }
+}
+
+function findBlobs(value, found, depth = 0) {
+  if (value instanceof Blob) found.push(value);
+  else if (value && typeof value === 'object' && depth < 8) Object.values(value).forEach((v) => findBlobs(v, found, depth + 1));
 }
 
 // ---------- This phone's copy, as the server would have it ----------
@@ -128,9 +159,25 @@ const save = (changes) => writeMany(changes.map((change) => ({ ...change, fromSy
 // Resolves to { changed, ended, members }: changed — something from friends arrived;
 // ended — the binder isn't shared with you any more (it's now a normal binder here).
 export function syncBinder(binder, ctx, options = {}) {
-  const run = (queues.get(binder.id) ?? Promise.resolve()).catch(() => {}).then(() => doSync(binder, ctx, options));
+  const run = (queues.get(binder.id) ?? Promise.resolve()).catch(() => {}).then(() => doSyncReading(binder, ctx, options));
   queues.set(binder.id, run);
   return run;
+}
+
+// A photo Safari can't read any more: read this binder's photos again, and try once more
+async function doSyncReading(binder, ctx, options) {
+  try {
+    return await doSync(binder, ctx, options);
+  } catch (err) {
+    if (!unreadable(err)) throw err;
+    await reloadUnreadable(binder, ctx);
+    try {
+      return await doSync(binder, ctx, options);
+    } catch (again) {
+      if (!unreadable(again)) throw again;
+      throw new Error('A photo in this binder can\'t be read on this phone any more. Close the app and open it again; if this keeps showing, add that photo again.');
+    }
+  }
 }
 
 async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}) {

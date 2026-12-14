@@ -292,10 +292,13 @@ export async function stopSharing(id) {
 // Upload a photo to the binder's folder (path: '<binder id>/<sha-256>'). A photo that's
 // already there counts as uploaded.
 export async function uploadPhoto(path, blob) {
+  // Read it first: a photo Safari can't read any more then says so (NotFoundError), instead
+  // of looking like no internet
+  const bytes = await blob.arrayBuffer();
   try {
     await call(`/storage/v1/object/${BUCKET}/${path}`, {
       method: 'POST',
-      body: blob,
+      body: bytes,
       raw: true,
       headers: { 'Content-Type': blob.type || 'application/octet-stream', 'x-upsert': 'false' },
     });
