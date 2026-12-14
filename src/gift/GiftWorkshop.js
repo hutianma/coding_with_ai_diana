@@ -1,13 +1,16 @@
 // Send a binder as a gift: write who it's for and from and a short message, choose the
-// wrapping paper and ribbon. "Wrap gift" packs the gift file; then "Send gift" shares it
-// (AirDrop, a chat app, email…) or, where sharing files isn't possible, saves it to send
-// yourself. (Two taps because a phone only opens the share sheet straight after a tap, and
-// packing the pictures can take a few seconds.)
+// wrapping paper and ribbon. "Wrap gift" packs the gift; with gift links on (config.js) it's
+// locked and uploaded too, and "Send link" shares a link your friend just taps (or Copy link).
+// "Save as file instead" (or, without gift links, "Send gift") shares the gift file itself.
+// (Two taps because a phone only opens the share sheet straight after a tap, and packing and
+// uploading the pictures can take a few seconds.)
 import { packGift, giftContents, giftSize, giftProblem, defaultWrap, wrapOf, WRAP_COLORS, WRAP_PATTERNS, RIBBON_COLORS, NOTE_MAX, MESSAGE_MAX, GIFT_MAX_BYTES } from './giftFile.js';
 import { createGiftBox, setWrap } from './giftBox.js';
 import { decorateCover } from '../binder/CoverDesign.js';
 import { countCards, plural } from '../binder/layout.js';
 import { remember, recall } from '../storage/db.js';
+import { lockGift } from './giftCrypto.js';
+import { cloudReady, uploadGift, giftLink, LINK_DAYS } from './giftCloud.js';
 
 const swatches = (name, list) => list.map((c) => `
   <label class="swatch" style="--swatch:${c.value}">
@@ -26,6 +29,7 @@ export function formatSize(bytes) {
 // binder: the binder to send. cards / merch: { id: thing }.
 // share(file): optional, for tests (normally the phone's share sheet).
 export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null }) {
+  const byLink = cloudReady();
   const contents = giftContents(binder, cards, merch);
   const size = giftSize(binder, cards, merch);
   const draft = { to: '', from: recall('giftFrom') ?? '', message: '', wrap: defaultWrap() };
@@ -68,13 +72,19 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
           <legend>Ribbon</legend>
           ${swatches('ribbon', RIBBON_COLORS)}
         </fieldset>
-        <p class="workshop__hint gift-editor__how">
-          Your friend opens it in Pocket Fandom with <b>＋ New → Open a gift</b> and gets their own copy to keep and edit.
-          In WeChat, send it as a <b>File</b>, not as a photo.
+        <p class="workshop__hint gift-editor__how">${byLink
+          ? `Your friend taps the link to unwrap it and gets their own copy to keep and edit. The link works for ${LINK_DAYS} days.
+          Your photos are locked before they're uploaded, so only people with the link can see them.`
+          : `Your friend opens it in Pocket Fandom with <b>＋ New → Open a gift</b> and gets their own copy to keep and edit.
+          In WeChat, send it as a <b>File</b>, not as a photo.`}
         </p>
       </div>
     </div>
     <p class="gift-editor__done" role="status" hidden></p>
+    <div class="gift-editor__more" hidden>
+      <button class="workshop__secondary gift-editor__copy" type="button" hidden>Copy link</button>
+      <button class="workshop__secondary gift-editor__file" type="button">Save as file instead</button>
+    </div>
     <p class="workshop__error" role="alert" hidden></p>
     <footer class="workshop__footer">
       <button class="workshop__secondary gift-editor__cancel" type="button">Cancel</button>
@@ -86,6 +96,9 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
   const doneEl = $('.gift-editor__done');
   const sendBtn = $('.workshop__primary');
   const cancelBtn = $('.gift-editor__cancel');
+  const moreEl = $('.gift-editor__more');
+  const copyBtn = $('.gift-editor__copy');
+  const fileBtn = $('.gift-editor__file');
 
   // The wrapped box, with the binder's cover peeking out of it (as it will when it's opened)
   const box = createGiftBox(draft.wrap);
@@ -144,8 +157,9 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
     sendBtn.disabled = true;
   }
 
-  // The packed gift file, ready to send (packed again after any change)
+  // The packed gift file and its link, ready to send (packed again after any change)
   let packed = null;
+  let link = null;
   const showDone = (text) => {
     doneEl.textContent = text;
     doneEl.hidden = !text;
@@ -153,7 +167,9 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
   function unwrap() {
     if (!packed) return;
     packed = null;
+    link = null;
     sendBtn.textContent = 'Wrap gift';
+    moreEl.hidden = true;
     showDone('');
   }
 
@@ -163,6 +179,8 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
     dialog.classList.toggle('is-busy', value);
     sendBtn.disabled = value || Boolean(problem);
     cancelBtn.disabled = value;
+    copyBtn.disabled = value;
+    fileBtn.disabled = value;
   };
 
   const close = () => {
@@ -170,48 +188,108 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
     dialog.remove();
   };
 
+  // Send the gift file (straight after the tap: nothing is awaited first)
+  async function sendPackedFile() {
+    const sending = sendFile(packed, share);
+    setBusy(true);
+    try {
+      const how = await sending;
+      if (how === 'cancelled') return; // closed the share sheet: still here to try again
+      if (how === 'shared') {
+        close();
+        return;
+      }
+      // Saved instead of shared: say where it went
+      showDone('The gift file was saved (on iPhone: the Files app → Downloads). Send that file to your friend.');
+      cancelBtn.textContent = 'Done';
+    } catch (err) {
+      showError(`Couldn't send the gift. ${err.message ?? ''}`.trim());
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Share the link (or copy it, where there's no share sheet)
+  async function sendLink() {
+    const from = draft.from.trim();
+    const data = { title: 'A Pocket Fandom gift', text: `🎁 ${from ? `${from} sent you` : 'You got'} a gift in Pocket Fandom! Tap to unwrap it:`, url: link };
+    const sending = share ? share(data) : navigator.share ? navigator.share(data) : null;
+    if (!sending) {
+      await copyLink();
+      return;
+    }
+    setBusy(true);
+    try {
+      await sending;
+      close();
+    } catch (err) {
+      if (err.name !== 'AbortError') showError(`Couldn't open the share sheet. Tap Copy link and paste it in a chat instead.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(link);
+      showDone('Link copied! Paste it in a chat with your friend.');
+    } catch {
+      showDone(`Copy this link and send it to your friend: ${link}`);
+    }
+  }
+
   sendBtn.addEventListener('click', async () => {
     if (busy) return;
     showError('');
-    if (packed) {
-      // Straight after the tap (nothing awaited first), so the phone opens the share sheet
-      const sending = sendFile(packed, share);
-      setBusy(true);
-      try {
-        const how = await sending;
-        if (how === 'cancelled') return; // closed the share sheet: still here to try again
-        if (how === 'shared') {
-          close();
-          return;
-        }
-        // Saved instead of shared: say where it went
-        showDone('The gift file was saved (on iPhone: the Files app → Downloads). Send that file to your friend.');
-        cancelBtn.textContent = 'Done';
-      } catch (err) {
-        showError(`Couldn't send the gift. ${err.message ?? ''}`.trim());
-      } finally {
-        setBusy(false);
-      }
+    if (link) {
+      sendLink();
+      return;
+    }
+    if (packed && !byLink) {
+      sendPackedFile();
       return;
     }
     setBusy(true);
     showDone('');
     try {
-      packed = await packGift({
+      // (Already packed if only the upload went wrong last time)
+      packed ??= await packGift({
         binder, cards, merch,
         note: { to: draft.to, from: draft.from, message: draft.message },
         wrap: draft.wrap,
       });
       if (draft.from.trim()) remember('giftFrom', draft.from.trim());
-      sendBtn.textContent = 'Send gift';
-      showDone(`Wrapped! (${formatSize(packed.size)}) Tap Send gift to send it.`);
+      if (!byLink) {
+        sendBtn.textContent = 'Send gift';
+        showDone(`Wrapped! (${formatSize(packed.size)}) Tap Send gift to send it.`);
+        return;
+      }
+      moreEl.hidden = false; // the file is there to send, even if the upload doesn't work
+      copyBtn.hidden = true;
+      showDone('Wrapped! Uploading…');
+      const { locked, key } = await lockGift(packed);
+      const name = await uploadGift(locked, {
+        onProgress: (part) => showDone(`Wrapped! Uploading… ${Math.round(part * 100)}%`),
+      });
+      link = giftLink(name, key, Date.now() + LINK_DAYS * 24 * 60 * 60 * 1000);
+      sendBtn.textContent = 'Send link';
+      copyBtn.hidden = false;
+      showDone(`Ready! Tap Send link to send it (the link works for ${LINK_DAYS} days).`);
     } catch (err) {
-      packed = null;
-      showError(`Couldn't wrap the gift. ${err.message ?? ''}`.trim());
+      if (!packed) {
+        showError(`Couldn't wrap the gift. ${err.message ?? ''}`.trim());
+      } else {
+        // Still packed: Wrap gift tries the upload again; the file can be sent instead
+        showDone('');
+        showError(`${err.message ?? 'The upload didn\'t work.'} Tap Wrap gift to try again, or save it as a file.`);
+      }
     } finally {
       setBusy(false);
     }
   });
+
+  copyBtn.addEventListener('click', () => { if (link && !busy) copyLink(); });
+  fileBtn.addEventListener('click', () => { if (packed && !busy) sendPackedFile(); });
 
   const cancel = () => { if (!busy) close(); };
   cancelBtn.addEventListener('click', cancel);
