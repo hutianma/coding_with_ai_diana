@@ -146,6 +146,40 @@ try {
   check('an emptied text shows as … while you type a new one', textPiece()?.textContent === '…');
   box.value = 'Concert day!! ♡'; box.dispatchEvent(new win.Event('input'));
 
+
+  // ---------- Phones: the page stays in sight, the settings are tabs you swipe between ----------
+  {
+    const ed = editor();
+    const tabs = [...ed.querySelectorAll('.cover-editor__tab')];
+    const panels = [...ed.querySelectorAll('.cover-editor__panel')];
+    const controls = ed.querySelector('.cover-editor__controls');
+    const pv = ed.querySelector('.journal-editor__preview');
+    const shown = (i) => Math.abs(panels[i].getBoundingClientRect().left - controls.getBoundingClientRect().left) < 2;
+    const inView = (el) => { const r = el.getBoundingClientRect(); return r.top >= -1 && r.bottom <= win.innerHeight + 1 && r.width > 50; };
+    check('tabs: Paper, My stuff, Stickers, Text', tabs.map((t) => t.textContent.trim()).join(',') === 'Paper,My stuff,Stickers,Text'
+      && tabs.every((t, i) => t.getAttribute('aria-controls') === panels[i].id), tabs.map((t) => t.textContent).join(','));
+    const top0 = pv.getBoundingClientRect().top;
+    tabs[2].click();
+    await until(() => shown(2), 3000);
+    check('tapping a tab shows its settings, and the preview stays put', shown(2) && tabs[2].getAttribute('aria-selected') === 'true' && inView(pv) && pv.getBoundingClientRect().top === top0);
+    controls.scrollTo({ left: 0, behavior: 'instant' });
+    await until(() => tabs[0].getAttribute('aria-selected') === 'true', 2000);
+    check('swiping back marks the first tab', tabs[0].getAttribute('aria-selected') === 'true');
+    // Tapping a text on the page brings the Text settings into view
+    press(pieces()[0], 6);
+    press(textPiece(), 7);
+    await until(() => shown(3), 3000);
+    check('tapping a text on the page shows the Text tab', shown(3) && tabs[3].getAttribute('aria-selected') === 'true' && box.value === 'Concert day!! ♡');
+    const frame = document.getElementById('f');
+    frame.style.width = '320px'; frame.style.height = '568px';
+    await wait(200);
+    check('320 × 568: nothing sticks out sideways, the preview, the tabs and Save are on screen', panels.every((p) => p.scrollWidth <= p.clientWidth + 1)
+      && inView(pv) && inView(ed.querySelector('.cover-editor__tabs')) && ed.querySelector('.workshop__footer').getBoundingClientRect().bottom <= win.innerHeight + 1,
+      JSON.stringify(pv.getBoundingClientRect()));
+    frame.style.width = '390px'; frame.style.height = '844px';
+    await wait(200);
+  }
+
   // Move the card
   const card = pieces()[0];
   const before = parseFloat(card.style.left);
