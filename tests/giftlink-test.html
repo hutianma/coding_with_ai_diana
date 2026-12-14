@@ -79,17 +79,24 @@ try {
 
   const server = new Map(); // name → bytes
   let failUploads = 0;
+  let tooBig = false;
+  let holdUploads = false;
+  let aborted = 0;
   let lastHeaders = {};
   win.XMLHttpRequest = class {
     constructor() { this.upload = {}; this.headers = {}; }
     open(method, address) { this.method = method; this.address = address; }
     setRequestHeader(k, v) { this.headers[k] = v; }
+    abort() { this.stopped = true; aborted++; this.onabort?.(); }
     async send(body) {
       lastHeaders = this.headers;
       await wait(30);
       this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 2 });
+      while (holdUploads && !this.stopped) await wait(30);
+      if (this.stopped) return;
       await wait(30);
       if (failUploads > 0) { failUploads--; this.onerror?.(); return; }
+      if (tooBig) { tooBig = false; this.status = 400; this.responseText = '{"statusCode":"413","error":"Payload too large","message":"The object exceeded the maximum allowed size"}'; this.onload(); return; }
       const m = /\/storage\/v1\/object\/gifts\/([A-Za-z0-9_-]{22})$/.exec(this.address);
       if (this.method !== 'POST' || !m) { this.status = 400; this.onload(); return; }
       server.set(m[1], new Uint8Array(await body.arrayBuffer()));
@@ -118,9 +125,12 @@ try {
   for (let i = 0; i < 5 && doc.querySelector('.toolbar__shelf')?.hidden; i++) { doc.querySelector('[data-dir="prev"]')?.click(); await wait(400); }
   doc.querySelector('.toolbar__shelf').click();
   await until(() => shelfView());
-  shelfView().querySelector('.shelf-view__gift').click(); await wait(50);
-  menu().querySelector('[data-make="send"]').click();
-  await until(() => editorDialog());
+  const openSend = async () => {
+    shelfView().querySelector('.shelf-view__gift').click(); await wait(50);
+    menu().querySelector('[data-make="send"]').click();
+    await until(() => editorDialog());
+  };
+  await openSend();
   const primary = () => editorDialog().querySelector('.workshop__primary');
   const done = () => editorDialog().querySelector('.gift-editor__done');
   const more = () => editorDialog().querySelector('.gift-editor__more');
@@ -130,6 +140,25 @@ try {
     el.value = value; el.dispatchEvent(new win.Event('input', { bubbles: true }));
   };
   type('to', 'Mina'); type('from', 'Diana'); type('message', 'Happy birthday!');
+
+  // While it uploads, the gift can't be changed; Cancel stops the upload
+  holdUploads = true;
+  primary().click();
+  await until(() => /Uploading… 50%/.test(done().textContent), 8000);
+  const fields = [...editorDialog().querySelectorAll('input[name], textarea[name]')];
+  check('while it uploads, the gift can\'t be changed (but Cancel works)', fields.length >= 3 && fields.every((el) => el.disabled) && !editorDialog().querySelector('.gift-editor__cancel').disabled);
+  editorDialog().querySelector('.gift-editor__cancel').click();
+  await until(() => !editorDialog(), 3000);
+  check('Cancel stops the upload and closes', aborted === 1 && !editorDialog() && server.size === 0);
+  holdUploads = false;
+  await openSend();
+  type('to', 'Mina'); type('from', 'Diana'); type('message', 'Happy birthday!');
+
+  // Too big for the server: says so
+  tooBig = true;
+  primary().click();
+  await until(() => !editorDialog().querySelector('.workshop__error').hidden, 8000);
+  check('a gift too big for the server says so', /too big to send as a link/.test(editorDialog().querySelector('.workshop__error').textContent) && editorDialog().querySelectorAll('input[name]:disabled').length === 0);
 
   // A failed upload: the file can still be sent; Wrap gift tries again
   failUploads = 1;
@@ -192,6 +221,7 @@ try {
   await until(() => unboxing(), 8000);
   const tip = unboxing()?.querySelector('.unboxing__tip');
   check('in WeChat, it says to open it in Safari to keep it in your own Pocket Fandom', tip && !tip.hidden && /Open in Safari/.test(tip.textContent));
+  check('in WeChat, the gift stays in the address (so "Open in Safari" still opens it)', win.location.hash.startsWith('#gift='));
   check('the unwrapping screen fits a phone screen', unboxing().scrollWidth <= unboxing().clientWidth + 1);
   unboxing().querySelector('.unboxing__later').click();
 } catch (e) {
