@@ -297,3 +297,20 @@ select cron.schedule('together-cleanup', '45 * * * *', 'select public.together_c
 -- To check it works: select public.together_cleanup();  (the number of photos it asked to delete)
 -- Known limit (as with gift links): anyone using the app can make shared binders and upload
 -- photos (10 MB each, 20 binders each) until the 1 GB of free storage is full.
+
+-- ---------- Live changes (M15 part 2) ----------
+-- The server tells the members' phones the moment a shared binder changes (Supabase Realtime).
+-- It follows the same rules: only a binder's members hear about it.
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['together_binders', 'together_items', 'together_members'] loop
+    if not exists (select 1 from pg_publication_tables
+                   where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end;
+$$;
