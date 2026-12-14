@@ -4,7 +4,9 @@
 // gives JSON back with the keys in another order.
 //
 //   const server = createServer();
-//   server.install(iframeWindow);   // that window's fetch now talks to it (one sign-in per window)
+//   server.install(iframeWindow);   // that window's fetch (and WebSocket, for live changes) now
+//                                   // talk to it (one sign-in per window)
+//   server.realtimeDown = true; server.dropSockets();   // the live connection stops working
 export const URL_BASE = 'https://pretend.supabase.co';
 
 export function createServer() {
@@ -13,10 +15,47 @@ export function createServer() {
   const db = { binders: new Map(), members: [], items: new Map(), invites: new Map() }; // items: binderId → Map(id → row)
   const photos = new Map(); // path → { bytes, type }
   const server = {
-    db, photos, log: [], realCalls: [], offline: false,
+    db, photos, log: [], realCalls: [], offline: false, sockets: new Set(), realtimeDown: false,
     beforePatch: null, // (binder) => {}: runs once before the next design save (to make a race)
     onPhotoGet: null, // (path) => status or undefined: runs before each photo download
+    dropSockets() {
+      for (const socket of [...server.sockets]) socket.close();
+    },
     install(win) {
+      win.WebSocket = class FakeSocket {
+        constructor(url) {
+          this.url = url;
+          this.readyState = 0;
+          setTimeout(() => {
+            if (server.realtimeDown || server.offline || !url.startsWith(URL_BASE.replace('https', 'wss'))) {
+              this.readyState = 3;
+              this.onclose?.({});
+              return;
+            }
+            this.readyState = 1;
+            server.sockets.add(this);
+            this.onopen?.({});
+          }, 10);
+        }
+        send(text) {
+          const msg = JSON.parse(text);
+          if (msg.event !== 'phx_join') return;
+          this.uid = users.get(msg.payload.access_token);
+          this.binderId = msg.topic.replace('realtime:together-', '');
+          this.topic = msg.topic;
+          this.joined = Boolean(this.uid && isMember(this.uid, this.binderId));
+          this.deliver({ topic: msg.topic, event: 'phx_reply', ref: msg.ref, payload: { status: this.joined ? 'ok' : 'error', response: {} } });
+        }
+        deliver(msg) {
+          setTimeout(() => this.onmessage?.({ data: JSON.stringify(msg) }), 5);
+        }
+        close() {
+          if (this.readyState === 3) return;
+          this.readyState = 3;
+          server.sockets.delete(this);
+          setTimeout(() => this.onclose?.({}), 5);
+        }
+      };
       const realFetch = win.fetch.bind(win);
       win.fetch = async (address, options = {}) => {
         const url = String(address);
@@ -38,6 +77,15 @@ export function createServer() {
   };
 
   const isMember = (uid, b) => db.members.some((m) => m.binder_id === b && m.user_id === uid);
+  // Tell the members following this binder that something changed (as Realtime does)
+  const notify = (binderId, table, record) => {
+    for (const socket of server.sockets) {
+      if (socket.joined && socket.binderId === binderId && isMember(socket.uid, binderId)) {
+        socket.deliver({ topic: socket.topic, event: 'postgres_changes', payload: { ids: [1], data: { schema: 'public', table, type: 'UPDATE', record } } });
+      }
+    }
+  };
+  server.notify = notify;
   const query = (url) => Object.fromEntries(new URL(URL_BASE + url).searchParams);
   const val = (v) => (v ?? '').replace(/^eq\./, '');
   const ok = (body, status = 200) => ({ status, body });
@@ -89,6 +137,7 @@ export function createServer() {
       if (isMember(uid, invite.binder_id)) return ok(invite.binder_id);
       if (server.members(invite.binder_id).length >= 6) return fail(400, 'This binder is full (6 people).');
       db.members.push({ binder_id: invite.binder_id, user_id: uid, name: p_name, color: p_color, joined_at: Date.now() });
+      notify(invite.binder_id, 'together_members', { binder_id: invite.binder_id, user_id: uid });
       return ok(invite.binder_id);
     }
 
@@ -105,6 +154,7 @@ export function createServer() {
         const body = json();
         b.data = clone(body.data);
         b.version = body.version;
+        notify(id, 'together_binders', { id, version: b.version, updated_by: uid });
         return ok([{ version: b.version }]);
       }
       if (method === 'DELETE') {
@@ -128,6 +178,7 @@ export function createServer() {
           const map = db.items.get(row.binder_id);
           const old = map.get(row.id);
           map.set(row.id, { id: row.id, kind: row.kind, data: clone(row.data), hash: row.hash, added_by: old?.added_by ?? uid });
+          notify(row.binder_id, 'together_items', { binder_id: row.binder_id, id: row.id, updated_by: uid });
         }
         return { status: 201 };
       }
@@ -137,6 +188,7 @@ export function createServer() {
       if (method === 'DELETE') {
         const ids = decodeURIComponent(q.id).replace(/^in\.\(|\)$/g, '').split(',').map((x) => x.replace(/^"|"$/g, ''));
         for (const id of ids) db.items.get(b)?.delete(id);
+        notify(b, 'together_items', {});
         return { status: 204 };
       }
     }
@@ -145,6 +197,13 @@ export function createServer() {
       if (method === 'GET') return ok(isMember(uid, b) ? server.members(b).map(({ user_id, name, color }) => ({ user_id, name, color })) : []);
       if (method === 'DELETE') {
         if (val(q.user_id) === uid) db.members = db.members.filter((m) => !(m.binder_id === b && m.user_id === uid));
+        notify(b, 'together_members', {});
+        return { status: 204 };
+      }
+      if (method === 'PATCH') {
+        const me = db.members.find((m) => m.binder_id === b && m.user_id === uid && val(q.user_id) === uid);
+        if (me) Object.assign(me, { name: json().name, color: json().color });
+        notify(b, 'together_members', { binder_id: b, user_id: uid });
         return { status: 204 };
       }
     }
