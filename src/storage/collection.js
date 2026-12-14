@@ -243,3 +243,22 @@ export async function deleteJournalPage(binder, pageId) {
   await writeMany([{ store: 'binders', value: { ...binder, pages } }]);
   binder.pages = pages; // only once it's safely saved
 }
+
+// ---------- Gifts ----------
+
+// Keep a gift you were given: its binder goes on your shelf (with who it's from), its cards
+// and things into your collection. gift: from openGift (new ids, so nothing is replaced).
+// cards / merch: your { id: thing } maps, updated once it's safely saved.
+export async function saveGift(binders, gift, cards = {}, merch = {}) {
+  const { note, wrap } = gift;
+  const binder = { ...gift.binder, gift: { from: note.from, to: note.to, message: note.message, wrap, receivedAt: Date.now() } };
+  await writeMany([
+    ...Object.values(gift.cards).map((value) => ({ store: 'cards', value })),
+    ...Object.values(gift.merch).map((value) => ({ store: 'merch', value })),
+    ...[...binders, binder].map((value) => ({ store: 'binders', value })), // (the first binder may only be in memory)
+  ]);
+  binders.push(binder);
+  Object.assign(cards, gift.cards);
+  Object.assign(merch, gift.merch);
+  return binder;
+}
