@@ -12,12 +12,13 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // binders: in shelf order. cards: { id: card } (for cover windows).
 // current: the binder to start at. onOpen(binder): open it. onNew(): make a new binder.
 // fadeIn: fade the shelf in. onTheme(): choose the app's theme (a button at the top).
-export function mountShelf(root, { binders, cards, current = null, onOpen, onNew, onTheme = null, fadeIn = true }) {
+// onGift(binder): send or open a gift (a button at the top; binder: the one in the middle).
+export function mountShelf(root, { binders, cards, current = null, onOpen, onNew, onTheme = null, onGift = null, fadeIn = true }) {
   const view = document.createElement('div');
   view.className = fadeIn ? 'shelf-view' : 'shelf-view shelf-view--still';
   view.innerHTML = `
     <header class="toolbar">
-      <span></span>
+      <span class="shelf-view__start"></span>
       <h1 class="toolbar__title shelf-view__title"><img class="shelf-view__mascot" data-for="daily" alt="" src="${builtinUrl('bunny')}"><img class="shelf-view__mascot" data-for="christmas" alt="" src="${builtinUrl('santaBunny')}">My binders</h1>
       <span class="shelf-view__end"></span>
     </header>
@@ -43,6 +44,14 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     themeBtn.addEventListener('click', onTheme);
     view.querySelector('.shelf-view__end').append(themeBtn);
   }
+  if (onGift) {
+    const giftBtn = document.createElement('button');
+    giftBtn.type = 'button';
+    giftBtn.className = 'shelf-view__gift';
+    giftBtn.textContent = '🎁 Gift';
+    giftBtn.addEventListener('click', () => onGift(binders[centered] ?? null)); // null: the New binder space
+    view.querySelector('.shelf-view__start').append(giftBtn);
+  }
   const track = view.querySelector('.shelf__track');
   const label = view.querySelector('.page-nav__label');
   const captionName = view.querySelector('.shelf__name');
@@ -65,6 +74,12 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     const cover = document.createElement('span');
     cover.className = 'shelf__cover';
     decorateCover(cover, binder, cards);
+    if (binder.gift) {
+      const tag = document.createElement('span');
+      tag.className = 'shelf__gift-tag';
+      tag.textContent = binder.gift.from ? `🎁 From ${binder.gift.from}` : '🎁 Gift'; // plain text
+      cover.append(tag);
+    }
     const color = coverOf(binder).color;
     const spines = edges((spine) => {
       spine.classList.toggle('is-dark', isDark(color));
@@ -252,7 +267,8 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     const binder = binders[centered];
     label.textContent = binder ? `${centered + 1} of ${binders.length}` : 'New binder';
     captionName.textContent = binder ? binder.name : ''; // plain text, never HTML
-    captionCount.textContent = binder ? plural(countCards(binder), 'card') : '';
+    const from = binder?.gift ? ` · ${binder.gift.from ? `a gift from ${binder.gift.from}` : 'a gift'}` : '';
+    captionCount.textContent = binder ? plural(countCards(binder), 'card') + from : '';
     prevBtn.disabled = centered === 0;
     nextBtn.disabled = centered === slots.length - 1;
     slots.forEach((slot, i) => {

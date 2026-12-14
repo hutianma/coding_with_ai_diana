@@ -2,7 +2,7 @@
 import { createSampleBinder } from './data/sampleBinder.js';
 import { mountBinder } from './binder/Binder.js';
 import { mountShelf } from './binder/Shelf.js';
-import { loadCollection, newBinder, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses } from './storage/collection.js';
+import { loadCollection, newBinder, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
 import { openJournalEditor } from './journal/JournalEditor.js';
 import { newJournalPage } from './journal/JournalPage.js';
 import { openCoverEditor } from './binder/CoverEditor.js';
@@ -14,6 +14,9 @@ import { openMyCards, openMakeMenu, openChoiceMenu } from './workshop/MyCards.js
 import { openBadgeWorkshop, openPolaroidWorkshop } from './merch/MerchWorkshop.js';
 import { openSleeveWorkshop } from './merch/SleeveWorkshop.js';
 import { openItaBagWorkshop } from './merch/ItaBagWorkshop.js';
+import { openGiftWorkshop } from './gift/GiftWorkshop.js';
+import { openGiftFromFile } from './gift/Unboxing.js';
+import { countCards } from './binder/layout.js';
 import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
 import { lightsMessage, openLightsMessage } from './decor/christmas.js';
 import { loadBackground, openBackgroundEditor, describeBackground } from './decor/background.js';
@@ -115,7 +118,7 @@ async function start() {
 
   function showBookshelf() {
     view?.destroy();
-    view = mountShelf(app, { binders, cards, current: binder, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme });
+    view = mountShelf(app, { binders, cards, current: binder, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme, onGift: chooseGift });
   }
 
   // Choose the look of the app (Daily, Christmas…). In Daily, also your own background; at
@@ -134,6 +137,36 @@ async function start() {
         // Saved: the decorations start again, spelling the new message
         // (keep: false — a theme you're only trying out stays a try)
         else openLightsMessage({ onSave: () => applyTheme('christmas', { keep: false }) });
+      },
+    });
+  }
+
+  // ---------- Gifts ----------
+
+  // 🎁 Gift on the shelf: send the binder in the middle, or open a gift you got
+  function chooseGift(middle) {
+    const empty = !middle || (countCards(middle) === 0 && !middle.pages.some(isJournal));
+    openChoiceMenu({
+      title: 'Gifts',
+      options: [
+        middle
+          ? { value: 'send', label: `Send “${middle.name}” as a gift`, note: empty ? 'it\'s empty: add some cards first' : 'to a friend', disabled: empty }
+          : { value: 'send', label: 'Send a binder as a gift', note: 'choose a binder first', disabled: true },
+        { value: 'open', label: 'Open a gift', note: 'a gift file a friend sent you' },
+      ],
+      onChoose: (choice) => {
+        if (choice === 'send') openGiftWorkshop({ binder: middle, cards, merch });
+        else openGift();
+      },
+    });
+  }
+
+  // Open a gift file; kept, it goes on the shelf and opens
+  function openGift() {
+    openGiftFromFile({
+      onKeep: async (gift) => {
+        const made = await saveGift(binders, gift, cards, merch);
+        openBinder(made);
       },
     });
   }
@@ -234,8 +267,10 @@ async function start() {
   }
 
   // Make something new: a photocard, badge, polaroid, card sleeve, ita bag or journal page
+  // (or open a gift)
   function make(kind) {
     if (kind === 'journal') newJournal();
+    else if (kind === 'gift') openGift();
     else if (kind === 'card') pickPhotosForNewCards(onSave);
     else if (kind === 'badge') openBadgeWorkshop({ onSave: onSaveMerch });
     else if (kind === 'sleeve') openSleeveWorkshop({ cards, onSave: onSaveMerch });

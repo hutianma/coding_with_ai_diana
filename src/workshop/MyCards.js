@@ -206,6 +206,7 @@ export function openMakeMenu(onChoose) {
       { value: 'sleeve', html: `${icon('sleeve')}Card sleeve` },
       { value: 'itabag', html: `${icon('itabag')}Ita bag` },
       { value: 'journal', html: `${icon('journal')}Journal page` },
+      { value: 'gift', html: `${icon('gift')}Open a gift` },
     ],
     onChoose,
   });
