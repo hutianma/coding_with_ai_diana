@@ -137,6 +137,14 @@ try {
   tp('pointermove', t2.left - 400, t2.top + 10);
   tp('pointerup', t2.left - 400, t2.top + 10);
   check('the title can\'t be dragged off the cover', label().getBoundingClientRect().left >= pv.getBoundingClientRect().left - 1);
+  // A finger pressing just outside the title still grabs it
+  const t3 = label().getBoundingClientRect();
+  const touch = (type, x, y) => pv.dispatchEvent(new win.PointerEvent(type, { bubbles: true, pointerId: 43, isPrimary: true, pointerType: 'touch', clientX: x, clientY: y }));
+  const left3 = parseFloat(label().style.left);
+  touch('pointerdown', t3.left - 8, t3.top + t3.height / 2);
+  touch('pointermove', t3.left + 22, t3.top + t3.height / 2);
+  touch('pointerup', t3.left + 22, t3.top + t3.height / 2);
+  check('a finger just outside the title still drags it', parseFloat(label().style.left) > left3 + 3, `${left3}% → ${label().style.left}`);
   tp('pointerdown', label().getBoundingClientRect().left + 10, label().getBoundingClientRect().top + 10);
   tp('pointermove', label().getBoundingClientRect().left + 140, label().getBoundingClientRect().top + 10);
   tp('pointerup', 0, 0);
@@ -258,16 +266,80 @@ try {
   check('a journal style shows on the preview (and can still be dragged)', !!editor().querySelector('.cover-editor__design .cover-design__label--tornPaper[tabindex="0"]') && magLines().hidden);
   set('titleStyle', 'magNews');
   const headline = editor().querySelector('input[name="headline"]');
-  check('a magazine style: its small lines to write (with made-up ones as hints), the font greyed out, the title stays put', !magLines().hidden
+  check('a magazine style: its small lines to write (with made-up ones as hints), the font greyed out, its name can be moved', !magLines().hidden
     && headline.placeholder === 'The photocard issue' && editor().querySelector('.fonts').disabled
-    && !editor().querySelector('.cover-editor__design .cover-design__label').hasAttribute('tabindex'));
+    && editor().querySelector('.cover-editor__design .cover-design__mast').getAttribute('tabindex') === '0');
   headline.value = 'All about you';
   headline.dispatchEvent(new win.Event('input'));
   check('…what you write shows on the cover', editor().querySelector('.cover-editor__design .cover-design__headline').textContent === 'All about you');
-  check('…and fits in the editor (nothing sticks out sideways)', editor().querySelector('.cover-editor__controls').scrollWidth <= editor().querySelector('.cover-editor__controls').clientWidth);
+  const panels = () => [...editor().querySelectorAll('.cover-editor__panel')];
+  const fits = () => panels().every((p) => p.scrollWidth <= p.clientWidth + 1);
+  check('…and fits in the editor (nothing sticks out sideways)', fits(), panels().map((p) => `${p.id} ${p.scrollWidth}/${p.clientWidth}`).join(', '));
+
+  // A magazine's name (and small line) can be dragged too, and the arrow keys move it
+  const mast = () => editor().querySelector('.cover-editor__design .cover-design__mast');
+  const mpv = editor().querySelector('.cover-editor__preview');
+  const mtp = (type, x, y, target = mpv) => target.dispatchEvent(new win.PointerEvent(type, { bubbles: true, pointerId: 42, isPrimary: true, pointerType: 'touch', clientX: x, clientY: y }));
+  const dy = () => parseFloat(editor().querySelector('.cover-editor__design .cover-design__label').style.getPropertyValue('--mag-dy')) || 0;
+  const mr = mast().getBoundingClientRect();
+  const mastTop0 = mr.top;
+  mtp('pointerdown', mr.left + mr.width / 2, mr.top + mr.height / 2, mast());
+  mtp('pointermove', mr.left + mr.width / 2, mr.top + mr.height / 2 + 40);
+  mtp('pointerup', mr.left + mr.width / 2, mr.top + mr.height / 2 + 40);
+  check('dragging a magazine\'s name moves it down', dy() > 0.1 && mast().getBoundingClientRect().top > mastTop0 + 20, `--mag-dy ${dy()}, ${mastTop0} → ${mast().getBoundingClientRect().top}`);
+  mast().focus();
+  const dyBefore = dy();
+  mast().dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+  check('…and the arrow keys move it', dy() < dyBefore, `${dyBefore} → ${dy()}`);
+  // Far down: it stops at the bottom edge
+  const mr2 = mast().getBoundingClientRect();
+  mtp('pointerdown', mr2.left + mr2.width / 2, mr2.top + mr2.height / 2, mast());
+  mtp('pointermove', mr2.left + mr2.width / 2, mr2.top + 2000);
+  mtp('pointerup', mr2.left + mr2.width / 2, mr2.top + 2000);
+  const issue = editor().querySelector('.cover-editor__design .cover-design__issue');
+  check('…but not off the cover', issue.getBoundingClientRect().bottom <= mpv.getBoundingClientRect().bottom + 2 && dy() < 1.5, `${issue.getBoundingClientRect().bottom} / ${mpv.getBoundingClientRect().bottom}`);
+  mtp('pointerdown', mr2.left + mr2.width / 2, mr2.top + mr2.height / 2, mast()); mtp('pointermove', mr2.left + mr2.width / 2, mr.top + mr.height / 2 + 30); mtp('pointerup', 0, 0);
+  const savedDy = dy();
+
+  // ---------- Phones: the cover stays in sight, the settings are tabs you swipe between ----------
+  const tabs = [...editor().querySelectorAll('.cover-editor__tab')];
+  const controls = editor().querySelector('.cover-editor__controls');
+  check('5 tabs: Templates, Title, Look, Window, Stickers', tabs.map((t) => t.textContent.trim()).join(',') === 'Templates,Title,Look,Window,Stickers'
+    && tabs.every((t, i) => t.getAttribute('aria-controls') === panels()[i].id));
+  const inView = (el) => { const r = el.getBoundingClientRect(); return r.top >= -1 && r.bottom <= win.innerHeight + 1 && r.width > 100; };
+  const pvTop = mpv.getBoundingClientRect().top;
+  check('the cover is on screen', inView(mpv), JSON.stringify(mpv.getBoundingClientRect()));
+  const shown = (i) => Math.abs(panels()[i].getBoundingClientRect().left - controls.getBoundingClientRect().left) < 2;
+  tabs[2].click();
+  await until(() => shown(2), 3000);
+  check('tapping Look shows the Look settings', shown(2) && tabs[2].getAttribute('aria-selected') === 'true'
+    && tabs.filter((t) => t.getAttribute('aria-selected') === 'true').length === 1, `${controls.scrollLeft} ${controls.clientWidth} ${tabs.map((t) => t.getAttribute('aria-selected'))}`);
+  const look = panels()[2];
+  look.scrollTop = 9999;
+  await wait(50);
+  check('…a long group scrolls by itself and the cover stays put', mpv.getBoundingClientRect().top === pvTop && inView(mpv), `${pvTop} → ${mpv.getBoundingClientRect().top}`);
+  controls.scrollTo({ left: 4 * controls.clientWidth, behavior: 'instant' });
+  await until(() => tabs[4].getAttribute('aria-selected') === 'true', 2000);
+  check('swiping to Stickers marks its tab', tabs[4].getAttribute('aria-selected') === 'true' && tabs[4].tabIndex === 0 && tabs[0].tabIndex === -1);
+  tabs[4].focus();
+  tabs[4].dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  await until(() => shown(0), 3000);
+  check('arrow keys on the tabs go round (Stickers → Templates)', doc.activeElement === tabs[0] && tabs[0].getAttribute('aria-selected') === 'true' && controls.scrollLeft < 2);
+  // A narrow phone (320 wide): still fits, the cover still in sight
+  const frame = document.getElementById('f');
+  frame.style.width = '320px'; frame.style.height = '568px';
+  await wait(200);
+  const tabRow = editor().querySelector('.cover-editor__tabs');
+  check('320 × 568: nothing sticks out sideways, the cover and all tabs are reachable', fits() && inView(mpv) && inView(tabRow)
+    && Math.abs(controls.clientWidth - panels()[0].clientWidth) < 2, `${tabRow.scrollWidth}/${tabRow.clientWidth} ${JSON.stringify(mpv.getBoundingClientRect())}`);
+  const footer = editor().querySelector('.workshop__footer');
+  check('…and Save is on screen', footer.getBoundingClientRect().bottom <= win.innerHeight + 1);
+  frame.style.width = '390px'; frame.style.height = '844px';
+  await wait(200);
   editor().querySelector('.workshop__primary').click();
   await until(() => !editor());
-  check('saved: the magazine cover', coverFace().classList.contains('cover-design--magazine') && coverFace().querySelector('.cover-design__headline').textContent === 'All about you');
+  check('saved: the magazine cover, its name where it was dragged', coverFace().classList.contains('cover-design--magazine') && coverFace().querySelector('.cover-design__headline').textContent === 'All about you'
+    && Math.abs(parseFloat(coverFace().querySelector('.cover-design__label').style.getPropertyValue('--mag-dy')) - savedDy) < 0.001);
   doc.querySelector('.toolbar__edit').click();
   await until(() => editor());
   check('reopening shows the magazine and your line', editor().querySelector('input[name="titleStyle"]:checked')?.value === 'magNews'
@@ -301,7 +373,7 @@ try {
   await wait(300);
   if (!editor()) doc.querySelector('.shelf__new').click(); // the first tap may only take it out of the stack
   await until(() => editor());
-  check('making a new binder: the templates come first', editor().querySelector('.cover-editor__controls').firstElementChild.classList.contains('cover-editor__templates'));
+  check('making a new binder: the templates come first', editor().querySelector('.cover-editor__controls').firstElementChild.firstElementChild.classList.contains('cover-editor__templates'));
   editor().querySelector('[data-template="crayonTree"]').click();
   editor().querySelector('.workshop__primary').click();
   await until(() => !editor() && doc.querySelector('.book'), 5000);
