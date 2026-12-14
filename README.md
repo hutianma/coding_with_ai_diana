@@ -4,7 +4,7 @@
 Turn the photos on your phone into your own digital fan merch (photocards, badges, polaroids), keep them in a 3D binder, and make pages pretty enough to share.
 
 > *Working title, so the name may change.*
-> **Status:** Phase 1 (single-player workshop) done (M0–M12); Phase 2 (making things with and for friends) started: gifts (M13) done.
+> **Status:** Phase 1 (single-player workshop) done (M0–M12); Phase 2 (making things with and for friends) started: gifts (M13) and gift links (M14) done.
 > The binder with 3D page turning is live: <https://hutianma.github.io/coding_with_ai_diana/>
 
 ---
@@ -96,18 +96,19 @@ Making things *with* and *for* a friend: a shared journal for the two of you, or
 | Milestone | Goal | Done when… | Status |
 |---|---|---|---|
 | **M13: Gift** | 🎁 Gift on the shelf wraps one binder as a gift file (its cards, journal pages and the merch on them, photos included): To, From, a short message, wrapping paper and ribbon. Tap Wrap gift, then Send gift to share it with the phone's share sheet (AirDrop, WeChat as a *file*, email…). Cards' bigger original photos stay at home, so gifts stay small (60 MB at most). Your friend opens it with ＋ New → Open a gift, unwraps it (the bow comes undone, the lid lifts, the binder rises out with your note) and keeps it on their shelf, theirs to edit ("🎁 From …"). No server: photos go only from your phone to theirs. Damaged or unsafe files are refused. | A friend unwraps a binder you made | ✅ Done |
-| **M14: Photos shortcut** | A free iOS Shortcut, "Make a photocard": in Photos, Share → Make a photocard crops the photo to 55:85, rounds the corners, adds a border and saves it back to Photos. Shared with an iCloud link (no App Store, nothing to pay). | Make a card from Photos without opening the app | ⬜ |
+| **M14: Gift links** | Send a gift as a link instead of a file: Wrap gift locks the gift on your phone (a new key for every gift) and uploads only the locked bytes; Send link / Copy link shares a link your friend just taps, even in WeChat, to unwrap the gift. The key is only in the link (after the "#", never sent to any server), so nobody else, us included, can see the photos. Links work for 30 days, then the gift is deleted. "Save as file instead" still works. | A friend taps a link in WeChat and unwraps the gift | ✅ Done |
 | **M15: Together** | Sign in with an email link; invite a friend to a binder; both of you edit it and see each other's changes; what each of you added has your own color. Photos in a shared binder are uploaded privately: only its members can see them, and they can be deleted completely. | Two phones decorate one binder | ⬜ |
-| **Later** | Gift links instead of files · seeing each other's fingers move live · notes on a page | — | ⬜ |
+| **M16: Photos shortcut** | A free iOS Shortcut, "Make a photocard": in Photos, Share → Make a photocard crops the photo to 55:85, rounds the corners, adds a border and saves it back to Photos. Shared with an iCloud link (no App Store, nothing to pay). | Make a card from Photos without opening the app | ⬜ |
+| **Later** | Seeing each other's fingers move live · notes on a page · a WeChat mini program, if links aren't enough for friends in China | — | ⬜ |
 
 ### What form it takes
 Decided with Diana in December 2026:
 - **The home is the web app** (a PWA: open it in Safari and "Add to Home Screen"). The binders, ita bags and gifts live here. It works on iPhone, Android and computers, costs nothing, and updates the moment we merge.
-- **The way in from Photos is a free iOS Shortcut** (M14): pick a photo, Share → Make a photocard. A Shortcut can only do simple things to a photo (crop, frame, save), so it's a way in, not the whole app.
+- **The way in from Photos is a free iOS Shortcut** (M16): pick a photo, Share → Make a photocard. A Shortcut can only do simple things to a photo (crop, frame, save), so it's a way in, not the whole app.
 - **No native iPhone app for now:** sharing one with friends or on the App Store costs $99 a year (and the China App Store needs a filing). Not a WeChat mini program either (it would mean rewriting the app).
 - **Friends in mainland China and abroad:** the github.io link can be slow or blocked in mainland China. If that becomes a problem, we'll move to an address that works well there.
-- **Gifts are files for now** (M13); gift links come once there's a backend.
-- **Backend (from M15):** a hosted service with accounts, a database, private photo storage and live updates (e.g. Supabase), on its free tier while it's friends using it.
+- **Gifts are links** (M14), so a friend just taps them in a chat; a gift file still works as a backup. (A WeChat mini program would mean rewriting the app and registering it in China, so not for now.)
+- **Backend (from M14):** [Supabase](https://supabase.com) on its free tier (1 GB of storage): first only a store for locked gifts (`supabase/gift-links.sql`); accounts, a database and live updates come with M15.
 
 ### How we'll know Phase 1 works
 1. **Diana uses it herself for two weeks.** Does she keep coming back?
@@ -127,6 +128,7 @@ Decided with Diana in December 2026:
 | Cut-outs (stands, stickers) | On-device background removal (later milestone) | No uploads |
 | Export | `<canvas>` for images; `MediaRecorder` for page-flip videos | Works in the browser |
 | Hosting | GitHub Pages | Free; every merge to `main` goes live |
+| Gift links | Supabase Storage + Web Crypto (AES-GCM) | Free tier; gifts are locked on the phone, the key stays in the link |
 
 ### Page turning (built in M2–M3)
 - The binder is a stack of **leaves** (sheets), each with a front and back face, rotating around the spine with CSS `rotateY` (`src/binder/PageFlip.js`).
@@ -200,6 +202,11 @@ GiftFile {                 // M13: one JSON file, the gift itself
   images: string[]         // data URLs: PNG, JPEG, WebP or GIF only
 }
 
+GiftLink                   // M14: https://…/coding_with_ai_diana/#gift=<name>.<key>.<expires>
+  name: 22 random letters  // the locked gift in Supabase Storage (bucket "gifts")
+  key: AES-GCM key         // only in the link, never on the server
+  expires: seconds, base 36 (30 days)
+
 CoverDesign {
   material: "leather" | "glitter" | "clear" | "pastel"
   color: string
@@ -238,12 +245,12 @@ Only if Phase 1 shows people want it, and one step at a time:
 
 | Step | Idea |
 |---|---|
-| **Gift links** | Seal cards in an envelope and send a link; a friend unboxes it and keeps the cards. (Gift files are done: M13.) |
+| **Gift links** | Seal cards in an envelope and send a link; a friend unboxes it and keeps the cards. (Done for whole binders: M13 files, M14 links.) |
 | **Small circles** | Shared binders or collections for a group of friends in the same fandom. (First for two friends: M15.) |
 | **Online fan event** | Creators' booths with free limited items (无料): numbered copies ("No. 023 / 100"), creator notes, time-limited. |
 | **Fan creations** | Fan artists turn their own artwork into collectible cards, with permissions they choose (collect, download, remix). |
 | **Acrylic stands** | Cut the person out of a photo on the device and stand it on a clear acrylic base. |
-| **Native iOS app** | Real haptics, a Photos share-sheet "Add to Pocket Fandom", depth data from Portrait photos. (Not now: it costs $99 a year to share; the free Shortcut comes first, M14.) |
+| **Native iOS app** | Real haptics, a Photos share-sheet "Add to Pocket Fandom", depth data from Portrait photos. (Not now: it costs $99 a year to share; the free Shortcut comes first, M16.) |
 
 These need accounts, a backend and content moderation, so they're deliberately out of Phase 1. Phase 2 starts with the private, friends-only part (M13–M15); anything public still waits.
 
@@ -252,7 +259,8 @@ These need accounts, a backend and content moderation, so they're deliberately o
 ## 9. Privacy & content rules
 
 - **Your photos stay on your device.** Phase 1 has no accounts and no uploads.
-- **Phase 2 (M15):** photos are uploaded only when you put them in a binder shared with friends. They're private to that binder's members (never public or searchable), and removing them or the binder deletes them from the server. A gift (M13) goes straight from your phone to your friend's, through no server of ours.
+- **Gift links (M14):** a gift is locked on your phone before it's uploaded, and the key is only in the link (after the "#", which browsers never send to a server). The server keeps only the locked bytes, can't list or show them to anyone, and deletes them after 30 days. Whoever has the link can open the gift, so send it only to your friend.
+- **Phase 2 (M15):** photos are uploaded only when you put them in a binder shared with friends. They're private to that binder's members (never public or searchable), and removing them or the binder deletes them from the server. A gift file (M13) goes straight from your phone to your friend's, through no server of ours.
 - The app is for **personal use**. When you share exports, respect photographers', artists' and agencies' rights, as fans already do when posting their collections.
 - **The repo only contains placeholder art**: no real people's photos and no copyrighted images or music.
 - Anything public in later phases will need upload rules, reporting and moderation first.
