@@ -1,0 +1,339 @@
+// Together: the sheets for sharing a binder with friends, inviting them, and joining.
+//   Share  — your name and color, then the binder (and its photos) go to the server
+//   Invite — a link to send in a chat (#join=<code>, works for 7 days)
+//   Join   — a friend taps the link: who invited them to what, their name and color, Join
+import * as api from './api.js';
+import { syncBinder, unshare } from './sync.js';
+import { randomId } from '../gift/giftCrypto.js';
+import { inWeChat } from '../gift/Unboxing.js';
+import { saveNewBinder } from '../storage/collection.js';
+import { makeId } from '../storage/ids.js';
+import { emptySlots } from '../binder/layout.js';
+
+export const MAX_PEOPLE = 6;
+const INVITE_DAYS = 7;
+const CODE = /^[A-Za-z0-9_-]{22}$/;
+
+// ---------- Links ----------
+
+export function joinLink(code, base = location.origin + location.pathname) {
+  const url = new URL(base);
+  url.hash = `join=${code}`;
+  return url.href;
+}
+
+// The invite code in a link's "#join=…", or null
+export function readJoinLink(hash = location.hash) {
+  const match = /^#join=(.*)$/.exec(hash);
+  return match ? match[1] : null;
+}
+
+// ---------- A sheet ----------
+
+const swatches = () => api.MEMBER_COLORS.map((c) => `
+  <label class="swatch" style="--swatch:${c.value}">
+    <input type="radio" name="color" value="${c.value}">
+    <span class="visually-hidden">${c.name}</span>
+  </label>`).join('');
+
+function sheet(title, className = '') {
+  const dialog = document.createElement('dialog');
+  dialog.className = `workshop together-sheet ${className}`;
+  dialog.setAttribute('aria-labelledby', 'together-title');
+  dialog.innerHTML = `
+    <header class="workshop__header">
+      <h2 id="together-title" class="workshop__title"></h2>
+      <button class="workshop__close" type="button" aria-label="Close">✕</button>
+    </header>
+    <div class="together-sheet__body"></div>
+    <p class="together-sheet__status" role="status" hidden></p>
+    <p class="workshop__error" role="alert" hidden></p>
+    <footer class="workshop__footer">
+      <button class="workshop__secondary together-sheet__cancel" type="button">Cancel</button>
+      <button class="workshop__primary" type="button"></button>
+    </footer>`;
+  dialog.querySelector('.workshop__title').textContent = title;
+  const $ = (sel) => dialog.querySelector(sel);
+  let busy = false;
+  const ui = {
+    dialog,
+    $,
+    body: $('.together-sheet__body'),
+    primary: $('.workshop__primary'),
+    cancel: $('.together-sheet__cancel'),
+    close() {
+      dialog.close();
+      dialog.remove();
+    },
+    status(text) {
+      $('.together-sheet__status').textContent = text;
+      $('.together-sheet__status').hidden = !text;
+    },
+    error(text) {
+      $('.workshop__error').textContent = text;
+      $('.workshop__error').hidden = !text;
+    },
+    busy(value) {
+      busy = value;
+      dialog.classList.toggle('is-busy', value);
+      ui.primary.disabled = value;
+      ui.cancel.disabled = value;
+      $('.workshop__close').disabled = value;
+      dialog.querySelectorAll('input').forEach((el) => { el.disabled = value; });
+    },
+    get isBusy() { return busy; },
+  };
+  const cancel = () => { if (!busy) ui.close(); };
+  ui.cancel.addEventListener('click', cancel);
+  $('.workshop__close').addEventListener('click', cancel);
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    cancel();
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+  return ui;
+}
+
+// Your name and color, in a sheet's body
+function nameFields(ui, intro) {
+  const you = api.me();
+  ui.body.insertAdjacentHTML('beforeend', `
+    <p class="together-sheet__intro"></p>
+    <label class="workshop__text">
+      <span>Your name <small>(your friends see it)</small></span>
+      <input type="text" name="name" maxlength="${api.NAME_MAX}" autocomplete="nickname" placeholder="Your name">
+    </label>
+    <fieldset class="swatches">
+      <legend>Your color</legend>
+      ${swatches()}
+    </fieldset>`);
+  ui.$('.together-sheet__intro').textContent = intro;
+  const input = ui.$('[name="name"]');
+  input.value = you.name;
+  const color = ui.dialog.querySelector(`input[name="color"][value="${you.color}"]`);
+  if (color) color.checked = true;
+  return () => {
+    const name = api.cleanName(input.value);
+    if (!name) {
+      ui.error('Write your name first, so your friends know who you are.');
+      input.focus();
+      return null;
+    }
+    const chosen = ui.dialog.querySelector('input[name="color"]:checked')?.value;
+    api.setMe({ name, color: chosen });
+    return api.me();
+  };
+}
+
+// ---------- Share ----------
+
+// Share a binder with friends. ctx: { binders, cards, merch }. onShared(binder) once it's
+// shared (then the invite sheet opens).
+export function openShareSheet({ binder, ctx, onShared, share = null }) {
+  const ui = sheet('Share with friends');
+  ui.primary.textContent = 'Share';
+  const readMe = nameFields(ui, `You and up to ${MAX_PEOPLE - 1} friends can add cards, journal pages and stickers to “${binder.name}”, and see each other's changes.`);
+  ui.body.insertAdjacentHTML('beforeend', `
+    <p class="workshop__hint together-sheet__privacy">Its photos are uploaded to our server, privately: only the people you invite can see them.
+    If you stop sharing, they're deleted from the server (everyone keeps their own copy).</p>`);
+
+  ui.primary.addEventListener('click', async () => {
+    if (ui.isBusy) return;
+    ui.error('');
+    if (!readMe()) return;
+    ui.busy(true);
+    ui.status('Sharing…');
+    try {
+      await api.signIn();
+      const id = crypto.randomUUID ? crypto.randomUUID() : uuidFallback();
+      await api.shareBinder(id);
+      binder.shared = { id, owner: true, version: 0, base: { docKey: '{}', items: {} }, members: [] };
+      await syncBinder(binder, ctx, { onProgress: (text) => ui.status(text) });
+    } catch (err) {
+      ui.busy(false);
+      ui.status('');
+      if (binder.shared) {
+        ui.error(`“${binder.name}” is shared, but not everything was uploaded yet. ${err.message} It goes on next time you open it.`);
+        onShared?.(binder, { quiet: true });
+      } else {
+        ui.error(`Couldn't share it. ${err.message ?? ''}`.trim());
+      }
+      return;
+    }
+    ui.close();
+    onShared?.(binder);
+    openInviteSheet({ binder, share });
+  });
+}
+
+function uuidFallback() {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+// ---------- Invite ----------
+
+// Make an invite link and send it. share(data): optional, for tests (normally the share sheet).
+export function openInviteSheet({ binder, share = null }) {
+  const ui = sheet('Invite a friend');
+  ui.primary.textContent = 'Send invite';
+  ui.cancel.textContent = 'Done';
+  const people = binder.shared?.members?.length || 1;
+  ui.body.innerHTML = `
+    <p class="together-sheet__intro"></p>
+    <p class="workshop__hint">Your friend taps the link to join (it works for ${INVITE_DAYS} days). At most ${MAX_PEOPLE} people can be in a binder.</p>
+    <button class="workshop__secondary together-sheet__copy" type="button" hidden>Copy link</button>`;
+  ui.$('.together-sheet__intro').textContent = `Send a link to a friend, and they can add things to “${binder.name}” with you. (${people} of ${MAX_PEOPLE} people now.)`;
+  const copyBtn = ui.$('.together-sheet__copy');
+  let link = null;
+  ui.primary.disabled = true;
+  ui.status('Making an invite…');
+
+  (async () => {
+    try {
+      const code = randomId(16);
+      await api.makeInvite(binder.shared.id, code);
+      link = joinLink(code);
+      ui.status('Ready! Tap Send invite and choose a chat.');
+      ui.primary.disabled = false;
+      copyBtn.hidden = false;
+    } catch (err) {
+      ui.status('');
+      ui.error(`Couldn't make an invite. ${err.message ?? ''}`.trim());
+    }
+  })();
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      ui.status('Link copied! Paste it in a chat with your friend.');
+    } catch {
+      ui.status(`Copy this link and send it to your friend: ${link}`);
+    }
+  };
+  copyBtn.addEventListener('click', copy);
+  ui.primary.addEventListener('click', async () => {
+    if (!link) return;
+    const { name } = api.me();
+    const data = { title: 'Pocket Fandom', text: `🤝 ${name || 'A friend'} invited you to fill “${binder.name}” together in Pocket Fandom! Tap to join:`, url: link };
+    const sending = share ? share(data) : navigator.share ? navigator.share(data) : null;
+    if (!sending) {
+      await copy();
+      return;
+    }
+    try {
+      await sending;
+      ui.close();
+    } catch (err) {
+      if (err.name !== 'AbortError') ui.error('Couldn\'t open the share sheet. Tap Copy link and paste it in a chat instead.');
+    }
+  });
+}
+
+// ---------- Join ----------
+
+const WECHAT_NOTE = 'You\'re in WeChat. To keep this binder in your own Pocket Fandom, first tap ··· (top right) → Open in Safari (在浏览器打开).';
+
+// A friend tapped an invite link. ctx: { binders, cards, merch }. onJoined(binder): open it.
+export async function openJoinSheet(code, { ctx, onJoined }) {
+  const ui = sheet('Join a binder', 'together-sheet--join');
+  ui.primary.textContent = 'Join';
+  ui.primary.hidden = true;
+  ui.status('Looking at the invite…');
+  let info;
+  try {
+    if (!CODE.test(code ?? '')) throw new api.TogetherError('This invite link is incomplete. Ask your friend to send it again.');
+    await api.signIn();
+    info = await api.inviteInfo(code);
+    if (!info) throw new api.TogetherError(`This invite has expired (invites work for ${INVITE_DAYS} days). Ask your friend to send a new one.`);
+    if (info.full_up) throw new api.TogetherError(`“${info.binder_name}” is full: at most ${MAX_PEOPLE} people can be in a binder.`);
+  } catch (err) {
+    ui.status('');
+    ui.error(err.message ?? 'This invite couldn\'t be opened.');
+    ui.cancel.textContent = 'Close';
+    return;
+  }
+  ui.status('');
+  ui.primary.hidden = false;
+  const readMe = nameFields(ui, `${info.from_name} invited you to fill “${info.binder_name}” together. (${info.members} of ${MAX_PEOPLE} people so far.)`);
+  if (inWeChat()) ui.body.insertAdjacentHTML('afterbegin', '<p class="unboxing__tip"></p>');
+  ui.$('.unboxing__tip')?.append(WECHAT_NOTE);
+
+  ui.primary.addEventListener('click', async () => {
+    if (ui.isBusy) return;
+    ui.error('');
+    if (!readMe()) return;
+    ui.busy(true);
+    ui.status('Joining…');
+    let binder;
+    try {
+      const id = await api.join(code);
+      binder = ctx.binders.find((b) => b.shared?.id === id);
+      if (!binder) {
+        binder = {
+          id: makeId('binder'),
+          name: info.binder_name,
+          coverColor: '#f2b8cc',
+          layout: '2x2',
+          pages: [{ id: makeId('page'), slots: emptySlots('2x2') }],
+          createdAt: Date.now(),
+          shared: { id, owner: false, version: 0, base: null, members: [] },
+        };
+        await saveNewBinder(ctx.binders, binder);
+      }
+      await syncBinder(binder, ctx, { fresh: !binder.shared.base, onProgress: (text) => ui.status(text) });
+    } catch (err) {
+      ui.busy(false);
+      ui.status('');
+      ui.error(binder
+        ? `You joined, but not everything arrived yet. ${err.message} It goes on next time you open it.`
+        : `Couldn't join. ${err.message ?? ''}`.trim());
+      if (binder) ui.primary.textContent = 'Open it';
+      if (binder) ui.primary.onclick = () => { ui.close(); onJoined(binder); };
+      return;
+    }
+    ui.close();
+    onJoined(binder);
+  });
+}
+
+// ---------- Leaving ----------
+
+// Leave a binder (a friend) or stop sharing it (its owner). Asks first. Resolves to true if done.
+export async function leaveOrStop(binder) {
+  const owner = binder.shared?.owner;
+  const question = owner
+    ? `Stop sharing “${binder.name}”? It and its photos are deleted from the server. Everyone keeps their own copy, but changes won't reach each other any more.`
+    : `Leave “${binder.name}”? You keep your own copy, but you won't see your friends' changes any more.`;
+  if (!confirm(question)) return false;
+  try {
+    if (owner) await api.stopSharing(binder.shared.id);
+    else await api.leave(binder.shared.id);
+  } catch (err) {
+    alert(`${owner ? 'Couldn\'t stop sharing' : 'Couldn\'t leave'}. ${err.message ?? ''}`.trim());
+    return false;
+  }
+  await unshare(binder);
+  return true;
+}
+
+// ---------- A short message at the bottom ----------
+
+let toastTimer = null;
+export function showToast(text) {
+  let toast = document.querySelector('.together-toast');
+  if (!toast) {
+    toast = document.createElement('p');
+    toast.className = 'together-toast';
+    toast.setAttribute('role', 'status');
+    document.body.append(toast);
+  }
+  toast.textContent = text;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
+}
