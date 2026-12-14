@@ -4,7 +4,7 @@
 Turn the photos on your phone into your own digital fan merch (photocards, badges, polaroids), keep them in a 3D binder, and make pages pretty enough to share.
 
 > *Working title, so the name may change.*
-> **Status:** Phase 1 (single-player workshop) done (M0–M12); Phase 2 (making things with and for friends) planned.
+> **Status:** Phase 1 (single-player workshop) done (M0–M12); Phase 2 (making things with and for friends) started: gifts (M13) done.
 > The binder with 3D page turning is live: <https://hutianma.github.io/coding_with_ai_diana/>
 
 ---
@@ -95,15 +95,19 @@ Making things *with* and *for* a friend: a shared journal for the two of you, or
 
 | Milestone | Goal | Done when… | Status |
 |---|---|---|---|
-| **M13: Gift** | Wrap a binder as a gift file (photos included) and send it by AirDrop, Messages or email; your friend opens it in the app, unwraps it (paper, ribbon, a birthday note page) and keeps it on her shelf. No server: photos go only from your phone to hers. | A friend unwraps a binder you made | ⬜ |
-| **M14: Together** | Sign in with an email link; invite a friend to a binder; both of you edit it and see each other's changes; what each of you added has your own color. Photos in a shared binder are uploaded privately: only its members can see them, and they can be deleted completely. | Two phones decorate one binder | ⬜ |
+| **M13: Gift** | 🎁 Gift on the shelf wraps one binder as a gift file (its cards, journal pages and the merch on them, photos included): To, From, a short message, wrapping paper and ribbon. Send it with the phone's share sheet (AirDrop, WeChat as a *file*, email…). Your friend opens it with ＋ New → Open a gift, unwraps it (the bow comes undone, the lid lifts, the binder rises out with your note) and keeps it on their shelf, theirs to edit ("🎁 From …"). No server: photos go only from your phone to theirs. Damaged or unsafe files are refused. | A friend unwraps a binder you made | ✅ Done |
+| **M14: Photos shortcut** | A free iOS Shortcut, "Make a photocard": in Photos, Share → Make a photocard crops the photo to 55:85, rounds the corners, adds a border and saves it back to Photos. Shared with an iCloud link (no App Store, nothing to pay). | Make a card from Photos without opening the app | ⬜ |
+| **M15: Together** | Sign in with an email link; invite a friend to a binder; both of you edit it and see each other's changes; what each of you added has your own color. Photos in a shared binder are uploaded privately: only its members can see them, and they can be deleted completely. | Two phones decorate one binder | ⬜ |
 | **Later** | Gift links instead of files · seeing each other's fingers move live · notes on a page | — | ⬜ |
 
 ### What form it takes
-- An **installable web app** (a PWA: "Add to Home Screen"), working on iPhone, Android and computers, updated the moment we merge. Not a WeChat mini program or a Xiaohongshu feature.
-- If it's loved and needs things only an app can do (home-screen widgets, "Add to Pocket Fandom" from Photos, the App Store), the same web app can be wrapped as a native app later instead of being rewritten.
-- A Photos editing extension ("make this photo a card") could be one more way in, but not the app itself.
-- **Backend (from M14):** a hosted service with accounts, a database, private photo storage and live updates (e.g. Supabase), on its free tier while it's friends using it.
+Decided with Diana in December 2026:
+- **The home is the web app** (a PWA: open it in Safari and "Add to Home Screen"). The binders, ita bags and gifts live here. It works on iPhone, Android and computers, costs nothing, and updates the moment we merge.
+- **The way in from Photos is a free iOS Shortcut** (M14): pick a photo, Share → Make a photocard. A Shortcut can only do simple things to a photo (crop, frame, save), so it's a way in, not the whole app.
+- **No native iPhone app for now:** sharing one with friends or on the App Store costs $99 a year (and the China App Store needs a filing). Not a WeChat mini program either (it would mean rewriting the app).
+- **Friends in mainland China and abroad:** the github.io link can be slow or blocked in mainland China. If that becomes a problem, we'll move to an address that works well there.
+- **Gifts are files for now** (M13); gift links come once there's a backend.
+- **Backend (from M15):** a hosted service with accounts, a database, private photo storage and live updates (e.g. Supabase), on its free tier while it's friends using it.
 
 ### How we'll know Phase 1 works
 1. **Diana uses it herself for two weeks.** Does she keep coming back?
@@ -186,6 +190,14 @@ Binder {
   cover: CoverDesign       // M7
   layout: "2x2" | "3x3"
   pages: { id: string, slots: (CardId | null)[] }[]
+  gift?: { from: string, to: string, message: string, wrap: { color, pattern, ribbon }, receivedAt: Date }  // M13: a binder you were given
+}
+
+GiftFile {                 // M13: one JSON file, the gift itself
+  app: "pocket-fandom", type: "gift", version: 1
+  note: { to, from, message }, wrap: { color, pattern, ribbon }
+  binder: Binder, cards: Card[], merch: (Badge | Polaroid | Sleeve)[]   // pictures as { $image: n }
+  images: string[]         // data URLs: PNG, JPEG, WebP or GIF only
 }
 
 CoverDesign {
@@ -216,7 +228,7 @@ coding_with_ai_diana/
     ├── data/               # sample data (placeholder art only)
     └── styles/
 ```
-Planned folders: `src/workshop/` (making merch), `src/storage/` (IndexedDB), `src/share/` (export).
+Also: `src/workshop/` (making merch), `src/merch/` (badges, polaroids, sleeves, ita bags), `src/journal/`, `src/decor/` (stickers, themes), `src/storage/` (IndexedDB), `src/gift/` (gift files and unwrapping). Planned: `src/share/` (export).
 
 ---
 
@@ -226,21 +238,21 @@ Only if Phase 1 shows people want it, and one step at a time:
 
 | Step | Idea |
 |---|---|
-| **Gift links** | Seal cards in an envelope and send a link; a friend unboxes it and keeps the cards. (First as a gift file: M13.) |
-| **Small circles** | Shared binders or collections for a group of friends in the same fandom. (First for two friends: M14.) |
+| **Gift links** | Seal cards in an envelope and send a link; a friend unboxes it and keeps the cards. (Gift files are done: M13.) |
+| **Small circles** | Shared binders or collections for a group of friends in the same fandom. (First for two friends: M15.) |
 | **Online fan event** | Creators' booths with free limited items (无料): numbered copies ("No. 023 / 100"), creator notes, time-limited. |
 | **Fan creations** | Fan artists turn their own artwork into collectible cards, with permissions they choose (collect, download, remix). |
 | **Acrylic stands** | Cut the person out of a photo on the device and stand it on a clear acrylic base. |
-| **Native iOS app** | Real haptics, a Photos share-sheet "Add to Pocket Fandom", depth data from Portrait photos. |
+| **Native iOS app** | Real haptics, a Photos share-sheet "Add to Pocket Fandom", depth data from Portrait photos. (Not now: it costs $99 a year to share; the free Shortcut comes first, M14.) |
 
-These need accounts, a backend and content moderation, so they're deliberately out of Phase 1. Phase 2 starts with the private, friends-only part (M13–M14); anything public still waits.
+These need accounts, a backend and content moderation, so they're deliberately out of Phase 1. Phase 2 starts with the private, friends-only part (M13–M15); anything public still waits.
 
 ---
 
 ## 9. Privacy & content rules
 
 - **Your photos stay on your device.** Phase 1 has no accounts and no uploads.
-- **Phase 2 (M14):** photos are uploaded only when you put them in a binder shared with friends. They're private to that binder's members (never public or searchable), and removing them or the binder deletes them from the server. A gift (M13) goes straight from your phone to your friend's, through no server of ours.
+- **Phase 2 (M15):** photos are uploaded only when you put them in a binder shared with friends. They're private to that binder's members (never public or searchable), and removing them or the binder deletes them from the server. A gift (M13) goes straight from your phone to your friend's, through no server of ours.
 - The app is for **personal use**. When you share exports, respect photographers', artists' and agencies' rights, as fans already do when posting their collections.
 - **The repo only contains placeholder art**: no real people's photos and no copyrighted images or music.
 - Anything public in later phases will need upload rules, reporting and moderation first.
