@@ -132,6 +132,50 @@ try {
   server.db.items.get(sharedId).set('card-y', { id: 'card-y', kind: 'card', hash: 'yyy', data: { id: 'card-y', front: { $photo: 'someone-else/photo' } } });
   await sync.syncBinder(b2, two);
   check('things with unsafe settings, or pictures from elsewhere, aren\'t taken', !two.cards['card-x'] && !two.cards['card-y']);
+  check('…but they aren\'t deleted from the server for the others either', server.itemsOf(sharedId).some((i) => i.id === 'card-x') && server.itemsOf(sharedId).some((i) => i.id === 'card-y'));
+  server.db.items.get(sharedId).delete('card-x');
+  server.db.items.get(sharedId).delete('card-y');
+
+  // A photo that can't be fetched right now (too many requests): try again later, delete nothing
+  b1.pages[0].slots[1] = 'card-e';
+  one.cards['card-e'] = card('card-e', 160);
+  await sync.syncBinder(b1, one);
+  server.onPhotoGet = () => 429;
+  let busyErr = null;
+  try { await sync.syncBinder(b2, two); } catch (err) { busyErr = err; }
+  server.onPhotoGet = null;
+  check('a photo the server won\'t give right now: the sync stops (and tries later), nothing is deleted', busyErr && !two.cards['card-e'] && server.itemsOf(sharedId).some((i) => i.id === 'card-e'), busyErr?.message);
+  await sync.syncBinder(b2, two);
+  check('…and the next sync gets it', two.cards['card-e']?.front instanceof U.Blob);
+
+  // Changing something while a sync is going on: it isn't lost
+  b1.pages[0].slots[3] = 'card-f';
+  one.cards['card-f'] = card('card-f', 200);
+  await sync.syncBinder(b1, one);
+  server.onPhotoGet = () => { server.onPhotoGet = null; b2.name = 'Changed during the sync'; };
+  await sync.syncBinder(b2, two);
+  check('a change made while syncing isn\'t lost (it\'s sent too)', b2.name === 'Changed during the sync' && server.db.binders.get(sharedId).data.name === 'Changed during the sync' && two.cards['card-f']);
+  await sync.syncBinder(b1, one);
+
+  // The same page changed on both sides, with a new card from the other side: it gets a pocket
+  const pageOne = b1.pages.find((p) => p.slots && p.id === 'pg-new1');
+  pageOne.slots[1] = 'card-g';
+  one.cards['card-g'] = card('card-g', 240);
+  b2.pages.find((p) => p.id === 'pg-new1').slots[2] = 'card-c';
+  b2.pages.find((p) => p.id === 'pg-new1').slots[0] = null;
+  await sync.syncBinder(b1, one);
+  await sync.syncBinder(b2, two);
+  await sync.syncBinder(b1, one);
+  const pocketed = (b) => b.pages.some((p) => p.slots?.includes('card-g'));
+  check('a friend\'s new card on a page you both changed isn\'t lost: it gets a pocket on both', pocketed(b1) && pocketed(b2) && two.cards['card-g'] && server.itemsOf(sharedId).some((i) => i.id === 'card-g'));
+  check('…and the copies match again', await key(b1, one) === await key(b2, two));
+
+  // Badges keep the photo they were made from (for editing them)
+  one.merch['badge-1'] = { id: 'badge-1', kind: 'badge', image: png(30, U), source: png(31, U), crop: { zoom: 1, x: 0, y: 0 }, fill: 'none', rim: '#ffffff', seed: 1, createdAt: 5 };
+  b1.pages.find((p) => p.id === 'jr-1').items.push({ id: 'it-3', kind: 'merch', merchId: 'badge-1', x: 0.6, y: 0.6, scale: 1, rotation: 0 });
+  await sync.syncBinder(b1, one);
+  await sync.syncBinder(b2, two);
+  check('a badge arrives with the photo it was made from', two.merch['badge-1']?.source instanceof U.Blob && two.merch['badge-1'].source.size > 0);
 
   // Offline: says so, and nothing is lost
   b2.name = 'Offline name';
@@ -147,7 +191,17 @@ try {
   await api.stopSharing(sharedId);
   check('stopping sharing deletes the binder and its photos from the server', !server.db.binders.has(sharedId) && ![...server.photos.keys()].some((p) => p.startsWith(sharedId)));
   const ended = await sync.syncBinder(b1, one);
-  check('after it stops being shared, your copy stays as a normal binder', ended.ended && !b1.shared && one.cards['card-a'] && b1.pages.length > 1);
+  check('after it stops being shared, your copy stays as a normal binder', ended.ended === true && !b1.shared && one.cards['card-a'] && b1.pages.length > 1);
+
+  // This phone had to sign in again (as someone new): it says so
+  const otherId = crypto.randomUUID();
+  await api.shareBinder(otherId);
+  const b3 = newCopy('bind-3', otherId, false);
+  const three = { binders: [b3], cards: {}, merch: {} };
+  await sync.syncBinder(b3, three);
+  api.signOut();
+  const lost = await sync.syncBinder(b3, three);
+  check('if this phone had to sign in again, it says so (not just "not shared")', lost.ended === 'signed-out' && !b3.shared);
 
   // ---------- In the app: two phones ----------
   const errs = [];

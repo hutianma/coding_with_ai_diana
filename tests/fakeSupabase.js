@@ -15,6 +15,7 @@ export function createServer() {
   const server = {
     db, photos, log: [], realCalls: [], offline: false,
     beforePatch: null, // (binder) => {}: runs once before the next design save (to make a race)
+    onPhotoGet: null, // (path) => status or undefined: runs before each photo download
     install(win) {
       const realFetch = win.fetch.bind(win);
       win.fetch = async (address, options = {}) => {
@@ -166,6 +167,8 @@ export function createServer() {
     }
     if (path.startsWith('/storage/v1/object/authenticated/together/')) {
       const p = path.slice('/storage/v1/object/authenticated/together/'.length);
+      const forced = server.onPhotoGet?.(p);
+      if (forced) return fail(forced, 'pretend trouble');
       if (!canUse(p) || !photos.has(p)) return fail(400, 'Object not found', { statusCode: '404' });
       return { status: 200, body: photos.get(p).bytes, type: photos.get(p).type };
     }
