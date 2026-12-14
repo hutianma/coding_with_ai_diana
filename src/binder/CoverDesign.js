@@ -261,6 +261,15 @@ function magazineTitle(label, binder, cover, count) {
   if (style === 'magY2k') label.append(part('cover-design__burst', 'NEW!'));
   if (style === 'magMinimal') label.append(part('cover-design__big-number', '01'));
   if (['magFashion', 'magBold', 'magOutline'].includes(style)) label.append(part('cover-design__barcode'));
+  placeMagazine(label, cover.magShift);
+}
+
+// A magazine's name and small line, moved from where the style puts them (shift: in cover
+// widths, so it looks the same on a small or big cover; kept within about one cover)
+export function placeMagazine(label, shift) {
+  const clamp = (n, limit) => (Number.isFinite(n) ? Math.min(limit, Math.max(-limit, n)) : 0);
+  label.style.setProperty('--mag-dx', `${clamp(shift?.x, 1)}`);
+  label.style.setProperty('--mag-dy', `${clamp(shift?.y, 1.5)}`);
 }
 
 // Put the title where it was dragged, at its size
