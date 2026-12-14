@@ -69,7 +69,7 @@ async function reloadUnreadable(binder, ctx) {
       if (current instanceof Blob) {
         if (await canRead(current)) return;
         stored ??= (await get(store, value.id)) ?? {};
-        const again = pathIn(stored, path);
+        const again = sameThing(value, stored, path);
         if (again instanceof Blob && await canRead(again)) held[key] = again;
         return;
       }
@@ -91,7 +91,20 @@ async function reloadUnreadable(binder, ctx) {
 }
 
 const canRead = (blob) => blob.slice(0, 1).arrayBuffer().then(() => true, () => false);
-const pathIn = (value, path) => path.reduce((v, k) => (v && typeof v === 'object' ? v[k] : undefined), value);
+// The photo at the same place in the saved copy, if that place holds the same thing there
+// (every object on the way with an id has the same id: a page or a sticker moved since isn't
+// mistaken for another)
+function sameThing(held, stored, path) {
+  let a = held;
+  let b = stored;
+  for (const key of path) {
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return undefined;
+    if ('id' in a && a.id !== b.id) return undefined;
+    a = a[key];
+    b = b[key];
+  }
+  return b;
+}
 
 // ---------- This phone's copy, as the server would have it ----------
 
@@ -184,13 +197,17 @@ export function syncBinder(binder, ctx, options = {}) {
 
 // A photo Safari can't read any more: read this binder's photos again, and try once more
 async function doSyncReading(binder, ctx, options) {
+  // (photos are checked first too: one whose fingerprint is already known isn't read again
+  // before it's saved, and saving a photo Safari removed fails)
+  await reloadUnreadable(binder, ctx);
   try {
     return await doSync(binder, ctx, options);
   } catch (err) {
     if (!err?.photoUnreadable) throw err;
     await reloadUnreadable(binder, ctx);
     try {
-      return await doSync(binder, ctx, options);
+      // (a copy that already has a base from the first try isn't new any more)
+      return await doSync(binder, ctx, { ...options, fresh: options.fresh && !binder.shared?.base });
     } catch (again) {
       if (!again?.photoUnreadable) throw again;
       throw new Error('A photo in this binder can\'t be read on this phone any more. Close the app and open it again; if this keeps showing, add that photo again.');
