@@ -101,7 +101,7 @@ export function giftProblem(binder, cards, merch) {
   const pictures = new Set(blobs);
   if (pictures.size > MAX_IMAGES) return `This binder has too many pictures for one gift (${pictures.size}; the most is ${MAX_IMAGES}).`;
   if ([...pictures].some((b) => !SIGNATURES[b.type])) return 'A picture in this binder is in a kind of file a gift can\'t carry.';
-  const { gift: _, ...plainBinder } = binder;
+  const { gift: _, shared: __, ...plainBinder } = binder;
   const swapped = swapPictures([plainBinder, cardList.map(withoutSource), merchList], []);
   if (!isSafe(swapped, 0)) return 'Something in this binder can\'t be put in a gift.';
   return '';
@@ -124,7 +124,7 @@ export async function packGift({ binder, cards = {}, merch = {}, note = {}, wrap
   const contents = giftContents(binder, cards, merch);
   const blobs = [];
   const swap = (value) => swapPictures(value, blobs);
-  const { gift: _, ...plainBinder } = binder; // a gift you got can be passed on: as new
+  const { gift: _, shared: __, ...plainBinder } = binder; // a gift you got (or a shared binder) goes as new
   const header = {
     app: GIFT_APP,
     type: GIFT_TYPE,
@@ -172,7 +172,7 @@ async function blobToDataUrl(blob) {
 
 const fileSafe = (text = '') => String(text).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim().slice(0, 40);
 
-function cleanText(text, max) {
+export function cleanText(text, max) {
   // eslint-disable-next-line no-control-regex
   return String(text ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
 }
@@ -259,7 +259,7 @@ export async function openGift(file) {
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 // Only plain values, safe strings and not too deep
-function isSafe(value, depth, key = '') {
+export function isSafe(value, depth = 0, key = '') {
   if (depth > MAX_DEPTH) return false;
   if (value === null || typeof value === 'boolean') return true;
   if (typeof value === 'number') return Number.isFinite(value);
@@ -275,7 +275,7 @@ function isSafe(value, depth, key = '') {
 }
 
 // The first bytes of each kind of picture we accept
-const SIGNATURES = {
+export const SIGNATURES = {
   'image/png': [[0x89, 0x50, 0x4e, 0x47]],
   'image/jpeg': [[0xff, 0xd8, 0xff]],
   'image/gif': [[0x47, 0x49, 0x46, 0x38]],
@@ -295,27 +295,45 @@ export function dataUrlToImage(url) {
   } catch {
     return null;
   }
-  const type = match[1];
-  const starts = SIGNATURES[type].some((sig) => sig.every((b, i) => bytes[i] === b));
-  if (!starts) return null;
-  if (type === 'image/webp' && String.fromCharCode(...bytes.slice(8, 12)) !== 'WEBP') return null;
+  return bytesToImage(bytes, match[1]);
+}
+
+// Picture bytes → a picture Blob, or null if they aren't really a picture of this type (or,
+// without a type, of any type we accept)
+export function bytesToImage(bytes, type = Object.keys(SIGNATURES).find((t) => looksLike(bytes, t))) {
+  if (!type || !SIGNATURES[type] || !looksLike(bytes, type)) return null;
   return new Blob([bytes], { type });
+}
+
+function looksLike(bytes, type) {
+  if (!SIGNATURES[type].some((sig) => sig.every((b, i) => bytes[i] === b))) return false;
+  return type !== 'image/webp' || String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
 }
 
 // New ids for everything, with the binder, cards and things pointing at each other again.
 // Cards the binder shows outside its pockets (on a journal page, in the cover window or in a
 // sleeve) get pockets of their own on a new page at the end, as every card lives in a pocket.
-function renumber(binder, cardList, merchList) {
+//
+// keep: true keeps the ids (and times) that look right, for a binder shared with friends
+// (Together), where everyone's copy must use the same ids; binderId: the binder's id then.
+export function renumber(binder, cardList, merchList, { keep = false, binderId = null } = {}) {
   const now = Date.now();
+  const newId = (kind, old) => {
+    if (!keep) return makeId(kind);
+    if (typeof old === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(old)) return old;
+    return old === undefined && !['card', 'badge', 'polaroid', 'sleeve'].includes(kind) ? undefined : makeId(kind); // (no id stays no id)
+  };
+  const time = (thing, fallback) => (keep && Number.isFinite(thing.createdAt) ? thing.createdAt : fallback);
   const cardIds = new Map();
   const cards = {};
   cardList.forEach((card, i) => {
     if (!isPlainObject(card) || typeof card.id !== 'string' || !(card.front instanceof Blob)) return;
     if (cardIds.has(card.id)) return;
-    const id = makeId('card');
+    const id = newId('card', card.id);
     cardIds.set(card.id, id);
     // Re-cropping starts from the card itself (its original photo isn't in gifts)
-    cards[id] = { ...card, id, createdAt: now + i, source: card.front };
+    const source = keep && card.source instanceof Blob ? card.source : card.front;
+    cards[id] = { ...card, id, createdAt: time(card, now + i), source };
     if (!(cards[id].signature instanceof Blob)) delete cards[id].signature;
     if (isPlainObject(card.back)) cards[id].back = { ...card.back, text: cleanText(card.back.text, BACK_TEXT_MAX) };
   });
@@ -326,27 +344,34 @@ function renumber(binder, cardList, merchList) {
     if (!isPlainObject(thing) || typeof thing.id !== 'string' || !['badge', 'polaroid', 'sleeve'].includes(thing.kind)) return;
     if (merchIds.has(thing.id)) return;
     if (thing.kind === 'sleeve' ? !cardIds.has(thing.cardId) : !(thing.image instanceof Blob)) return;
-    const id = makeId(thing.kind);
+    const id = newId(thing.kind, thing.id);
     merchIds.set(thing.id, id);
-    merch[id] = { ...thing, id, createdAt: now + i };
+    merch[id] = { ...thing, id, createdAt: time(thing, now + i) };
     if (thing.kind === 'sleeve') merch[id].cardId = cardIds.get(thing.cardId);
   });
 
   const layout = LAYOUTS.includes(binder.layout) ? binder.layout : '2x2';
-  const stickers = (list) => (Array.isArray(list) ? list.filter(isPlainObject).map((s) => ({ ...s, id: makeId('sticker') })) : []);
+  const pocketed = new Set();
+  const stickers = (list) => (Array.isArray(list) ? list.filter(isPlainObject).map((s) => ({ ...s, id: newId('sticker', s.id) })) : []);
   const pages = (Array.isArray(binder.pages) ? binder.pages : []).filter(isPlainObject).map((page) => {
     if (page.kind === 'journal') {
       const items = (Array.isArray(page.items) ? page.items : []).filter(isPlainObject).flatMap((item) => {
-        if (item.kind === 'card') return cardIds.has(item.cardId) ? [{ ...item, id: makeId('item'), cardId: cardIds.get(item.cardId) }] : [];
-        if (item.kind === 'merch') return merchIds.has(item.merchId) ? [{ ...item, id: makeId('item'), merchId: merchIds.get(item.merchId) }] : [];
+        const id = newId('item', item.id);
+        if (item.kind === 'card') return cardIds.has(item.cardId) ? [{ ...item, id, cardId: cardIds.get(item.cardId) }] : [];
+        if (item.kind === 'merch') return merchIds.has(item.merchId) ? [{ ...item, id, merchId: merchIds.get(item.merchId) }] : [];
         if (item.kind === 'image' && !(item.image instanceof Blob)) return [];
-        if (item.kind === 'text') return [{ ...item, id: makeId('item'), text: cleanText(item.text, JOURNAL_TEXT_MAX) }];
-        return [{ ...item, id: makeId('item') }];
+        if (item.kind === 'text') return [{ ...item, id, text: cleanText(item.text, JOURNAL_TEXT_MAX) }];
+        return [{ ...item, id }];
       });
-      return { ...page, id: makeId('page'), kind: 'journal', items };
+      return { ...page, id: newId('page', page.id), kind: 'journal', items };
     }
-    const slots = emptySlots(layout).map((_, i) => cardIds.get(Array.isArray(page.slots) ? page.slots[i] : null) ?? null);
-    return { id: makeId('page'), slots };
+    const slots = emptySlots(layout).map((_, i) => {
+      const id = cardIds.get(Array.isArray(page.slots) ? page.slots[i] : null) ?? null;
+      if (!id || pocketed.has(id)) return null; // a card is in one pocket only
+      pocketed.add(id);
+      return id;
+    });
+    return { id: newId('page', page.id), slots };
   });
 
   const cover = isPlainObject(binder.cover) ? { ...binder.cover } : undefined;
@@ -362,8 +387,8 @@ function renumber(binder, cardList, merchList) {
   }
 
   const made = {
-    id: makeId('binder'),
-    name: cleanText(binder.name, BINDER_NAME_MAX) || 'A gift',
+    id: binderId ?? makeId('binder'),
+    name: cleanText(binder.name, BINDER_NAME_MAX) || (keep ? 'Shared binder' : 'A gift'),
     coverColor: typeof binder.coverColor === 'string' ? binder.coverColor : '#f2b8cc',
     layout,
     pages: pages.length ? pages : [{ id: makeId('page'), slots: emptySlots(layout) }],
@@ -372,7 +397,9 @@ function renumber(binder, cardList, merchList) {
   if (cover) made.cover = cover;
 
   // Every card in a pocket: cards shown only elsewhere get new pages of pockets at the end
-  // (the empty pockets your friend left stay empty)
+  // (the empty pockets your friend left stay empty). Not for a shared binder: a card shown
+  // on its journal page may live in a pocket of another binder of yours.
+  if (keep) return { binder: made, cards, merch };
   const inPockets = new Set(made.pages.flatMap((page) => page.slots ?? []));
   const extra = Object.keys(cards).filter((id) => !inPockets.has(id));
   const perPage = emptySlots(layout).length;

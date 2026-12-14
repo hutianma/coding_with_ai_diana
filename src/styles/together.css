@@ -1,0 +1,84 @@
+/* ---------- Together: share, invite, join (M15) ---------- */
+
+/* A small sheet (not full screen, even on phones) */
+.together-sheet {
+  width: min(100vw - 24px, 440px);
+}
+
+@media (max-width: 700px) {
+  .together-sheet {
+    width: 100vw;
+  }
+}
+
+.together-sheet__body {
+  display: grid;
+  gap: 14px;
+  padding: 8px 18px 4px;
+  overflow-y: auto;
+}
+
+.together-sheet__intro {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.together-sheet__body .workshop__hint { line-height: 1.45; }
+
+.together-sheet__copy { justify-self: start; }
+.together-sheet__copy[hidden] { display: none; }
+
+.together-sheet__status {
+  margin: 8px 18px 0;
+  font-size: 0.9rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.together-sheet .workshop__error { margin: 8px 18px 0; }
+.together-sheet .workshop__footer [hidden] { display: none; }
+
+/* 🤝 Share sits next to 🎁 Gift on the shelf */
+.shelf-view__start {
+  display: flex;
+  gap: 6px;
+}
+
+/* On a shared binder's cover, above where a gift tag would go */
+.shelf__shared-tag { bottom: 17%; }
+
+/* A short message at the bottom of the screen */
+.together-toast {
+  position: fixed;
+  z-index: 1000;
+  left: 50%;
+  bottom: calc(18px + var(--safe-bottom, 0px));
+  max-width: min(90vw, 420px);
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 14px;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: #fff;
+  background: rgba(40, 25, 35, 0.9);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  transform: translateX(-50%);
+}
+
+.together-toast[hidden] { display: none; }
+
+.shelf-view__start .shelf-view__gift { white-space: nowrap; }
+
+/* Narrow phones: only the icons (the words stay for VoiceOver) */
+@media (max-width: 480px) {
+  .shelf-view__start { gap: 4px; }
+  .shelf-view__start .shelf-view__gift { padding: 8px; }
+  .shelf-view__start .shelf-view__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

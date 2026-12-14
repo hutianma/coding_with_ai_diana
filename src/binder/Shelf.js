@@ -13,7 +13,8 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // current: the binder to start at. onOpen(binder): open it. onNew(): make a new binder.
 // fadeIn: fade the shelf in. onTheme(): choose the app's theme (a button at the top).
 // onGift(binder): send or open a gift (a button at the top; binder: the one in the middle).
-export function mountShelf(root, { binders, cards, current = null, onOpen, onNew, onTheme = null, onGift = null, fadeIn = true }) {
+// onTogether(binder): share it with friends, invite… (a button at the top, like onGift).
+export function mountShelf(root, { binders, cards, current = null, onOpen, onNew, onTheme = null, onGift = null, onTogether = null, fadeIn = true }) {
   const view = document.createElement('div');
   view.className = fadeIn ? 'shelf-view' : 'shelf-view shelf-view--still';
   view.innerHTML = `
@@ -48,9 +49,17 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     const giftBtn = document.createElement('button');
     giftBtn.type = 'button';
     giftBtn.className = 'shelf-view__gift';
-    giftBtn.textContent = '🎁 Gift';
+    giftBtn.innerHTML = '<span aria-hidden="true">🎁</span> <span class="shelf-view__label">Gift</span>'; // (narrow phones: only 🎁)
     giftBtn.addEventListener('click', () => onGift(binders[centered] ?? null)); // null: the New binder space
     view.querySelector('.shelf-view__start').append(giftBtn);
+  }
+  if (onTogether) {
+    const togetherBtn = document.createElement('button');
+    togetherBtn.type = 'button';
+    togetherBtn.className = 'shelf-view__gift shelf-view__together';
+    togetherBtn.innerHTML = '<span aria-hidden="true">🤝</span> <span class="shelf-view__label">Share</span>';
+    togetherBtn.addEventListener('click', () => onTogether(binders[centered] ?? null));
+    view.querySelector('.shelf-view__start').append(togetherBtn);
   }
   const track = view.querySelector('.shelf__track');
   const label = view.querySelector('.page-nav__label');
@@ -78,6 +87,12 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
       const tag = document.createElement('span');
       tag.className = 'shelf__gift-tag';
       tag.textContent = binder.gift.from ? `🎁 From ${binder.gift.from}` : '🎁 Gift'; // plain text
+      cover.append(tag);
+    }
+    if (binder.shared) {
+      const tag = document.createElement('span');
+      tag.className = 'shelf__gift-tag shelf__shared-tag';
+      tag.textContent = '🤝 Shared';
       cover.append(tag);
     }
     const color = coverOf(binder).color;
@@ -268,7 +283,9 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     label.textContent = binder ? `${centered + 1} of ${binders.length}` : 'New binder';
     captionName.textContent = binder ? binder.name : ''; // plain text, never HTML
     const from = binder?.gift ? ` · ${binder.gift.from ? `a gift from ${binder.gift.from}` : 'a gift'}` : '';
-    captionCount.textContent = binder ? plural(countCards(binder), 'card') + from : '';
+    const friends = (binder?.shared?.members ?? []).filter((m) => m.id !== binder.shared.meId).map((m) => m.name);
+    const shared = binder?.shared ? ` · ${friends.length ? `shared with ${friends.join(', ')}` : 'shared'}` : '';
+    captionCount.textContent = binder ? plural(countCards(binder), 'card') + from + shared : '';
     prevBtn.disabled = centered === 0;
     nextBtn.disabled = centered === slots.length - 1;
     slots.forEach((slot, i) => {

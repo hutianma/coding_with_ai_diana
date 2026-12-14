@@ -17,6 +17,9 @@ import { openItaBagWorkshop } from './merch/ItaBagWorkshop.js';
 import { openGiftWorkshop } from './gift/GiftWorkshop.js';
 import { openGiftFromFile, openGiftFromLink, inWeChat } from './gift/Unboxing.js';
 import { readGiftLink } from './gift/giftCloud.js';
+import { cloudReady } from './cloud.js';
+import { watchShared } from './together/sync.js';
+import { openShareSheet, openInviteSheet, openJoinSheet, readJoinLink, leaveOrStop, showToast, MAX_PEOPLE } from './together/Together.js';
 import { countCards } from './binder/layout.js';
 import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
 import { lightsMessage, openLightsMessage } from './decor/christmas.js';
@@ -67,6 +70,7 @@ async function start() {
     } catch { /* try again next time */ }
   }
   let view = null; // the open binder, or the bookshelf
+  let onShelf = false;
   let showingSamples = false; // the sample binder is shown (you haven't made anything yet)
 
   // Open a binder (and remember it, to open it next time)
@@ -74,12 +78,14 @@ async function start() {
     binder = chosen;
     remember('binder', binder.id);
     show(page, fadeIn);
+    if (binder.shared) together.syncNow(binder); // see what friends added
   }
 
   // Draw the open binder. Until you've made something (a card, a journal page or a second
   // binder), show the sample cards with a hint.
   function show(page, fadeIn = false) {
     view?.destroy();
+    onShelf = false;
     const hasCards = Object.keys(cards).length > 0 || binders.length > 1 || binders.some((b) => b.pages.some(isJournal));
     showingSamples = !hasCards;
     let notice = null;
@@ -119,7 +125,79 @@ async function start() {
 
   function showBookshelf() {
     view?.destroy();
-    view = mountShelf(app, { binders, cards, current: binder, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme, onGift: chooseGift });
+    view = mountShelf(app, { binders, cards, current: binder, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme, onGift: chooseGift, onTogether: cloudReady() ? chooseTogether : null });
+    onShelf = true;
+  }
+
+  // ---------- Together (binders shared with friends) ----------
+
+  const ctx = { binders, cards, merch };
+  const together = watchShared({
+    ctx,
+    current: () => (onShelf ? null : binder),
+    onChanged: (changed) => {
+      if (onShelf) showBookshelf();
+      else if (changed === binder) show(view?.page ?? 0);
+    },
+    onEnded: (ended, why) => {
+      showToast(why === 'signed-out'
+        ? `This phone had to sign in again, so “${ended.name}” isn't shared with you here any more. Your copy stays; ask your friend for a new invite.`
+        : `“${ended.name}” isn't shared any more. Your copy stays here.`);
+      if (onShelf) showBookshelf();
+    },
+    onError: (failed, err) => showToast(`Couldn't sync “${failed.name}”. ${err.message ?? ''} It tries again later.`.trim()),
+  });
+
+  // 🤝 Share on the shelf: share the binder in the middle, or invite, sync, leave
+  function chooseTogether(middle) {
+    if (!middle) {
+      openChoiceMenu({ title: 'Together', options: [{ value: 'share', label: 'Share a binder with friends', note: 'choose a binder first', disabled: true }], onChoose: () => {} });
+      return;
+    }
+    const shared = middle.shared;
+    if (!shared) {
+      openChoiceMenu({
+        title: 'Together',
+        options: [{ value: 'share', label: `Share “${middle.name}” with friends`, note: `fill it together, up to ${MAX_PEOPLE} people` }],
+        onChoose: () => openShareSheet({ binder: middle, ctx, onShared: () => showBookshelf() }),
+      });
+      return;
+    }
+    const people = shared.members?.length || 1;
+    const others = (shared.members ?? []).filter((m) => m.id !== shared.meId).map((m) => m.name);
+    openChoiceMenu({
+      title: `Together: “${middle.name}”`,
+      options: [
+        { value: 'invite', label: 'Invite a friend', note: `${people} of ${MAX_PEOPLE} people`, disabled: people >= MAX_PEOPLE },
+        { value: 'sync', label: 'Sync now', note: others.length ? `with ${others.join(', ')}` : 'nobody else has joined yet' },
+        shared.owner
+          ? { value: 'leave', label: 'Stop sharing', note: 'everyone keeps their own copy' }
+          : { value: 'leave', label: 'Leave', note: 'you keep your own copy' },
+      ],
+      onChoose: async (choice) => {
+        if (choice === 'invite') openInviteSheet({ binder: middle });
+        else if (choice === 'sync') {
+          showToast('Syncing…');
+          const result = await together.syncNow(middle);
+          if (result && !result.ended) showToast(result.changed ? 'Synced: your friends\' changes are here.' : 'Synced: everything is up to date.');
+          if (onShelf) showBookshelf();
+        } else if (await leaveOrStop(middle)) {
+          showToast(shared.owner ? `“${middle.name}” isn't shared any more.` : `You left “${middle.name}”. Your copy stays here.`);
+          if (onShelf) showBookshelf();
+        }
+      },
+    });
+  }
+
+  // An invite link (…#join=…): join the binder, then open it
+  function joinFromLink(code) {
+    openJoinSheet(code, {
+      ctx,
+      onJoined: (joined) => {
+        openBinder(joined);
+        showToast(`You joined “${joined.name}”!`);
+      },
+    });
   }
 
   // Choose the look of the app (Daily, Christmas…). In Daily, also your own background; at
@@ -176,11 +254,14 @@ async function start() {
   // A gift link (…#gift=…) opens the gift. The "#…" is taken out of the address first, so
   // reloading doesn't open it again (tapping the link does). Not in WeChat: there, "Open in
   // Safari" takes the address as it is, and must still carry the gift.
+  // An invite link (#join=…) works the same way.
   function openGiftInLink() {
     const link = readGiftLink();
-    if (!link) return;
+    const code = link ? null : readJoinLink();
+    if (!link && code === null) return;
     if (!inWeChat()) history.replaceState(null, '', location.pathname + location.search);
-    openGiftFromLink(link, { onKeep: keepGift });
+    if (link) openGiftFromLink(link, { onKeep: keepGift });
+    else joinFromLink(code);
   }
   addEventListener('hashchange', openGiftInLink); // a link tapped while the app is open
 
@@ -200,7 +281,9 @@ async function start() {
 
   // Delete the open binder: its cards move to another binder (the first one left)
   async function removeBinder() {
-    const keepIn = binders.find((b) => b !== binder);
+    if (binder.shared) throw new Error('It\'s shared with friends: leave it or stop sharing first (🤝 Share on the shelf).');
+    // (not into a binder shared with friends, if there's another)
+    const keepIn = binders.find((b) => b !== binder && !b.shared) ?? binders.find((b) => b !== binder);
     await deleteBinder(binder, keepIn);
     // Let go of the images on its cover and journal pages (they went with it)
     const journalItems = binder.pages.filter(isJournal).flatMap((page) => page.items);

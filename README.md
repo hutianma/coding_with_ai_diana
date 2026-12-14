@@ -97,7 +97,8 @@ Making things *with* and *for* a friend: a shared journal for the two of you, or
 |---|---|---|---|
 | **M13: Gift** | 🎁 Gift on the shelf wraps one binder as a gift file (its cards, journal pages and the merch on them, photos included): To, From, a short message, wrapping paper and ribbon. Tap Wrap gift, then Send gift to share it with the phone's share sheet (AirDrop, WeChat as a *file*, email…). Cards' bigger original photos stay at home, so gifts stay small (60 MB at most). Your friend opens it with ＋ New → Open a gift, unwraps it (the bow comes undone, the lid lifts, the binder rises out with your note) and keeps it on their shelf, theirs to edit ("🎁 From …"). No server: photos go only from your phone to theirs. Damaged or unsafe files are refused. | A friend unwraps a binder you made | ✅ Done |
 | **M14: Gift links** | Send a gift as a link instead of a file: Wrap gift locks the gift on your phone (a new key for every gift) and uploads only the locked bytes; Send link / Copy link shares a link your friend just taps, even in WeChat, to unwrap the gift. The key is only in the link (after the "#", never sent to any server), so nobody else, us included, can see the photos. Links work for 30 days, then the gift is deleted. "Save as file instead" still works. | A friend taps a link in WeChat and unwraps the gift | ✅ Done |
-| **M15: Together** | Sign in with an email link; invite a friend to a binder; both of you edit it and see each other's changes; what each of you added has your own color. Photos in a shared binder are uploaded privately: only its members can see them, and they can be deleted completely. | Two phones decorate one binder | ⬜ |
+| **M15: Together, part 1** | 🤝 Share on the shelf shares a binder with up to 5 friends: your name and color (no email or password: each phone signs in by itself), then Invite sends a link (works for 7 days) your friend taps to join. Everyone's changes (cards, journal pages, cover, stickers) reach the others when they open the binder, come back to the app or tap Sync now, and a moment after their own changes. If two people change the same thing, the last one to sync wins; pages are merged one by one. Photos are uploaded privately: only the binder's members can see them. Leave (a friend) or Stop sharing (the owner: the binder and its photos are deleted from the server); everyone keeps their own copy. | Two phones decorate one binder | ✅ Done |
+| **M15: Together, part 2** | Changes appear live, without syncing; what each of you added has your own color ("Added by Mina"); who's in the binder; a clear note when you're offline. | You see a friend's card appear | ⬜ |
 | **M16: Photos shortcut** | A free iOS Shortcut, "Make a photocard": in Photos, Share → Make a photocard crops the photo to 55:85, rounds the corners, adds a border and saves it back to Photos. Shared with an iCloud link (no App Store, nothing to pay). | Make a card from Photos without opening the app | ⬜ |
 | **Later** | Seeing each other's fingers move live · notes on a page · a WeChat mini program, if links aren't enough for friends in China | — | ⬜ |
 
@@ -108,7 +109,7 @@ Decided with Diana in December 2026:
 - **No native iPhone app for now:** sharing one with friends or on the App Store costs $99 a year (and the China App Store needs a filing). Not a WeChat mini program either (it would mean rewriting the app).
 - **Friends in mainland China and abroad:** the github.io link can be slow or blocked in mainland China. If that becomes a problem, we'll move to an address that works well there.
 - **Gifts are links** (M14), so a friend just taps them in a chat; a gift file still works as a backup. (A WeChat mini program would mean rewriting the app and registering it in China, so not for now.)
-- **Backend (from M14):** [Supabase](https://supabase.com) on its free tier (1 GB of storage): first only a store for locked gifts (`supabase/gift-links.sql`); accounts, a database and live updates come with M15.
+- **Backend (from M14):** [Supabase](https://supabase.com) on its free tier (1 GB of storage): a store for locked gifts (`supabase/gift-links.sql`), and from M15 sign-ins, shared binders and their private photos (`supabase/together.sql`).
 
 ### How we'll know Phase 1 works
 1. **Diana uses it herself for two weeks.** Does she keep coming back?
@@ -129,6 +130,7 @@ Decided with Diana in December 2026:
 | Export | `<canvas>` for images; `MediaRecorder` for page-flip videos | Works in the browser |
 | Hosting | GitHub Pages | Free; every merge to `main` goes live |
 | Gift links | Supabase Storage + Web Crypto (AES-GCM) | Free tier; gifts are locked on the phone, the key stays in the link |
+| Together | Supabase anonymous sign-in, Postgres with row level security, private Storage bucket; plain `fetch`, no Supabase library | Only a binder's members can see it; nothing to install or build |
 
 ### Page turning (built in M2–M3)
 - The binder is a stack of **leaves** (sheets), each with a front and back face, rotating around the spine with CSS `rotateY` (`src/binder/PageFlip.js`).
@@ -193,6 +195,12 @@ Binder {
   layout: "2x2" | "3x3"
   pages: { id: string, slots: (CardId | null)[] }[]
   gift?: { from: string, to: string, message: string, wrap: { color, pattern, ribbon }, receivedAt: Date }  // M13: a binder you were given
+  shared?: {               // M15: shared with friends
+    id: uuid               // the binder on the server (each phone's copy keeps its own local id)
+    owner: boolean, meId: uuid, members: { id, name, color }[]
+    version: number        // the server's design version when we last matched
+    base: { docKey, items: { id: hash } }   // what the server had then (to tell whose change is whose)
+  }
 }
 
 GiftFile {                 // M13: one JSON file, the gift itself
@@ -206,6 +214,13 @@ GiftLink                   // M14: https://…/coding_with_ai_diana/#gift=<name>
   name: 22 random letters  // the locked gift in Supabase Storage (bucket "gifts")
   key: AES-GCM key         // only in the link, never on the server
   expires: seconds, base 36 (30 days)
+
+Shared binder on the server (M15, supabase/together.sql)
+  together_binders: id, owner, data (name, cover, layout, pages), version
+  together_members: binder_id, user_id, name, color          // at most 6
+  together_items:   binder_id, id, kind ("card" | "merch"), data, hash
+  together_invites: code (22 random letters), binder_id, expires (7 days)
+  pictures:         { $photo: "<binder id>/<sha-256>" } in the private "together" bucket
 
 CoverDesign {
   material: "leather" | "glitter" | "clear" | "pastel"
@@ -260,7 +275,7 @@ These need accounts, a backend and content moderation, so they're deliberately o
 
 - **Your photos stay on your device.** Phase 1 has no accounts and no uploads.
 - **Gift links (M14):** a gift is locked on your phone before it's uploaded, and the key is only in the link (after the "#", which browsers never send to a server). The server keeps only the locked bytes, can't list or show them to anyone, and deletes them after 30 days. Whoever has the link can open the gift, so send it only to your friend.
-- **Phase 2 (M15):** photos are uploaded only when you put them in a binder shared with friends. They're private to that binder's members (never public or searchable), and removing them or the binder deletes them from the server. A gift file (M13) goes straight from your phone to your friend's, through no server of ours.
+- **Together (M15):** photos are uploaded only when you share a binder with friends (the app asks first). They're private to that binder's members (never public or searchable). Photos nothing uses any more are deleted from the server within a day; when the owner stops sharing, the binder and all its photos are deleted straight away. Cards' bigger original photos are never uploaded. A gift file (M13) goes straight from your phone to your friend's, through no server of ours.
 - The app is for **personal use**. When you share exports, respect photographers', artists' and agencies' rights, as fans already do when posting their collections.
 - **The repo only contains placeholder art**: no real people's photos and no copyrighted images or music.
 - Anything public in later phases will need upload rules, reporting and moderation first.

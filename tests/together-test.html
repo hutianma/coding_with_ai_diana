@@ -1,0 +1,333 @@
+<!--
+  Automated Together tests (M15): merging designs, two copies of a shared binder keeping in
+  step (changes on both sides, the same card changed on both, deleting, a race for the design,
+  bad data from the server, stopping sharing), and in the app with two pretend phones: share a
+  binder, invite, join from the link, a friend's new card arriving, Sync now, leaving.
+  Uses a pretend server (tests/fakeSupabase.js), never the real one.
+  Run:  python3 -m http.server 8765   (from the project folder)
+  Open: http://localhost:8765/tests/together-test.html  → every line should say PASS.
+  (It needs real time: page turns must finish. Headless --virtual-time-budget doesn't work here.)
+-->
+<!doctype html><meta charset="utf-8"><body>
+<h1>Together tests</h1>
+<!-- All on screen at once (a browser pauses animations in frames it can't see) -->
+<iframe id="u" style="position:fixed;left:0;top:0;width:200px;height:200px;border:0;opacity:0.3"></iframe>
+<iframe id="a" style="position:fixed;left:0;top:0;width:390px;height:844px;border:0"></iframe>
+<iframe id="b" style="position:fixed;left:200px;top:0;width:390px;height:844px;border:0"></iframe>
+<pre id="out" style="margin-top:860px">running…</pre>
+<script type="module">
+import { createServer, URL_BASE } from './fakeSupabase.js';
+
+const out = document.getElementById('out');
+const results = [];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const check = (name, ok, extra = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : '  ← ' + extra}`);
+async function until(test, ms = 8000) {
+  for (let t = 0; t < ms; t += 50) { if (await test()) return true; await wait(50); }
+  return false;
+}
+function load(id, src) {
+  const frame = document.getElementById(id);
+  return new Promise((resolve) => {
+    frame.onload = () => resolve(frame.contentWindow);
+    frame.src = src;
+  });
+}
+function png(hue, W) {
+  const c = W.document.createElement('canvas'); c.width = 30; c.height = 40;
+  const g = c.getContext('2d'); g.fillStyle = `hsl(${hue} 80% 50%)`; g.fillRect(0, 0, 30, 40);
+  const raw = atob(c.toDataURL('image/png').split(',')[1]);
+  return new W.Blob([Uint8Array.from(raw, (ch) => ch.charCodeAt(0))], { type: 'image/png' });
+}
+
+try {
+  const server = createServer();
+
+  // ---------- Merging, and two copies keeping in step (one sign-in, two copies) ----------
+  const U = await load('u', '/index.html?memory&demo');
+  const imp = (path) => U.eval(`import('${path}')`);
+  const [cloud, api, sync, layout] = await Promise.all([imp('/src/cloud.js'), imp('/src/together/api.js'), imp('/src/together/sync.js'), imp('/src/binder/layout.js')]);
+  cloud.setCloud({ url: URL_BASE, anonKey: 'sb_publishable_test' });
+  server.install(U);
+
+  check('the same data gives the same fingerprint, whatever order its keys are in', sync.canon({ b: 1, a: [{ d: 2, c: 3 }] }) === sync.canon({ a: [{ c: 3, d: 2 }], b: 1 }));
+  const P = (id, x) => ({ id, slots: [x, null, null, null] });
+  const base = { name: 'A', pages: [P('p1', 'c1'), P('p2', null), P('p3', null)] };
+  const merged = sync.mergeDoc(base,
+    { name: 'Mine', pages: [P('p1', 'c1'), P('p2', 'c2'), P('pm', 'c4'), P('p3', null)] },
+    { name: 'A', cover: { color: '#fff' }, pages: [P('p1', 'c3'), P('pt', 'c5'), P('p2', null)] });
+  check('merging: each side\'s changes are kept (my name, their cover)', merged.name === 'Mine' && merged.cover?.color === '#fff');
+  check('merging: pages changed on one side take that side; new pages from both stay; a page they deleted goes',
+    merged.pages.map((p) => `${p.id}:${p.slots[0]}`).join(' ') === 'p1:c3 pt:c5 p2:c2 pm:c4', merged.pages.map((p) => `${p.id}:${p.slots[0]}`).join(' '));
+  const clash = sync.mergeDoc(base, { ...base, pages: [P('p1', 'mine'), base.pages[1], base.pages[2]] }, { ...base, pages: [P('p1', 'theirs'), base.pages[1], base.pages[2]] });
+  check('merging: the same page changed on both sides: mine wins', clash.pages[0].slots[0] === 'mine');
+
+  const card = (id, hue, extra = {}) => ({ id, front: png(hue, U), source: png(hue + 1, U), back: { color: '#ffffff', pattern: 'plain', text: '' }, finish: 'matte', crop: { zoom: 1, x: 0, y: 0 }, tags: [], createdAt: hue, ...extra });
+  const newCopy = (bid, sharedId, fresh) => ({
+    id: bid, name: 'Ours', coverColor: '#f2b8cc', layout: '2x2', createdAt: 1,
+    pages: [{ id: `${bid}-p`, slots: layout.emptySlots('2x2') }],
+    shared: { id: sharedId, owner: false, version: 0, base: fresh ? null : { docKey: '{}', items: {} }, members: [] },
+  });
+  const sharedId = crypto.randomUUID();
+  await api.setMe({ name: 'Diana', color: '#f08aa8' });
+  await api.shareBinder(sharedId);
+  const one = { binders: [], cards: {}, merch: {} };
+  const b1 = newCopy('bind-1', sharedId, false);
+  b1.pages[0].slots = ['card-a', 'card-b', null, null];
+  one.binders.push(b1);
+  one.cards['card-a'] = card('card-a', 10);
+  one.cards['card-b'] = card('card-b', 40);
+  await sync.syncBinder(b1, one);
+  const sItems = server.itemsOf(sharedId);
+  check('sharing sends the design and the cards (without the bigger original photos)', server.db.binders.get(sharedId).data.name === 'Ours' && sItems.length === 2 && sItems.every((i) => !('source' in i.data) && i.data.front?.$photo));
+  check('photos go to the binder\'s private folder, once each', server.photos.size === 2 && [...server.photos.keys()].every((p) => p.startsWith(`${sharedId}/`)));
+
+  const two = { binders: [], cards: {}, merch: {} };
+  const b2 = newCopy('bind-2', sharedId, true);
+  two.binders.push(b2);
+  const r2 = await sync.syncBinder(b2, two, { fresh: true });
+  check('a new copy gets everything (same ids, real pictures)', r2.changed && b2.name === 'Ours' && b2.pages[0].slots.join() === 'card-a,card-b,,' && two.cards['card-a']?.front instanceof U.Blob && two.cards['card-a'].front.size > 0);
+  check('…and its own copy keeps its own id', b2.id === 'bind-2');
+
+  // Both change different things
+  b1.name = 'Our binder';
+  b1.pages.push({ id: 'pg-new1', slots: ['card-c', null, null, null] });
+  one.cards['card-c'] = card('card-c', 80);
+  b2.pages.splice(1, 0, { id: 'jr-1', kind: 'journal', paper: 'dots', items: [{ id: 'it-1', kind: 'text', text: 'hello', x: 0.5, y: 0.5, scale: 1, rotation: 0 }, { id: 'it-2', kind: 'card', cardId: 'card-a', x: 0.3, y: 0.3, scale: 1, rotation: 0 }] });
+  b2.pages[0].slots[2] = 'card-d';
+  two.cards['card-d'] = card('card-d', 120);
+  await sync.syncBinder(b1, one);
+  await sync.syncBinder(b2, two);
+  await sync.syncBinder(b1, one);
+  const key = async (b, c) => { const s = await sync.snapshot(b, c.cards, c.merch, sharedId); return `${s.docKey}|${[...s.items.values()].map((i) => i.hash).sort()}`; };
+  check('changes made on both sides end up on both', b2.name === 'Our binder' && b1.pages.some((p) => p.id === 'jr-1') && b1.pages[0].slots.includes('card-d') && b2.pages.some((p) => p.id === 'pg-new1') && one.cards['card-d'] && two.cards['card-c']);
+  check('…and both copies are the same', await key(b1, one) === await key(b2, two));
+  const version = server.db.binders.get(sharedId).version;
+  const quiet = await sync.syncBinder(b2, two);
+  check('syncing again changes nothing (no going back and forth)', !quiet.changed && server.db.binders.get(sharedId).version === version && !(await sync.hasLocalChanges(b1, one)) && !(await sync.hasLocalChanges(b2, two)));
+
+  // The same card changed on both sides: the one who syncs last wins
+  one.cards['card-a'] = { ...one.cards['card-a'], back: { ...one.cards['card-a'].back, text: 'from one' } };
+  two.cards['card-a'] = { ...two.cards['card-a'], back: { ...two.cards['card-a'].back, text: 'from two' } };
+  await sync.syncBinder(b1, one);
+  await sync.syncBinder(b2, two);
+  await sync.syncBinder(b1, one);
+  check('the same card changed on both sides: the last one synced wins, on both', one.cards['card-a'].back.text === 'from two' && two.cards['card-a'].back.text === 'from two');
+
+  // Taking a card out
+  b2.pages[0].slots[1] = null;
+  delete two.cards['card-b'];
+  await sync.syncBinder(b2, two);
+  await sync.syncBinder(b1, one);
+  check('a card a friend took out goes from your copy too', !one.cards['card-b'] && !b1.pages.some((p) => p.slots?.includes('card-b')) && !server.itemsOf(sharedId).some((i) => i.id === 'card-b'));
+
+  // A race: someone saves the design between fetching and saving
+  b1.name = 'Name from one';
+  server.beforePatch = (row) => { row.data = { ...row.data, coverColor: '#123456' }; row.version += 1; };
+  await sync.syncBinder(b1, one);
+  check('when someone else saved the design meanwhile, both changes are kept', server.db.binders.get(sharedId).data.name === 'Name from one' && server.db.binders.get(sharedId).data.coverColor === '#123456' && b1.coverColor === '#123456');
+
+  // Bad data from the server isn't taken
+  server.db.items.get(sharedId).set('card-x', { id: 'card-x', kind: 'card', hash: 'zzz', data: { id: 'card-x', front: { $photo: `${sharedId}/${'0'.repeat(64)}` }, finish: '<img src=x onerror=alert(1)>' } });
+  server.db.items.get(sharedId).set('card-y', { id: 'card-y', kind: 'card', hash: 'yyy', data: { id: 'card-y', front: { $photo: 'someone-else/photo' } } });
+  await sync.syncBinder(b2, two);
+  check('things with unsafe settings, or pictures from elsewhere, aren\'t taken', !two.cards['card-x'] && !two.cards['card-y']);
+  check('…but they aren\'t deleted from the server for the others either', server.itemsOf(sharedId).some((i) => i.id === 'card-x') && server.itemsOf(sharedId).some((i) => i.id === 'card-y'));
+  server.db.items.get(sharedId).delete('card-x');
+  server.db.items.get(sharedId).delete('card-y');
+
+  // A photo that can't be fetched right now (too many requests): try again later, delete nothing
+  b1.pages[0].slots[1] = 'card-e';
+  one.cards['card-e'] = card('card-e', 160);
+  await sync.syncBinder(b1, one);
+  server.onPhotoGet = () => 429;
+  let busyErr = null;
+  try { await sync.syncBinder(b2, two); } catch (err) { busyErr = err; }
+  server.onPhotoGet = null;
+  check('a photo the server won\'t give right now: the sync stops (and tries later), nothing is deleted', busyErr && !two.cards['card-e'] && server.itemsOf(sharedId).some((i) => i.id === 'card-e'), busyErr?.message);
+  await sync.syncBinder(b2, two);
+  check('…and the next sync gets it', two.cards['card-e']?.front instanceof U.Blob);
+
+  // Changing something while a sync is going on: it isn't lost
+  b1.pages[0].slots[3] = 'card-f';
+  one.cards['card-f'] = card('card-f', 200);
+  await sync.syncBinder(b1, one);
+  server.onPhotoGet = () => { server.onPhotoGet = null; b2.name = 'Changed during the sync'; };
+  await sync.syncBinder(b2, two);
+  check('a change made while syncing isn\'t lost (it\'s sent too)', b2.name === 'Changed during the sync' && server.db.binders.get(sharedId).data.name === 'Changed during the sync' && two.cards['card-f']);
+  await sync.syncBinder(b1, one);
+
+  // The same page changed on both sides, with a new card from the other side: it gets a pocket
+  const pageOne = b1.pages.find((p) => p.slots && p.id === 'pg-new1');
+  pageOne.slots[1] = 'card-g';
+  one.cards['card-g'] = card('card-g', 240);
+  b2.pages.find((p) => p.id === 'pg-new1').slots[2] = 'card-c';
+  b2.pages.find((p) => p.id === 'pg-new1').slots[0] = null;
+  await sync.syncBinder(b1, one);
+  await sync.syncBinder(b2, two);
+  await sync.syncBinder(b1, one);
+  const pocketed = (b) => b.pages.some((p) => p.slots?.includes('card-g'));
+  check('a friend\'s new card on a page you both changed isn\'t lost: it gets a pocket on both', pocketed(b1) && pocketed(b2) && two.cards['card-g'] && server.itemsOf(sharedId).some((i) => i.id === 'card-g'));
+  check('…and the copies match again', await key(b1, one) === await key(b2, two));
+
+  // Badges keep the photo they were made from (for editing them)
+  one.merch['badge-1'] = { id: 'badge-1', kind: 'badge', image: png(30, U), source: png(31, U), crop: { zoom: 1, x: 0, y: 0 }, fill: 'none', rim: '#ffffff', seed: 1, createdAt: 5 };
+  b1.pages.find((p) => p.id === 'jr-1').items.push({ id: 'it-3', kind: 'merch', merchId: 'badge-1', x: 0.6, y: 0.6, scale: 1, rotation: 0 });
+  await sync.syncBinder(b1, one);
+  await sync.syncBinder(b2, two);
+  check('a badge arrives with the photo it was made from', two.merch['badge-1']?.source instanceof U.Blob && two.merch['badge-1'].source.size > 0);
+
+  // Offline: says so, and nothing is lost
+  b2.name = 'Offline name';
+  server.offline = true;
+  let offlineErr = null;
+  try { await sync.syncBinder(b2, two); } catch (err) { offlineErr = err; }
+  server.offline = false;
+  check('offline, syncing says so (and your change waits)', offlineErr?.offline && /internet connection/.test(offlineErr.message) && await sync.hasLocalChanges(b2, two));
+  await sync.syncBinder(b2, two);
+  check('…and goes once you\'re back online', server.db.binders.get(sharedId).data.name === 'Offline name');
+
+  // Stopping sharing
+  await api.stopSharing(sharedId);
+  check('stopping sharing deletes the binder and its photos from the server', !server.db.binders.has(sharedId) && ![...server.photos.keys()].some((p) => p.startsWith(sharedId)));
+  const ended = await sync.syncBinder(b1, one);
+  check('after it stops being shared, your copy stays as a normal binder', ended.ended === true && !b1.shared && one.cards['card-a'] && b1.pages.length > 1);
+
+  // This phone had to sign in again (as someone new): it says so
+  const otherId = crypto.randomUUID();
+  await api.shareBinder(otherId);
+  const b3 = newCopy('bind-3', otherId, false);
+  const three = { binders: [b3], cards: {}, merch: {} };
+  await sync.syncBinder(b3, three);
+  api.signOut();
+  const lost = await sync.syncBinder(b3, three);
+  check('if this phone had to sign in again, it says so (not just "not shared")', lost.ended === 'signed-out' && !b3.shared);
+
+  // ---------- In the app: two phones ----------
+  const errs = [];
+  const startPhone = async (id) => {
+    const W = await load(id, '/index.html?memory');
+    W.alert = (m) => { errs.push('alert: ' + m); };
+    W.addEventListener('error', (e) => errs.push(e.message));
+    W.addEventListener('unhandledrejection', (e) => errs.push('rejection: ' + (e.reason?.stack ?? e.reason)));
+    W.confirm = () => true;
+    await until(() => W.document.querySelector('.book'), 20000);
+    (await W.eval("import('/src/cloud.js')")).setCloud({ url: URL_BASE, anonKey: 'sb_publishable_test' });
+    server.install(W);
+    return W;
+  };
+  const A = await startPhone('a');
+  const docA = A.document;
+  const open = (d, sel) => d.querySelector(sel);
+  const sheet = (d) => d.querySelector('dialog.together-sheet[open]');
+  const menu = (d) => d.querySelector('dialog.make-menu[open]');
+  const toast = (d) => d.querySelector('.together-toast:not([hidden])')?.textContent ?? '';
+
+  async function makeCard(W, hue) {
+    const d = W.document;
+    d.querySelector('[data-action="new"]').click(); d.querySelector('[data-make="card"]').click();
+    await until(() => d.querySelector('input.photo-picker'));
+    const input = d.querySelector('input.photo-picker');
+    const dt = new W.DataTransfer();
+    dt.items.add(new W.File([png(hue, W)], 'p.png', { type: 'image/png' }));
+    input.files = dt.files;
+    input.dispatchEvent(new W.Event('change'));
+    await until(() => d.querySelector('.crop__img')?.naturalWidth > 0);
+    for (let i = 0; i < 3; i++) { d.querySelector('dialog[open] .workshop__primary').click(); await wait(400); }
+    await until(() => !d.querySelector('dialog[open]'));
+  }
+  async function toShelf(W) {
+    const d = W.document;
+    for (let i = 0; i < 8 && d.querySelector('.toolbar__shelf')?.hidden; i++) { d.querySelector('[data-dir="prev"]')?.click(); await wait(600); }
+    await until(() => !d.querySelector('.toolbar__shelf')?.hidden, 5000);
+    d.querySelector('.toolbar__shelf').click();
+    await until(() => d.querySelector('.shelf-view'));
+  }
+
+  await makeCard(A, 200);
+  await toShelf(A);
+  const shareBtn = open(docA, '.shelf-view__together');
+  check('the shelf has a 🤝 Share button', shareBtn?.textContent === '🤝 Share', errs.join(' ;; '));
+  shareBtn.click(); await wait(50);
+  menu(docA).querySelector('[data-make="share"]').click();
+  await until(() => sheet(docA));
+  check('sharing says the photos are uploaded privately, only for the people you invite', /privately: only the people you invite/.test(sheet(docA).textContent));
+  check('the share sheet fits a phone screen', sheet(docA).scrollWidth <= sheet(docA).clientWidth + 1);
+  sheet(docA).querySelector('.workshop__primary').click(); await wait(50);
+  check('you need a name first', /Write your name/.test(sheet(docA).querySelector('.workshop__error').textContent));
+  sheet(docA).querySelector('[name="name"]').value = 'Diana';
+  sheet(docA).querySelector('input[name="color"][value="#a68ae0"]').click();
+  sheet(docA).querySelector('.workshop__primary').click();
+  await until(() => sheet(docA)?.querySelector('.workshop__title').textContent === 'Invite a friend', 10000);
+  const sharedA = [...server.db.binders.values()].find((b) => b.data.name === 'My Photocards');
+  check('Share puts the binder on the server, with you in it', sharedA && server.members(sharedA.id).length === 1 && server.members(sharedA.id)[0].name === 'Diana' && server.members(sharedA.id)[0].color === '#a68ae0' && server.itemsOf(sharedA.id).length === 1);
+
+  await until(() => /Ready!/.test(sheet(docA).textContent), 5000);
+  let invite = null;
+  A.navigator.share = async (d) => { invite = d; };
+  sheet(docA).querySelector('.workshop__primary').click();
+  await until(() => invite && !sheet(docA), 3000);
+  check('Send invite shares a #join link with a friendly line', /#join=[A-Za-z0-9_-]{22}$/.test(invite?.url ?? '') && /Diana invited you to fill “My Photocards” together/.test(invite.text), JSON.stringify(invite));
+  await until(() => open(docA, '.shelf__shared-tag'), 3000);
+  check('on the shelf it says it\'s shared', open(docA, '.shelf__shared-tag')?.textContent === '🤝 Shared' && /shared/.test(open(docA, '.shelf__count').textContent));
+
+  // The friend's phone
+  const B = await startPhone('b');
+  const docB = B.document;
+  B.location.hash = new URL(invite.url).hash;
+  await until(() => sheet(docB)?.querySelector('[name="name"]'), 8000);
+  check('the invite says who invited you to what', /Diana invited you to fill “My Photocards” together/.test(sheet(docB).textContent));
+  check('the address no longer has the invite in it', B.location.hash === '');
+  sheet(docB).querySelector('[name="name"]').value = 'Mina';
+  sheet(docB).querySelector('.workshop__primary').click();
+  await until(() => !sheet(docB) && docB.querySelector('.book'), 10000);
+  await wait(300);
+  const cardIdA = [...server.itemsOf(sharedA.id)][0].id;
+  check('joining opens the binder with your friend\'s card in it', /You joined “My Photocards”/.test(toast(docB)) && docB.querySelectorAll(`.book [data-card-id="${cardIdA}"], .book .card`).length > 0, toast(docB));
+  check('you\'re in it on the server', server.members(sharedA.id).map((m) => m.name).join() === 'Diana,Mina');
+
+  // The friend adds a card: it goes to the server by itself
+  await makeCard(B, 300);
+  await until(() => server.itemsOf(sharedA.id).length === 2, 8000);
+  check('a card your friend makes in it goes to the server by itself', server.itemsOf(sharedA.id).length === 2);
+
+  // Sync now on the first phone
+  open(docA, '.shelf-view__together').click(); await wait(50);
+  check('the menu for a shared binder: invite, sync now, stop sharing', ['invite', 'sync', 'leave'].every((v) => menu(docA).querySelector(`[data-make="${v}"]`)) && /Stop sharing/.test(menu(docA).textContent));
+  menu(docA).querySelector('[data-make="sync"]').click();
+  await until(() => /Synced/.test(toast(docA)), 8000);
+  check('Sync now brings your friend\'s card', /friends' changes are here/.test(toast(docA)) && /2 cards/.test(open(docA, '.shelf__count').textContent) && /shared with Mina/.test(open(docA, '.shelf__count').textContent), `${toast(docA)} / ${open(docA, '.shelf__count')?.textContent}`);
+
+  // Can't delete a shared binder by accident; the friend can leave
+  await toShelf(B);
+  docB.querySelector('.shelf-view__together').click(); await wait(50);
+  check('a friend\'s menu says Leave (you keep your own copy)', /Leave/.test(menu(docB).textContent) && /you keep your own copy/.test(menu(docB).textContent));
+  menu(docB).querySelector('[data-make="leave"]').click();
+  await until(() => /You left/.test(toast(docB)), 5000);
+  check('leaving takes you off the server, and your copy stays (not shared)', server.members(sharedA.id).length === 1 && !docB.querySelector('.shelf__shared-tag') && /2 cards/.test(docB.querySelector('.shelf__count').textContent));
+
+  // In WeChat: the join sheet says to open it in Safari
+  open(docA, '.shelf-view__together').click(); await wait(50);
+  menu(docA).querySelector('[data-make="invite"]').click();
+  await until(() => /Ready!/.test(sheet(docA)?.textContent ?? ''), 5000);
+  sheet(docA).querySelector('.together-sheet__cancel').click();
+  const code = [...server.db.invites.keys()].pop();
+  Object.defineProperty(B.navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone) MicroMessenger/8.0.50', configurable: true });
+  B.location.hash = `#join=${code}`;
+  await until(() => sheet(docB)?.querySelector('[name="name"]'), 8000);
+  check('in WeChat, joining says to open it in Safari first', /Open in Safari/.test(sheet(docB).querySelector('.unboxing__tip')?.textContent ?? ''));
+  check('…and the invite stays in the address for Safari', B.location.hash === `#join=${code}`);
+  sheet(docB).querySelector('.together-sheet__cancel').click();
+
+  // A broken invite
+  B.location.hash = '#join=short';
+  await until(() => /incomplete/.test(sheet(docB)?.textContent ?? ''), 5000);
+  check('a broken invite link says so', /incomplete/.test(sheet(docB)?.textContent ?? ''));
+  sheet(docB)?.querySelector('.together-sheet__cancel').click();
+  check('no test talked to the real server', server.realCalls.length === 0, server.realCalls.join(' '));
+  check('nothing went wrong in the app', errs.length === 0, errs.join(' ;; '));
+} catch (e) {
+  results.push('ERROR ' + e.stack);
+}
+out.textContent = results.join('\n');
+</script>

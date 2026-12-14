@@ -1,0 +1,308 @@
+// Talking to our Supabase project for Together (supabase/together.sql): signing in, the
+// shared binders' tables, and their private photos.
+//
+// Each phone signs in on its own, without email or password (an "anonymous" sign-in): the
+// sign-in is kept on this phone. Your name and color are what your friends see.
+import { cloud, cloudReady } from '../cloud.js';
+import { remember, recall } from '../storage/db.js';
+
+const BUCKET = 'together';
+const TIMEOUT_MS = 30000;
+
+export class TogetherError extends Error {
+  constructor(message, { status = 0, offline = false, body = '' } = {}) {
+    super(message);
+    this.name = 'TogetherError';
+    this.status = status;
+    this.offline = offline;
+    this.body = body; // what the server said
+  }
+}
+
+const OFFLINE = 'Couldn\'t reach the server. Check your internet connection and try again.';
+
+// ---------- You ----------
+
+export const MEMBER_COLORS = [
+  { value: '#f08aa8', name: 'Pink' },
+  { value: '#a68ae0', name: 'Lilac' },
+  { value: '#6fb6e0', name: 'Sky' },
+  { value: '#5fbf8f', name: 'Mint' },
+  { value: '#e8b33c', name: 'Butter' },
+  { value: '#e05a6d', name: 'Cherry' },
+  { value: '#7d4e6d', name: 'Plum' },
+  { value: '#8a8f99', name: 'Gray' },
+];
+export const NAME_MAX = 40;
+
+let myName = null; // (kept here too, for ?memory, where remember/recall do nothing)
+let myColor = null;
+
+// Your name and color ({ name: '' } until you've chosen one)
+export function me() {
+  const name = myName ?? recall('togetherName') ?? '';
+  const saved = myColor ?? recall('togetherColor');
+  const color = MEMBER_COLORS.some((c) => c.value === saved) ? saved : MEMBER_COLORS[0].value;
+  return { name, color, id: session?.user?.id ?? null };
+}
+
+export function setMe({ name, color }) {
+  myName = cleanName(name);
+  myColor = MEMBER_COLORS.some((c) => c.value === color) ? color : MEMBER_COLORS[0].value;
+  remember('togetherName', myName);
+  remember('togetherColor', myColor);
+}
+
+// eslint-disable-next-line no-control-regex
+export const cleanName = (text) => String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, NAME_MAX);
+
+// ---------- Signing in ----------
+
+let session = null; // { access_token, refresh_token, expires_at (seconds), user: { id } }
+let signingIn = null;
+
+function loadSession() {
+  if (session) return session;
+  try {
+    session = JSON.parse(recall('togetherSession') ?? 'null');
+  } catch {
+    session = null;
+  }
+  return session;
+}
+
+function keepSession(next) {
+  session = {
+    access_token: next.access_token,
+    refresh_token: next.refresh_token,
+    expires_at: next.expires_at ?? Math.floor(Date.now() / 1000) + (next.expires_in ?? 3600),
+    user: { id: next.user?.id },
+  };
+  remember('togetherSession', JSON.stringify(session));
+}
+
+// For tests: forget the sign-in
+export function signOut() {
+  session = null;
+  myName = null;
+  myColor = null;
+}
+
+export const myId = () => loadSession()?.user?.id ?? null;
+
+// Make sure this phone is signed in (signing in the first time). Resolves to your user id.
+export function signIn() {
+  signingIn ??= doSignIn().finally(() => { signingIn = null; });
+  return signingIn;
+}
+
+async function doSignIn() {
+  if (!cloudReady()) throw new TogetherError('Together isn\'t set up in this version of the app.');
+  let current = loadSession();
+  if (!(current?.expires_at > Date.now() / 1000 + 60)) {
+    // Another tab (or the home-screen app) may have renewed it already: use that one
+    const saved = recall('togetherSession');
+    if (saved) {
+      try { current = session = JSON.parse(saved); } catch { /* keep ours */ }
+    }
+  }
+  if (current?.access_token && current.expires_at > Date.now() / 1000 + 60) return current.user.id;
+  if (current?.refresh_token) {
+    const response = await authCall('token?grant_type=refresh_token', { refresh_token: current.refresh_token });
+    if (response.ok) {
+      keepSession(await response.json());
+      return session.user.id;
+    }
+    if (response.status >= 500) throw new TogetherError('The server isn\'t answering right now. Try again in a moment.', { status: response.status });
+    // The sign-in can't be renewed (e.g. it was removed): start a new one below
+  }
+  const response = await authCall('signup', { data: {} });
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    if (/anonymous/i.test(text)) throw new TogetherError('Together isn\'t switched on on the server yet.', { status: response.status });
+    if (response.status === 429) throw new TogetherError('Too many sign-ins from this network. Try again in an hour.', { status: 429 });
+    throw new TogetherError(`Couldn't sign in (${response.status}). Try again in a moment.`, { status: response.status });
+  }
+  keepSession(await response.json());
+  return session.user.id;
+}
+
+async function authCall(path, body) {
+  try {
+    return await timed(fetch(`${cloud().url}/auth/v1/${path}`, {
+      method: 'POST',
+      headers: { apikey: cloud().anonKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }));
+  } catch {
+    throw new TogetherError(OFFLINE, { offline: true });
+  }
+}
+
+function timed(promise) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('timed out')), TIMEOUT_MS)),
+  ]);
+}
+
+// ---------- Requests ----------
+
+// A request to the server, signed in. path: after the project address, e.g. '/rest/v1/…'.
+// Resolves to the Response (ok), or throws a TogetherError.
+async function call(path, { method = 'GET', body, headers = {}, raw = false } = {}, retried = false) {
+  await signIn();
+  let response;
+  try {
+    response = await timed(fetch(`${cloud().url}${path}`, {
+      method,
+      cache: 'no-store',
+      headers: {
+        apikey: cloud().anonKey,
+        Authorization: `Bearer ${session.access_token}`,
+        ...(body !== undefined && !raw ? { 'Content-Type': 'application/json' } : {}),
+        ...headers,
+      },
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+    }));
+  } catch {
+    throw new TogetherError(OFFLINE, { offline: true });
+  }
+  if (response.status === 401 && !retried) {
+    session.expires_at = 0; // renew the sign-in and try once more
+    return call(path, { method, body, headers, raw }, true);
+  }
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new TogetherError(serverMessage(text) ?? `Something went wrong on the server (${response.status}). Try again in a moment.`, { status: response.status, body: text });
+  }
+  return response;
+}
+
+// The messages our database functions raise are written for people: pass them on
+function serverMessage(text) {
+  try {
+    const message = JSON.parse(text)?.message;
+    return /^(This invite has expired|This binder is full|You can share at most)/.test(message ?? '') ? message : null;
+  } catch {
+    return null;
+  }
+}
+
+const table = (name, query = '') => `/rest/v1/${name}${query ? `?${query}` : ''}`;
+const eq = (value) => `eq.${encodeURIComponent(value)}`;
+
+export async function rpc(name, args) {
+  const response = await call(`/rest/v1/rpc/${name}`, { method: 'POST', body: args });
+  return response.json();
+}
+
+// ---------- Shared binders ----------
+
+// Share a binder: it's made on the server with you as its owner. Resolves to its id.
+export async function shareBinder(id) {
+  const { name, color } = me();
+  return rpc('together_share', { p_id: id, p_name: name, p_color: color });
+}
+
+// The binder's design, things and members: { data, version, items: [{ id, kind, data, hash }],
+// members: [{ user_id, name, color }] }, or null if it isn't shared with you (any more)
+export async function fetchBinder(id) {
+  const [rows, items, members] = await Promise.all([
+    call(table('together_binders', `id=${eq(id)}&select=data,version,owner`)).then((r) => r.json()),
+    call(table('together_items', `binder_id=${eq(id)}&select=id,kind,data,hash,added_by`)).then((r) => r.json()),
+    call(table('together_members', `binder_id=${eq(id)}&select=user_id,name,color&order=joined_at`)).then((r) => r.json()),
+  ]);
+  if (!rows.length) return null;
+  return { ...rows[0], items, members };
+}
+
+// Save the binder's design, if nobody else changed it since `version`. Resolves to the new
+// version, or null if someone else did (then fetch it again and merge).
+export async function saveDesign(id, data, version) {
+  const response = await call(table('together_binders', `id=${eq(id)}&version=${eq(version)}&select=version`), {
+    method: 'PATCH',
+    body: { data, version: version + 1 },
+    headers: { Prefer: 'return=representation' },
+  });
+  const rows = await response.json();
+  return rows.length ? rows[0].version : null;
+}
+
+export async function saveItems(id, items) {
+  if (!items.length) return;
+  await call(table('together_items', 'on_conflict=binder_id,id'), {
+    method: 'POST',
+    body: items.map((item) => ({ binder_id: id, id: item.id, kind: item.kind, data: item.data, hash: item.hash })),
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+  });
+}
+
+export async function removeItems(id, ids) {
+  for (let i = 0; i < ids.length; i += 50) {
+    const list = ids.slice(i, i + 50).map((x) => `"${x}"`).join(',');
+    await call(table('together_items', `binder_id=${eq(id)}&id=in.(${encodeURIComponent(list)})`), { method: 'DELETE' });
+  }
+}
+
+export async function makeInvite(id, code) {
+  await call(table('together_invites'), { method: 'POST', body: { code, binder_id: id }, headers: { Prefer: 'return=minimal' } });
+}
+
+// What an invite is for: { binder_name, from_name, members, full_up }, or null if it expired
+export async function inviteInfo(code) {
+  const rows = await rpc('together_invite_info', { p_code: code });
+  return rows[0] ?? null;
+}
+
+// Join with an invite. Resolves to the binder's id.
+export async function join(code) {
+  const { name, color } = me();
+  return rpc('together_join', { p_code: code, p_name: name, p_color: color });
+}
+
+export async function leave(id) {
+  await call(table('together_members', `binder_id=${eq(id)}&user_id=${eq(myId())}`), { method: 'DELETE' });
+}
+
+// Stop sharing (the owner): its photos, then the binder (with its things and members)
+export async function stopSharing(id) {
+  const names = await listPhotos(id);
+  for (let i = 0; i < names.length; i += 100) {
+    await call(`/storage/v1/object/${BUCKET}`, { method: 'DELETE', body: { prefixes: names.slice(i, i + 100) } });
+  }
+  await call(table('together_binders', `id=${eq(id)}`), { method: 'DELETE' });
+}
+
+// ---------- Photos ----------
+
+// Upload a photo to the binder's folder (path: '<binder id>/<sha-256>'). A photo that's
+// already there counts as uploaded.
+export async function uploadPhoto(path, blob) {
+  try {
+    await call(`/storage/v1/object/${BUCKET}/${path}`, {
+      method: 'POST',
+      body: blob,
+      raw: true,
+      headers: { 'Content-Type': blob.type || 'application/octet-stream', 'x-upsert': 'false' },
+    });
+  } catch (err) {
+    if (err.status === 409 || (err.status === 400 && /exists|duplicate/i.test(err.body))) return;
+    throw err;
+  }
+}
+
+export async function downloadPhoto(path) {
+  const response = await call(`/storage/v1/object/authenticated/${BUCKET}/${path}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+async function listPhotos(id) {
+  const names = [];
+  for (let offset = 0; ; offset += 1000) {
+    const response = await call(`/storage/v1/object/list/${BUCKET}`, { method: 'POST', body: { prefix: id, limit: 1000, offset } });
+    const list = await response.json();
+    names.push(...list.filter((f) => f.name).map((f) => `${id}/${f.name}`));
+    if (list.length < 1000) return names;
+  }
+}
