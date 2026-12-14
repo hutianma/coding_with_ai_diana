@@ -10,7 +10,7 @@ import { decorateCover } from '../binder/CoverDesign.js';
 import { countCards, plural } from '../binder/layout.js';
 import { remember, recall } from '../storage/db.js';
 import { lockGift } from './giftCrypto.js';
-import { cloudReady, uploadGift, giftLink, LINK_DAYS } from './giftCloud.js';
+import { cloudReady, uploadGift, giftLink, LINK_DAYS, LINK_MAX_BYTES } from './giftCloud.js';
 
 const swatches = (name, list) => list.map((c) => `
   <label class="swatch" style="--swatch:${c.value}">
@@ -174,11 +174,14 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
   }
 
   let busy = false;
+  let uploading = null; // an AbortController while uploading (Cancel stops it)
+  const fieldEls = dialog.querySelectorAll('.cover-editor__controls input, .cover-editor__controls textarea');
   const setBusy = (value) => {
     busy = value;
     dialog.classList.toggle('is-busy', value);
     sendBtn.disabled = value || Boolean(problem);
-    cancelBtn.disabled = value;
+    cancelBtn.disabled = value && !uploading;
+    fieldEls.forEach((el) => { el.disabled = value; }); // no changes while it's being wrapped
     copyBtn.disabled = value;
     fileBtn.disabled = value;
   };
@@ -266,16 +269,23 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
       }
       moreEl.hidden = false; // the file is there to send, even if the upload doesn't work
       copyBtn.hidden = true;
+      if (packed.size > LINK_MAX_BYTES) {
+        throw new Error(`This gift is too big to send as a link (${formatSize(packed.size)}; the most is ${formatSize(LINK_MAX_BYTES)}).`);
+      }
       showDone('Wrapped! Uploading…');
       const { locked, key } = await lockGift(packed);
+      uploading = new AbortController();
+      setBusy(true); // (Cancel works again: it stops the upload)
       const name = await uploadGift(locked, {
         onProgress: (part) => showDone(`Wrapped! Uploading… ${Math.round(part * 100)}%`),
+        signal: uploading.signal,
       });
       link = giftLink(name, key, Date.now() + LINK_DAYS * 24 * 60 * 60 * 1000);
       sendBtn.textContent = 'Send link';
       copyBtn.hidden = false;
       showDone(`Ready! Tap Send link to send it (the link works for ${LINK_DAYS} days).`);
     } catch (err) {
+      if (err.name === 'AbortError') return; // Cancel: the sheet is closing
       if (!packed) {
         showError(`Couldn't wrap the gift. ${err.message ?? ''}`.trim());
       } else {
@@ -284,6 +294,7 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
         showError(`${err.message ?? 'The upload didn\'t work.'} Tap Wrap gift to try again, or save it as a file.`);
       }
     } finally {
+      uploading = null;
       setBusy(false);
     }
   });
@@ -291,7 +302,14 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
   copyBtn.addEventListener('click', () => { if (link && !busy) copyLink(); });
   fileBtn.addEventListener('click', () => { if (packed && !busy) sendPackedFile(); });
 
-  const cancel = () => { if (!busy) close(); };
+  const cancel = () => {
+    if (uploading) {
+      uploading.abort();
+      close();
+    } else if (!busy) {
+      close();
+    }
+  };
   cancelBtn.addEventListener('click', cancel);
   $('.workshop__close').addEventListener('click', cancel);
   dialog.addEventListener('cancel', (event) => {

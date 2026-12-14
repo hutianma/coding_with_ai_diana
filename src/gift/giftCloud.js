@@ -9,6 +9,9 @@ import { GiftError } from './giftFile.js';
 import { randomId } from './giftCrypto.js';
 
 export const LINK_DAYS = 30;
+// Supabase's free plan takes files up to 50 MB; locking adds 32 bytes
+export const LINK_MAX_BYTES = 48 * 1024 * 1024;
+const UPLOAD_TIMEOUT_MS = 5 * 60 * 1000;
 const BUCKET = 'gifts';
 const NAME = /^[A-Za-z0-9_-]{22}$/;
 const KEY = /^[A-Za-z0-9_-]{43}$/;
@@ -44,13 +47,15 @@ export const linkLooksRight = (link) => NAME.test(link.name) && KEY.test(link.ke
 
 // ---------- Up and down ----------
 
-// Upload a locked gift. onProgress(fraction) while it goes. Resolves to its name.
-export function uploadGift(locked, { onProgress = () => {} } = {}) {
+// Upload a locked gift. onProgress(fraction) while it goes; signal: an AbortSignal to stop it.
+// Resolves to its name.
+export function uploadGift(locked, { onProgress = () => {}, signal = null } = {}) {
   if (!cloudReady()) return Promise.reject(new Error('Gift links aren\'t set up yet.'));
   const name = randomId(16);
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${settings.url}/storage/v1/object/${BUCKET}/${name}`);
+    xhr.timeout = UPLOAD_TIMEOUT_MS;
     xhr.setRequestHeader('apikey', settings.anonKey);
     xhr.setRequestHeader('Authorization', `Bearer ${settings.anonKey}`);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
@@ -58,11 +63,13 @@ export function uploadGift(locked, { onProgress = () => {} } = {}) {
     xhr.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(event.loaded / event.total); };
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) resolve(name);
-      else if (xhr.status === 413) reject(new Error('The gift is too big to upload.'));
+      else if (xhr.status === 413 || /too large|exceeded the maximum/i.test(xhr.responseText ?? '')) reject(new Error('The gift is too big to send as a link.'));
       else reject(new Error(`The upload didn't work (${xhr.status}). Try again in a moment.`));
     };
     xhr.onerror = () => reject(new Error('The upload didn\'t work. Check your internet connection and try again.'));
     xhr.ontimeout = xhr.onerror;
+    xhr.onabort = () => reject(new DOMException('Stopped', 'AbortError'));
+    signal?.addEventListener('abort', () => xhr.abort(), { once: true });
     xhr.send(locked);
   });
 }
