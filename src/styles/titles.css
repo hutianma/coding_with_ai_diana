@@ -218,9 +218,10 @@
 
 .cover-design__label--magazine > * { position: absolute; }
 
-/* The name and small line can be dragged to another spot (--mag-dx/--mag-dy: in cover widths) */
+/* The name can be dragged to another spot, and the small line under it with it
+   (--mag-dx/--mag-dy: in cover widths) */
 .cover-design__label--magazine > .cover-design__mast,
-.cover-design__label--magazine > .cover-design__issue {
+.cover-design__label--magazine > .cover-design__issue--follows {
   translate: calc(var(--mag-dx, 0) * 100cqi) calc(var(--mag-dy, 0) * 100cqi);
 }
 

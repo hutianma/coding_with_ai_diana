@@ -1,7 +1,7 @@
 // Design your binder's cover: start from a template if you like, then name and font,
 // material, color and pattern, a window with one of your cards, and stickers. A live preview at the top; Save keeps it, Cancel doesn't.
 import {
-  decorateCover, coverOf, placeTitle, placeMagazine, isMagazine, magazineLines,
+  decorateCover, coverOf, placeTitle, placeMagazine, magShiftOf, isMagazine, magazineLines,
   MATERIALS, COVER_COLORS, COVER_PATTERNS, FONTS, WINDOW_SHAPES, TITLE_SIZE, TITLE_STYLES, MAGAZINE_STYLES, LINE_MAX,
 } from './CoverDesign.js';
 import { COVER_TEMPLATES, templateCover } from './coverTemplates.js';
@@ -10,6 +10,7 @@ import { createStickerLayer } from '../decor/StickerLayer.js';
 import { createStickerPalette } from '../decor/stickerPalette.js';
 import { stickerImages } from '../decor/stickers.js';
 import { imageUrl, releaseImage } from '../cards/imageUrls.js';
+import { countCards, plural } from './layout.js';
 
 const NAME_MAX = 40;
 // The settings, in groups. On a phone they're tabs you swipe between, under the cover
@@ -36,6 +37,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     layout: binder.layout ?? '2x2',
     cover: { ...start, title: { ...start.title }, window: startWindow, stickers: start.stickers.map((s) => ({ ...s })) },
   };
+  const cardCount = plural(binder.pages ? countCards(binder) : 0, 'card');
   const startImages = new Set(stickerImages(start.stickers));
   const droppedImages = new Set(); // your own sticker images a template took off the cover
   // Templates (the Christmas ones first at Christmas)
@@ -172,36 +174,33 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     design.className = 'cover-editor__design';
     design.replaceChildren();
     // Stickers are drawn by the sticker layer on top, so they can be moved
-    decorateCover(design, { name: draft.name || ' ', createdAt: binder.createdAt, cover: { ...draft.cover, stickers: [] } }, cards);
-    // The title can be moved: dragged, or with the arrow keys (on a magazine: its name and small line)
+    // (with the card count, as on the binder, so a magazine's small line is as long as there)
+    decorateCover(design, { name: draft.name || ' ', createdAt: binder.createdAt, cover: { ...draft.cover, stickers: [] } }, cards, { count: cardCount });
+    // The title can be moved: dragged, or with the arrow keys (on a magazine: its name)
     const handle = titleHandle();
     handle.tabIndex = 0;
     handle.setAttribute('role', 'button');
     handle.setAttribute('aria-label', `${draft.name}. Title: drag, or use the arrow keys, to move it`);
+    moveTitle(0, 0); // a longer name or another style may have pushed it past an edge
   }
 
   // What you grab to move the title: the title, or on a magazine its name (the masthead)
   function titleHandle() {
     return isMagazine(draft.cover) ? design.querySelector('.cover-design__mast') : design.querySelector('.cover-design__label');
   }
-  // Where the title is drawn now (on a magazine: just the words of its name and small
-  // line, which move together, since their boxes can be as wide as the cover)
-  function titleBounds() {
-    if (!isMagazine(draft.cover)) return design.querySelector('.cover-design__label').getBoundingClientRect();
-    const rects = ['.cover-design__mast', '.cover-design__issue'].map((sel) => {
+  // The parts that move together, each as drawn now: the title; on a magazine its name and,
+  // where it sits under the name, the small line (just their words: their boxes can be as
+  // wide as the cover)
+  function titleParts() {
+    if (!isMagazine(draft.cover)) return [design.querySelector('.cover-design__label').getBoundingClientRect()];
+    return ['.cover-design__mast', '.cover-design__issue--follows'].map((sel) => {
       const el = design.querySelector(sel);
-      if (!el?.textContent.trim()) return null;
+      if (!el) return null;
       const range = document.createRange();
       range.selectNodeContents(el);
       const r = range.getBoundingClientRect();
       return r.width ? r : el.getBoundingClientRect();
-    }).filter(Boolean);
-    if (!rects.length) return design.querySelector('.cover-design__mast').getBoundingClientRect();
-    const left = Math.min(...rects.map((r) => r.left));
-    const top = Math.min(...rects.map((r) => r.top));
-    const right = Math.max(...rects.map((r) => r.right));
-    const bottom = Math.max(...rects.map((r) => r.bottom));
-    return { left, top, right, bottom, width: right - left, height: bottom - top };
+    }).filter((r) => r?.width);
   }
 
   // ---------- Moving the title ----------
@@ -211,10 +210,10 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
   let titleDrag = null;
   preview.addEventListener('pointerdown', (event) => {
     if (event.target.closest('.sticker')) return; // a sticker on top of the title is moved instead
-    const r = titleBounds();
     const slop = event.pointerType === 'mouse' ? 0 : SLOP;
-    if (event.clientX < r.left - slop || event.clientX > r.right + slop
-      || event.clientY < r.top - slop || event.clientY > r.bottom + slop) return;
+    const onTitle = titleParts().some((r) => event.clientX >= r.left - slop && event.clientX <= r.right + slop
+      && event.clientY >= r.top - slop && event.clientY <= r.bottom + slop);
+    if (!onTitle) return;
     event.stopPropagation();
     event.preventDefault();
     titleDrag = { id: event.pointerId, x: event.clientX, y: event.clientY };
@@ -247,18 +246,25 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     moveTitle(...moves[event.key]);
   });
 
-  // Move the title by part of the cover's width (dx) and height (dy), keeping all of it on the cover
+  // Move the title by part of the cover's width (dx) and height (dy), keeping all of it on
+  // the cover (if it's bigger than the cover one way, it's centred that way)
   function moveTitle(dx, dy) {
     const box = preview.getBoundingClientRect();
-    const r = titleBounds();
-    // How far it can go each way before an edge would leave the cover
-    const fx = Math.min(Math.max(dx * box.width, box.left - r.left), box.right - r.right);
-    const fy = Math.min(Math.max(dy * box.height, box.top - r.top), box.bottom - r.bottom);
+    const parts = titleParts();
+    if (!box.width || !parts.length) return; // not drawn yet
+    const limit = (want, lows, highs) => {
+      const low = Math.max(...lows); // how far it can go back before an edge leaves the cover
+      const high = Math.min(...highs); // and forward
+      return low > high ? (low + high) / 2 : Math.min(Math.max(want, low), high);
+    };
+    const fx = limit(dx * box.width, parts.map((r) => box.left - r.left), parts.map((r) => box.right - r.right));
+    const fy = limit(dy * box.height, parts.map((r) => box.top - r.top), parts.map((r) => box.bottom - r.bottom));
+    if (Math.abs(fx) < 0.01 && Math.abs(fy) < 0.01) return;
     if (isMagazine(draft.cover)) {
-      // A magazine's name and small line shift from where the style puts them (in cover widths)
-      const shift = draft.cover.magShift ?? { x: 0, y: 0 };
+      // A magazine's name moves from where the style puts it (in cover widths)
+      const shift = magShiftOf(draft.cover);
       draft.cover.magShift = { x: shift.x + fx / box.width, y: shift.y + fy / box.width };
-      placeMagazine(design.querySelector('.cover-design__label'), draft.cover.magShift);
+      placeMagazine(design.querySelector('.cover-design__label'), draft.cover);
       return;
     }
     const t = draft.cover.title;
@@ -318,6 +324,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
   $('input[name="title-size"]').addEventListener('input', (event) => {
     draft.cover.title.size = Number(event.target.value);
     placeTitle(design.querySelector('.cover-design__label'), draft.cover.title);
+    moveTitle(0, 0); // bigger: keep it on the cover
   });
 
   dialog.addEventListener('change', (event) => {
@@ -326,7 +333,11 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     if (name === 'font') draft.cover.font = value;
     if (name === 'material') { draft.cover.material = value; markPatternBox(); }
     if (name === 'pattern') draft.cover.pattern = value;
-    if (name === 'titleStyle') { draft.cover.titleStyle = value; showMagazineParts(); }
+    if (name === 'titleStyle') {
+      draft.cover.titleStyle = value;
+      delete draft.cover.magShift; // each magazine puts its name in its own spot: start there
+      showMagazineParts();
+    }
     if (name === 'color' || name === 'custom-color') {
       draft.cover.color = value;
       if (name === 'custom-color') dialog.querySelectorAll('input[name="color"]').forEach((i) => { i.checked = false; });
@@ -431,8 +442,14 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     });
     tabs[index].scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
+  // While a tapped tab's panel slides in, the panels passed on the way aren't marked
+  let goingTo = null;
+  let goingTimer = 0;
   function showPanel(index) {
     markTab(index);
+    goingTo = index;
+    clearTimeout(goingTimer);
+    goingTimer = setTimeout(() => { goingTo = null; }, 1000); // (in case the scroll never ends)
     const left = panels[index].getBoundingClientRect().left - controls.getBoundingClientRect().left + controls.scrollLeft;
     controls.scrollTo({ left, behavior: reduceMotion() ? 'auto' : 'smooth' });
   }
@@ -447,16 +464,36 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     tabs[index].focus();
     showPanel(index);
   });
-  // Swiping: mark the panel that's mostly in view
+  // Swiping: mark the panel that's mostly in view (a finger on the panels takes over from a tapped tab)
+  controls.addEventListener('pointerdown', () => { goingTo = null; });
   let scrollFrame = 0;
   controls.addEventListener('scroll', () => {
     cancelAnimationFrame(scrollFrame);
     scrollFrame = requestAnimationFrame(() => {
       if (!controls.clientWidth) return;
       const index = Math.min(panels.length - 1, Math.max(0, Math.round(controls.scrollLeft / controls.clientWidth)));
+      if (goingTo !== null) {
+        if (index === goingTo) goingTo = null; // arrived
+        return;
+      }
       if (tabs[index].getAttribute('aria-selected') !== 'true') markTab(index);
     });
   }, { passive: true });
+  // Tabs only on phones: on a bigger screen the groups are plain sections in one list
+  const phone = window.matchMedia('(max-width: 700px)');
+  function useTabs() {
+    panels.forEach((panel, i) => {
+      if (phone.matches) {
+        panel.setAttribute('role', 'tabpanel');
+        panel.setAttribute('aria-labelledby', tabs[i].id);
+      } else {
+        panel.removeAttribute('role');
+        panel.removeAttribute('aria-labelledby');
+      }
+    });
+  }
+  useTabs();
+  phone.addEventListener?.('change', useTabs);
 
   // ---------- Save / cancel ----------
   function showError(message) {
@@ -475,6 +512,8 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     const kept = new Set(stickerImages(saved ? draft.cover.stickers : start.stickers));
     const all = new Set([...startImages, ...droppedImages, ...stickerImages(draft.cover.stickers)]);
     for (const image of all) if (!kept.has(image)) releaseImage(image);
+    phone.removeEventListener?.('change', useTabs);
+    clearTimeout(goingTimer);
     dialog.close();
     dialog.remove();
   }
