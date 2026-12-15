@@ -239,6 +239,8 @@ try {
   check('opening it: the box flies there, drawn big (sharp), its label left behind, the open box unseen until then', !!boxCopy?.querySelector('.shelf__binder--box .box-face')
     && parseFloat(boxCopy.style.zoom) > 1.2 && !boxCopy.querySelector('.shelf__label') && doc.querySelector('.box-view').inert && doc.querySelector('.box-view').style.opacity === '0',
     `zoom ${boxCopy?.style.zoom}`);
+  const leftLabel = [...doc.querySelectorAll('.shelf-fly .shelf-view .shelf__slot > .shelf__label')].find((l) => l.parentElement.querySelector('.shelf__binder--box'));
+  check('…its label stays on the shelf\'s edge while it goes', !!leftLabel && win.getComputedStyle(leftLabel).visibility === 'visible');
   await until(() => !doc.querySelector('.shelf-fly'), 3000);
   check('…then it\'s put down: the box shows, closed', !doc.querySelector('.box-view').inert && doc.querySelector('.box-view').style.opacity === '' && !doc.querySelector('.box-scene.is-open'));
   doc.querySelector('.toolbar__edit').click();
