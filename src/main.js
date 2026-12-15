@@ -165,7 +165,6 @@ async function start() {
           await saveBinderDesign(binder, design);
           show(0);
         },
-        onDelete: binders.length > 1 ? removeBinder : null,
       }),
       onEditJournal: hasCards ? editJournal : null,
       onShelf: showBookshelf,
@@ -189,7 +188,7 @@ async function start() {
     view?.destroy();
     together.follow(null);
     shelfLater = false;
-    view = mountShelf(app, { binders, cards, current: binder, door: door === true, onIdle: () => { if (shelfLater && onShelf) showBookshelf(); }, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme, onGift: chooseGift, onTogether: cloudReady() ? chooseTogether : null });
+    view = mountShelf(app, { binders, cards, current: binder, door: door === true, onIdle: () => { if (shelfLater && onShelf) showBookshelf(); }, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme, onGift: chooseGift, onTogether: cloudReady() ? chooseTogether : null, onDelete: deleteFromShelf });
     onShelf = true;
   }
 
@@ -440,7 +439,6 @@ async function start() {
         await saveBinderDesign(binder, design);
         show(0);
       },
-      onDelete: removeBinder,
     });
   }
 
@@ -491,6 +489,33 @@ async function start() {
         show(1);
       },
     });
+  }
+
+  // 🗑 Delete under a binder or box on the shelf: ask first (one shared with friends: leave it,
+  // or stop sharing it, as well), then delete it and draw the warehouse again
+  async function deleteFromShelf(chosen) {
+    const box = isBox(chosen);
+    if (!box && !binders.some((b) => b !== chosen && isBook(b))) {
+      showToast('It\'s your only binder, and your cards live in binders: make another binder first.');
+      return;
+    }
+    const what = box
+      ? 'The cards and things in it aren\'t deleted: they stay in your binders and My stuff. Its letters are deleted.'
+      : 'Its photocards aren\'t deleted: they move to another binder. Its journal pages are deleted.';
+    /* eslint-disable no-alert */
+    if (chosen.shared) {
+      const how = chosen.shared.owner ? 'Stop sharing it with your friends (they keep their own copy)' : 'Leave it (your friends keep it)';
+      if (!(await leaveOrStop(chosen, `Delete “${chosen.name}” from this phone? ${how}. ${what}`))) return;
+    } else if (!confirm(`Delete the ${box ? 'box' : 'binder'} “${chosen.name}”? ${what}`)) return;
+    /* eslint-enable no-alert */
+    binder = chosen;
+    try {
+      await removeBinder();
+      showToast(`Deleted “${chosen.name}”.`);
+    } catch (err) {
+      showToast(`Couldn't delete it. ${err.message ?? ''}`.trim());
+      showBookshelf();
+    }
   }
 
   // Delete the open binder or box: its cards move to another binder (the first one left)
