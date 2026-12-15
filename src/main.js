@@ -27,6 +27,7 @@ import { openShareSheet, openInviteSheet, openJoinSheet, openMembersSheet, openP
 import { myId } from './together/api.js';
 import { countCards } from './binder/layout.js';
 import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
+import { useNoiseBitmaps } from './decor/noiseBitmaps.js';
 import { lightsMessage, openLightsMessage } from './decor/christmas.js';
 import { loadBackground, openBackgroundEditor, describeBackground } from './decor/background.js';
 import { startOfflineHelper, showInstallHint, openAppSheet } from './app/install.js';
@@ -52,6 +53,7 @@ if (params.has('demo')) {
 // On the Home Screen like an app: works offline, and a hint to add it (not in tests)
 startOfflineHelper();
 watchForUpdates(); // (only when deployed)
+useNoiseBitmaps(); // (textures as plain pictures: smoother when things grow or shrink)
 // (?fresh: just updated, see update.js. Not kept in the address.)
 if (params.has('fresh')) {
   const clean = new URLSearchParams(location.search);
