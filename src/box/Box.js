@@ -34,12 +34,13 @@ export function mountBox(root, box, { startOpen = false, toolbarEnd = null, noti
       <div class="box-scene">
         <div class="box-inside">
           <div class="box-floor"></div>
+          <span class="box-wall box-wall--top" aria-hidden="true"></span>
+          <span class="box-wall box-wall--left" aria-hidden="true"></span>
+          <span class="box-wall box-wall--right" aria-hidden="true"></span>
+          <span class="box-wall box-wall--bottom" aria-hidden="true"></span>
           <div class="box-letters"></div>
         </div>
-        <div class="box-flap box-flap--top" aria-hidden="true"><span class="box-flap__front"></span><span class="box-flap__back"></span></div>
-        <div class="box-flap box-flap--bottom" aria-hidden="true"><span class="box-flap__front"></span><span class="box-flap__back"></span></div>
-        <div class="box-flap box-flap--left" aria-hidden="true"><span class="box-flap__front"></span><span class="box-flap__back"></span></div>
-        <div class="box-flap box-flap--right" aria-hidden="true"><span class="box-flap__front"></span><span class="box-flap__back"></span></div>
+        ${['top', 'bottom', 'left', 'right'].map((side) => `<div class="box-flap box-flap--${side}" aria-hidden="true"><span class="box-flap__front"></span><span class="box-flap__back"></span><span class="box-flap__edge"></span></div>`).join('')}
         <span class="box-tear" aria-hidden="true"></span>
         <button class="box-seal" type="button"></button>
       </div>

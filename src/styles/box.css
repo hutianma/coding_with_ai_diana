@@ -198,24 +198,95 @@
 
 .box-scene.is-open { cursor: auto; touch-action: auto; }
 
-/* Inside: the walls (shaded) around the bottom */
+/* Inside: the bottom, with four sloping walls around it (lit from above: the far wall is the
+   brightest, the near one the darkest), and a soft shadow under the whole box */
 .box-inside {
+  --wall: calc(var(--box-w) * 0.06);
+  --card: var(--box-color, #c69a6b);
   position: absolute;
   inset: 0;
   border-radius: calc(var(--box-w) * 0.016);
   overflow: hidden;
-  background: color-mix(in srgb, var(--box-color, #c69a6b) 70%, #2a1a0a);
+  background: color-mix(in srgb, var(--card) 70%, #2a1a0a);
   box-shadow:
-    inset 0 0 0 calc(var(--box-w) * 0.03) color-mix(in srgb, var(--box-color, #c69a6b) 78%, #3a2410),
-    inset 0 calc(var(--box-w) * 0.04) calc(var(--box-w) * 0.08) rgba(0, 0, 0, 0.45);
+    0 1px 2px rgba(30, 15, 0, 0.3),
+    0 calc(var(--box-w) * 0.025) calc(var(--box-w) * 0.05) rgba(30, 15, 0, 0.22),
+    0 calc(var(--box-w) * 0.07) calc(var(--box-w) * 0.16) rgba(30, 15, 0, 0.2);
 }
 
 .box-floor {
   position: absolute;
-  inset: calc(var(--box-w) * 0.03);
+  inset: var(--wall);
   border-radius: 2px;
   overflow: hidden;
-  box-shadow: inset 0 calc(var(--box-w) * 0.03) calc(var(--box-w) * 0.06) rgba(40, 20, 0, 0.45);
+}
+
+/* Where the walls meet the bottom it's darker (most of all along the near wall) */
+.box-floor::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  box-shadow:
+    inset 0 calc(var(--box-w) * 0.012) calc(var(--box-w) * 0.03) rgba(40, 20, 0, 0.35),
+    inset 0 calc(var(--box-w) * -0.02) calc(var(--box-w) * 0.05) rgba(40, 20, 0, 0.4),
+    inset calc(var(--box-w) * 0.012) 0 calc(var(--box-w) * 0.03) rgba(40, 20, 0, 0.25),
+    inset calc(var(--box-w) * -0.012) 0 calc(var(--box-w) * 0.03) rgba(40, 20, 0, 0.3);
+}
+
+/* The walls: each a slope from the rim down to the bottom (a trapezoid), with flutes showing
+   faintly through the paper, and a light line along the rim */
+.box-wall {
+  position: absolute;
+  pointer-events: none;
+  background:
+    var(--noise-grain) 0 0 / 80px 80px,
+    linear-gradient(var(--fall, 180deg), color-mix(in srgb, var(--card) var(--lit), #fff6e8), color-mix(in srgb, var(--card) var(--lit), #1a0e04) 160%);
+  background-blend-mode: soft-light, normal;
+}
+
+.box-wall::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(var(--flutes, 90deg), rgba(0, 0, 0, 0.05) 0 1.5px, transparent 1.5px 5px);
+}
+
+.box-wall--top,
+.box-wall--bottom { left: 0; right: 0; height: var(--wall); }
+.box-wall--left,
+.box-wall--right { top: 0; bottom: 0; width: var(--wall); --flutes: 0deg; }
+
+.box-wall--top {
+  top: 0;
+  --lit: 96%;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--wall)) 100%, var(--wall) 100%);
+  box-shadow: inset 0 1.5px 0 rgba(255, 250, 240, 0.55);
+}
+
+.box-wall--bottom {
+  bottom: 0;
+  --lit: 62%;
+  --fall: 0deg;
+  clip-path: polygon(var(--wall) 0, calc(100% - var(--wall)) 0, 100% 100%, 0 100%);
+  box-shadow: inset 0 -1.5px 0 rgba(255, 250, 240, 0.25);
+}
+
+.box-wall--left {
+  left: 0;
+  --lit: 84%;
+  --fall: 90deg;
+  clip-path: polygon(0 0, 100% var(--wall), 100% calc(100% - var(--wall)), 0 100%);
+  box-shadow: inset 1.5px 0 0 rgba(255, 250, 240, 0.45);
+}
+
+.box-wall--right {
+  right: 0;
+  --lit: 74%;
+  --fall: 270deg;
+  clip-path: polygon(0 var(--wall), 100% 0, 100% 100%, 0 calc(100% - var(--wall)));
+  box-shadow: inset -1.5px 0 0 rgba(255, 250, 240, 0.35);
 }
 
 .box-floor .journal-surface__items { z-index: 0; }
@@ -251,14 +322,71 @@
   backface-visibility: hidden;
 }
 
-/* The inside of a flap: plain cardboard */
+/* The inside of a flap: plain cardboard, darker near the fold, a little scuffed at the corners.
+   Open, each flap catches the light differently (--lit). */
 .box-flap__back {
+  --lit: 1;
   transform: rotateY(180deg);
   background:
+    radial-gradient(circle at 0 0, rgba(255, 248, 235, 0.35), transparent 7%),
+    radial-gradient(circle at 100% 0, rgba(255, 248, 235, 0.3), transparent 6%),
+    radial-gradient(circle at 0 100%, rgba(255, 248, 235, 0.25), transparent 6%),
+    radial-gradient(circle at 100% 100%, rgba(255, 248, 235, 0.3), transparent 7%),
+    linear-gradient(var(--fold, 90deg), rgba(40, 20, 0, 0.28), transparent 35%),
     repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0 2px, transparent 2px 7px),
+    var(--noise-grain) 0 0 / 80px 80px,
     color-mix(in srgb, var(--box-color, #c69a6b) 80%, #fff3e0);
-  box-shadow: inset 0 0 12px rgba(60, 35, 10, 0.25);
+  background-blend-mode: normal, normal, normal, normal, normal, normal, soft-light, normal;
+  box-shadow: inset 0 0 12px rgba(60, 35, 10, 0.2);
+  filter: brightness(var(--lit));
 }
+
+.box-flap--left .box-flap__back { --lit: 0.94; --fold: 270deg; }
+.box-flap--right .box-flap__back { --lit: 1.05; --fold: 90deg; }
+.box-flap--top .box-flap__back { --lit: 1.08; --fold: 0deg; }
+.box-flap--bottom .box-flap__back { --lit: 0.86; --fold: 180deg; }
+
+/* The cut edge along a flap's free side: corrugated cardboard, two liners with the wavy
+   flute between them. It stands at right angles to the flap, so it shows once it's open. */
+.box-flap__edge {
+  --t: calc(var(--box-w) * 0.016);
+  position: absolute;
+  background:
+    linear-gradient(var(--across, 90deg), color-mix(in srgb, var(--box-color, #c69a6b) 70%, #fff) 0 16%, transparent 16% 84%, color-mix(in srgb, var(--box-color, #c69a6b) 75%, #fff) 84%),
+    radial-gradient(circle at var(--p1), color-mix(in srgb, var(--box-color, #c69a6b) 55%, #2a1a0a) 0 30%, transparent 33%) 0 0 / var(--wave),
+    radial-gradient(circle at var(--p2), color-mix(in srgb, var(--box-color, #c69a6b) 55%, #2a1a0a) 0 30%, transparent 33%) var(--shift) / var(--wave),
+    color-mix(in srgb, var(--box-color, #c69a6b) 88%, #fff3e0);
+}
+
+.box-flap--left .box-flap__edge,
+.box-flap--right .box-flap__edge {
+  top: 0;
+  bottom: 0;
+  width: var(--t);
+  --across: 90deg;
+  --wave: var(--t) calc(var(--t) * 1.2);
+  --p1: 32% 50%;
+  --p2: 68% 50%;
+  --shift: 0 calc(var(--t) * 0.6);
+}
+
+.box-flap--left .box-flap__edge { right: 0; transform-origin: 100% 50%; transform: rotateY(-90deg); }
+.box-flap--right .box-flap__edge { left: 0; transform-origin: 0 50%; transform: rotateY(90deg); }
+
+.box-flap--top .box-flap__edge,
+.box-flap--bottom .box-flap__edge {
+  left: 0;
+  right: 0;
+  height: var(--t);
+  --across: 180deg;
+  --wave: calc(var(--t) * 1.2) var(--t);
+  --p1: 50% 32%;
+  --p2: 50% 68%;
+  --shift: calc(var(--t) * 0.6) 0;
+}
+
+.box-flap--top .box-flap__edge { bottom: 0; transform-origin: 50% 100%; transform: rotateX(90deg); }
+.box-flap--bottom .box-flap__edge { top: 0; transform-origin: 50% 0; transform: rotateX(-90deg); }
 
 .box-flap--top,
 .box-flap--bottom {
