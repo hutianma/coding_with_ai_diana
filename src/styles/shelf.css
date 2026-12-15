@@ -388,6 +388,14 @@ body:has(.shelf-view) {
   overflow: hidden; /* (and nothing underneath can be tapped until it's there) */
 }
 
+/* …the open binder's background, coming over the warehouse */
+.shelf-fly__fade {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  opacity: 0;
+}
+
 /* ---------- A binder's spine ----------
    Its cover's color, rounded (lit in the middle, darker at the edges); a white label window
    with the name going up it and the number of cards; a metal-rimmed finger hole near the
