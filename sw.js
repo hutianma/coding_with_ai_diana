@@ -20,7 +20,9 @@ const FILES = [
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
   'src/app/install.js',
+  'src/app/links.js',
   'src/app/qr.js',
+  'src/app/update.js',
   'src/binder/Binder.js',
   'src/binder/CoverDesign.js',
   'src/binder/CoverEditor.js',
@@ -98,6 +100,7 @@ const FILES = [
   'src/together/api.js',
   'src/together/live.js',
   'src/together/sync.js',
+  'src/version.js',
   'src/workshop/Cropper.js',
   'src/workshop/MyCards.js',
   'src/workshop/SignaturePad.js',
@@ -158,7 +161,13 @@ async function getFile(event) {
 // Online: the newest file (and keep a copy). Offline or slow: the copy.
 async function networkFirst(event, key, { ignoreSearch = false } = {}) {
   const cache = await caches.open(CACHE);
-  const fromNetwork = fetch(event.request).then((response) => {
+  // Ask the server every time whether a file changed (not the browser's own copy, which
+  // GitHub lets it keep for 10 minutes): an update shows as soon as it's out. (A file that
+  // didn't change comes back as a tiny "not modified".)
+  const fresh = event.request.mode === 'navigate'
+    ? new Request(event.request.url, { cache: 'no-cache', credentials: 'same-origin' })
+    : new Request(event.request, { cache: 'no-cache' });
+  const fromNetwork = fetch(fresh).then((response) => {
     if (response.ok && response.type === 'basic') {
       const copy = response.clone();
       event.waitUntil(cache.put(key, copy).catch(() => {}));
