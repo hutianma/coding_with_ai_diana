@@ -1,19 +1,19 @@
 /* ---------- The little warehouse (Warehouse.js) ----------
    A wall of painted blocks (in your background color: themes.css), lit by a lamp from the
    top, with a steel rack: perforated posts, plywood boards on grey steel beams, and a label
-   for each thing in the beam's label strip. Binders stand facing you, boxes sit on the boards.
-   Warehouse.js puts each thing in a spot: --col (0–2) and --row (its shelf). */
+   for boxes in the beam's label strip. Binders stand side by side like books, spine out; boxes
+   sit facing you. Warehouse.js puts each thing in a spot: --x and --w (along the shelf, px) and
+   --row (its shelf), as many to a shelf as fit; it also sets the sizes below (--rack-w,
+   --book-h, --post, --inset). */
 
 .shelf-view {
-  /* The rack: three things to a shelf */
+  /* The rack (Warehouse.js sets these too, the same) */
   --rack-w: min(100vw - 20px, 540px);
   --post: 14px;
-  --cell-w: calc((var(--rack-w) - 2 * var(--post)) / 3);
-  --item-w: calc(var(--cell-w) * 0.7);
-  --item-h: calc(var(--item-w) * 1.45);
+  --book-h: calc(var(--rack-w) * 0.4); /* a binder standing up (Warehouse.js BOOK_H) */
   --beam-h: 22px;
   --deck-h: 9px; /* the board's top, seen from a little above */
-  --row-h: calc(var(--item-h) + var(--item-w) * 0.24 + 16px + var(--beam-h));
+  --row-h: calc(var(--book-h) * 1.2 + 14px + var(--beam-h));
   position: relative;
   width: 100%;
   /* Down to the bottom of the screen (the floor goes all the way); the room for a theme's
@@ -23,6 +23,7 @@
   align-self: end;
   margin-bottom: calc(-16px - var(--safe-bottom));
   --foot-h: 14px; /* the rack's feet, under the bottom shelf */
+  --rack-top: calc(var(--book-h) * 0.22); /* room above the top shelf (for a binder pulled out) */
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 8px 0;
@@ -119,9 +120,9 @@ body:has(.shelf-view) {
   position: relative;
   flex: none;
   width: var(--rack-w);
-  height: calc(var(--shelves, 2) * var(--row-h) + var(--foot-h));
+  height: calc(var(--shelves, 2) * var(--row-h) + var(--foot-h) + var(--rack-top));
   margin: auto auto 0; /* at the bottom: standing on the floor */
-  padding-top: 6px;
+  padding-top: var(--rack-top);
 }
 
 /* The two posts: steel, holes all the way up, lit from the left; they go down to the floor */
@@ -147,7 +148,7 @@ body:has(.shelf-view) {
 
 .rack__boards {
   position: absolute;
-  inset: 6px 0 var(--foot-h) 0;
+  inset: var(--rack-top) 0 var(--foot-h) 0;
   display: grid;
   grid-auto-rows: var(--row-h);
 }
@@ -190,21 +191,27 @@ body:has(.shelf-view) {
 .rack__things {
   position: absolute;
   z-index: 2;
-  inset: 6px 0 var(--foot-h) 0;
+  inset: var(--rack-top) 0 var(--foot-h) 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* A spot on a shelf (Warehouse.js sets --col and --row). Moving: it slides to its new spot. */
+/* A spot on a shelf (Warehouse.js sets --x, --w and --row). Moving: it slides to its new
+   spot. Seen in a little 3D, from in front of it (a binder turns to show its cover). */
 .shelf__slot {
   position: absolute;
-  left: calc(var(--post) + var(--col, 0) * var(--cell-w));
+  left: calc(var(--post) + var(--inset, 8px) + var(--x, 0px));
   top: calc(var(--row, 0) * var(--row-h));
-  width: var(--cell-w);
+  width: var(--w, 40px);
   height: var(--row-h);
+  perspective: 900px;
+  perspective-origin: 50% 70%;
   transition: left 0.28s cubic-bezier(0.3, 0.7, 0.3, 1), top 0.28s cubic-bezier(0.3, 0.7, 0.3, 1);
 }
+
+/* Being put in its spot without sliding there (Warehouse.js, when it opens) */
+.shelf-view.is-placing .shelf__slot { transition: none; }
 
 /* Picked up and following your finger */
 .shelf__slot.is-dragging {
@@ -219,10 +226,10 @@ body:has(.shelf-view) {
 .shelf__binder,
 .shelf__new {
   position: absolute;
-  left: calc(50% - var(--item-w) / 2);
+  left: 0;
   bottom: calc(var(--beam-h) + var(--deck-h) * 0.35);
-  width: var(--item-w);
-  height: var(--item-h);
+  width: 100%;
+  height: var(--book-h);
   padding: 0;
   border: 0;
   border-radius: 3px 8px 8px 3px;
@@ -234,9 +241,24 @@ body:has(.shelf-view) {
   touch-action: pan-y;
 }
 
-/* Taken off the shelf: it comes towards you; the others step back into the shade */
+/* Taken off the shelf: it comes towards you (a binder: up and out of the row, leaving a
+   gap); the others step back into the shade */
 .shelf__slot.is-out { z-index: 10; }
 .shelf__slot.is-out .shelf__binder { transform: translateY(-7%) scale(1.14); }
+.shelf__slot.is-out .shelf__binder--book {
+  transform: translate3d(0, -30%, 60px);
+  transition: transform 0.4s cubic-bezier(0.3, 0.7, 0.3, 1), filter 0.25s ease;
+}
+
+/* Next to the gap: it falls over against its neighbour (Warehouse.js sets --lean), a moment
+   after the binder comes out, with a little bump at the end. Standing up again: straight away. */
+.shelf__slot.is-leaning .shelf__binder {
+  transform: rotate(var(--lean));
+  transform-origin: 0 100%;
+  transition: transform 0.42s cubic-bezier(0.55, 0, 0.6, 1.45) 0.15s, filter 0.25s ease;
+}
+
+.shelf__slot.is-leaning-forward .shelf__binder { transform-origin: 100% 100%; }
 .shelf-view.has-out .shelf__slot:not(.is-out) .shelf__binder { filter: brightness(0.82) saturate(0.85); }
 
 .shelf__slot.is-dragging .shelf__binder {
@@ -247,12 +269,12 @@ body:has(.shelf-view) {
 .shelf-view.is-arranging .shelf__slot:not(.is-dragging) .shelf__binder { filter: none; }
 
 @media (hover: hover) {
-  .shelf-view:not(.is-arranging) .shelf__slot:not(.is-out) .shelf__binder:hover { transform: translateY(-2%); }
+  .shelf-view:not(.is-arranging) .shelf__slot:not(.is-out, .is-leaning) .shelf__binder:hover { transform: translateY(-2%); }
 }
 
-/* The cover (or the box's front), lit from above: brighter at the top, a shadow at the spine.
+/* A box's front, lit from above: brighter at the top, darker at the edges.
    (Two classes: box.css comes later and places a box's face itself.) */
-.shelf__binder .shelf__cover {
+.shelf__binder--box .shelf__cover {
   position: absolute;
   inset: 0;
   display: block;
@@ -260,6 +282,29 @@ body:has(.shelf-view) {
   box-shadow:
     0 1px 1px rgba(0, 0, 0, 0.25),
     0 10px 16px -10px rgba(20, 10, 0, 0.55);
+}
+
+/* A binder: a box in 3D. The spine faces you; the cover is its right side, going back into
+   the shelf (it faces you when the binder turns to open). */
+.shelf__binder--book {
+  --cover-w: calc(var(--book-h) / 1.45);
+  border-radius: 3px;
+  transform-style: preserve-3d;
+  transform-origin: 50% 50% calc(var(--cover-w) * -0.5);
+}
+
+.shelf__binder--book .shelf__cover {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  width: var(--cover-w);
+  height: 100%;
+  display: block;
+  border-radius: 3px 8px 8px 3px;
+  transform-origin: 0 50%;
+  transform: rotateY(90deg);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 
 .shelf__binder .shelf__cover::after {
@@ -278,23 +323,23 @@ body:has(.shelf-view) {
 .shelf__binder .cover-design__title { font-size: calc(8.5cqi * var(--title-size, 1)); }
 .shelf__binder .cover-design__count { font-size: 3.8cqi; }
 
-/* Its top, seen from a little above: a binder's edge (fatter with more cards), a box's lid
-   with the tape going over it */
+/* Its top, seen from a little above: a binder's top edge, a box's lid with the tape going
+   over it */
 .shelf__top {
   position: absolute;
   left: 0;
   right: 0;
   bottom: calc(100% - 1px);
-  height: calc(var(--item-w) * (0.06 + var(--fat, 0) * 0.08));
-  border-radius: 3px 6px 0 0;
+  height: 5px;
+  border-radius: 2px 2px 0 0;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.05)),
-    color-mix(in srgb, var(--cover-color) 82%, #000);
-  clip-path: polygon(5% 0, 95% 0, 100% 100%, 0 100%);
+    linear-gradient(90deg, transparent 12%, rgba(255, 255, 255, 0.55) 12% 88%, transparent 88%),
+    color-mix(in srgb, var(--cover-color) 78%, #000);
+  clip-path: polygon(8% 0, 92% 0, 100% 100%, 0 100%);
 }
 
 .shelf__binder--box .shelf__top {
-  height: calc(var(--item-w) * 0.24);
+  height: calc(var(--w) * 0.24);
   border-radius: 2px 2px 0 0;
   background:
     linear-gradient(90deg, transparent 43%, rgba(255, 255, 255, 0.3) 43% 57%, transparent 57%),
@@ -318,6 +363,138 @@ body:has(.shelf-view) {
 
 .shelf__slot.is-out .shelf__shadow,
 .shelf__slot.is-dragging .shelf__shadow { opacity: 0.4; }
+
+/* ---------- A binder's spine ----------
+   Its cover's color, rounded (lit in the middle, darker at the edges); a white label window
+   with the name going up it and the number of cards; a metal-rimmed finger hole near the
+   bottom (to pull it out by). Glossy materials get a sharper shine. */
+.shelf__spine {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  border-radius: 3px;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.05) 18%, rgba(255, 255, 255, 0.2) 38%, rgba(255, 255, 255, 0.04) 55%, rgba(0, 0, 0, 0.1) 80%, rgba(0, 0, 0, 0.35)),
+    linear-gradient(180deg, rgba(255, 252, 240, 0.18), transparent 30%, transparent 75%, rgba(0, 0, 0, 0.16)),
+    var(--cover-color);
+  box-shadow:
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.3),
+    0 10px 14px -10px rgba(20, 10, 0, 0.6);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+/* Bands across the top and the bottom */
+.shelf__spine::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, transparent 5%, rgba(0, 0, 0, 0.16) 5% 6.2%, transparent 6.2% 93.8%, rgba(0, 0, 0, 0.16) 93.8% 95%, transparent 95%);
+}
+
+.shelf__spine--pu,
+.shelf__spine--pearl {
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.05) 18%, rgba(255, 255, 255, 0.55) 34%, rgba(255, 255, 255, 0.08) 44%, rgba(0, 0, 0, 0.1) 80%, rgba(0, 0, 0, 0.38)),
+    linear-gradient(180deg, rgba(255, 252, 240, 0.2), transparent 30%, transparent 75%, rgba(0, 0, 0, 0.16)),
+    var(--cover-color);
+}
+
+.shelf__spine--furry {
+  background:
+    radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.25) 0 1px, transparent 1.5px) 0 0 / 5px 5px,
+    radial-gradient(circle at 70% 60%, rgba(0, 0, 0, 0.12) 0 1px, transparent 1.5px) 0 0 / 4px 6px,
+    linear-gradient(90deg, rgba(0, 0, 0, 0.25), rgba(255, 255, 255, 0.12) 40%, rgba(0, 0, 0, 0.25)),
+    var(--cover-color);
+}
+
+.shelf__spine--kraft,
+.shelf__spine--linen {
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 4px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.28), rgba(255, 255, 255, 0.14) 40%, rgba(0, 0, 0, 0.28)),
+    var(--cover-color);
+}
+
+.shelf__spine-label {
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  top: 11%;
+  height: 58%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  padding: 4px 0 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  color: #3a3437;
+  font-size: clamp(8px, calc(var(--w) * 0.36), 12px);
+  font-weight: 700;
+  line-height: 1;
+  background: linear-gradient(90deg, #ecebe6, #ffffff 40%, #f3f1ec);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.25), inset 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+.shelf__spine-label .shelf__label-name {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shelf__spine-label .shelf__label-count {
+  flex: none;
+  font-size: 0.85em;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.shelf__ring {
+  position: absolute;
+  left: 50%;
+  bottom: 9%;
+  width: min(60%, 16px);
+  aspect-ratio: 1 / 1.6;
+  translate: -50% 0;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at 50% 35%, #1d1a1b, #3b3537 70%);
+  box-shadow: 0 0 0 2px #c9ced3, 0 0 0 2.5px rgba(0, 0, 0, 0.35), inset 0 2px 2px rgba(0, 0, 0, 0.6);
+}
+
+/* A gift or shared binder: a little paper tag hanging from its top (over its neighbours) */
+.shelf__slot.has-tag { z-index: 4; }
+
+.shelf__binder--book .shelf__gift-tag {
+  position: absolute;
+  z-index: 3;
+  top: 4%;
+  left: 55%;
+  max-width: 76px;
+  padding: 2px 5px;
+  overflow: hidden;
+  border-radius: 2px;
+  color: #3a3437;
+  font-size: 8.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: #fffaf0;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  rotate: 8deg;
+  transform-origin: 0 0;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.shelf__binder--book .shelf__shared-tag { top: 16%; rotate: -6deg; }
 
 /* The label in the beam's label strip: white card, a stripe in the thing's color */
 .shelf__label {
@@ -373,13 +550,15 @@ body:has(.shelf-view) {
   transition: opacity 0.3s ease;
 }
 
-/* The space for something new: an outline in chalk on the wall, standing on the board */
+/* The space for something new: a dashed outline of a binder, standing on the board */
 .shelf__new-face {
   position: absolute;
   inset: 0;
   display: grid;
   place-content: center;
-  gap: 4px;
+  justify-items: center;
+  gap: 6px;
+  writing-mode: vertical-rl;
   border: 2px dashed color-mix(in srgb, var(--ink) 45%, transparent);
   border-radius: inherit;
   color: var(--ink);
@@ -390,14 +569,9 @@ body:has(.shelf-view) {
 }
 
 .shelf__new-face span {
-  font-size: 1.8rem;
+  writing-mode: horizontal-tb;
+  font-size: 1.4rem;
   line-height: 1;
-}
-
-.shelf__new-face small {
-  display: block;
-  font-weight: 500;
-  font-size: 0.75rem;
 }
 
 /* ---------- The floor, and on it what you chose ----------
@@ -646,5 +820,7 @@ body:has(.shelf-view) {
   .shelf__binder,
   .shelf__new { transition: none; }
   .shelf__slot.is-out .shelf__binder { transform: none; outline: 3px solid var(--accent); outline-offset: 4px; }
+  .shelf__slot.is-leaning .shelf__binder,
+  .shelf__slot.is-out .shelf__binder--book { transition: none; }
   .shutter__pull span { animation: none; }
 }
