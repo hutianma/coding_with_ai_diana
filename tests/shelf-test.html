@@ -172,7 +172,7 @@ try {
     || nextBinder.getAnimations({ subtree: true }).some((a) => a.effect.pseudoElement === '::after' && a.transitionProperty === 'opacity'); // (still fading in)
   check('the others step into the shade with a dark layer, not a filter (and no filter fades)', shaded()
     && win.getComputedStyle(nextBinder).filter === 'none' && !/filter/.test(win.getComputedStyle(nextBinder).transitionProperty), win.getComputedStyle(nextBinder, '::after').opacity + ' ' + nextBinder.getAnimations({ subtree: true }).map((a) => `${a.effect.pseudoElement}:${a.transitionProperty}`) + ' ' + win.getComputedStyle(nextBinder).transitionProperty);
-  const noises = ['grain', 'blotch', 'thread'].map((n) => win.getComputedStyle(doc.documentElement).getPropertyValue(`--noise-${n}`));
+  const noises = ['grain', 'sparkle', 'sparkle-tint', 'frost', 'blotch', 'fleck', 'thread'].map((n) => win.getComputedStyle(doc.documentElement).getPropertyValue(`--noise-${n}`));
   check('the noise textures have been turned into plain pictures', noises.every((v) => /^url\("blob:/.test(v.trim())), noises.map((v) => v.trim().slice(0, 16)).join());
   doc.querySelector('.shelf').click();
   check('tapping beside it puts it back (and the other one stands up again)', !doc.querySelector('.shelf__slot.is-out') && binderNamed('My Photocards').getAttribute('aria-label').startsWith('Take out:') && doc.querySelector('.shelf__move').hidden

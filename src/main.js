@@ -53,7 +53,7 @@ if (params.has('demo')) {
 // On the Home Screen like an app: works offline, and a hint to add it (not in tests)
 startOfflineHelper();
 watchForUpdates(); // (only when deployed)
-useNoiseBitmaps(); // (textures as plain pictures: smoother when things grow or shrink)
+useNoiseBitmaps().catch(() => {}); // (textures as plain pictures: smoother when things grow or shrink)
 // (?fresh: just updated, see update.js. Not kept in the address.)
 if (params.has('fresh')) {
   const clean = new URLSearchParams(location.search);

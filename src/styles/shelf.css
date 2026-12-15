@@ -260,8 +260,10 @@ body:has(.shelf-view) {
 
 .shelf__slot.is-leaning-forward .shelf__binder { transform-origin: 100% 100%; }
 /* The others in the shade: a dark layer that fades in over each (fading a filter instead
-   made it stutter on a phone) */
-.shelf__binder::after {
+   made it stutter on a phone); its top and its tag get their own, cut to their shape */
+.shelf__binder::after,
+.shelf__top::after,
+.shelf__gift-tag::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -272,14 +274,14 @@ body:has(.shelf-view) {
   pointer-events: none;
 }
 .shelf__binder--book::after { transform: translateZ(1px); } /* (just in front of its spine) */
-.shelf-view.has-out .shelf__slot:not(.is-out) .shelf__binder::after { opacity: 1; }
+.shelf-view.has-out .shelf__slot:not(.is-out) :is(.shelf__binder, .shelf__top, .shelf__gift-tag)::after { opacity: 1; }
 
 .shelf__slot.is-dragging .shelf__binder {
   transform: translateY(-4%) scale(1.16) rotate(-3deg);
   cursor: grabbing;
 }
 
-.shelf-view.is-arranging .shelf__slot:not(.is-dragging) .shelf__binder::after { opacity: 0; }
+.shelf-view.is-arranging .shelf__slot:not(.is-dragging) :is(.shelf__binder, .shelf__top, .shelf__gift-tag)::after { opacity: 0; }
 
 @media (hover: hover) {
   .shelf-view:not(.is-arranging) .shelf__slot:not(.is-out, .is-leaning) .shelf__binder:hover { transform: translateY(-2%); }
@@ -831,7 +833,10 @@ body:has(.shelf-view) {
   .shelf-view { animation: none; }
   .shelf__slot,
   .shelf__binder,
-  .shelf__new { transition: none; }
+  .shelf__new,
+  .shelf__binder::after,
+  .shelf__top::after,
+  .shelf__gift-tag::after { transition: none; }
   .shelf__slot.is-out .shelf__binder { transform: none; outline: 3px solid var(--accent); outline-offset: 4px; }
   .shelf__slot.is-leaning .shelf__binder,
   .shelf__slot.is-out .shelf__binder--book { transition: none; }
