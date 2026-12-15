@@ -92,7 +92,7 @@ try {
   f.src = 'about:blank'; await wait(100);
   await new Promise((r) => { const req = indexedDB.deleteDatabase('pocket-fandom'); req.onsuccess = req.onerror = req.onblocked = r; setTimeout(r, 1500); });
 
-  await load('');
+  await load('binder');
   check('first visit: sample cards with a hint', !!doc.querySelector('.notice') && label() === 'Cover', doc.querySelector('.notice')?.textContent);
   const memoryOnly = !!doc.querySelector('.notice--warning'); // this browser isn't letting the app save
 

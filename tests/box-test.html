@@ -93,7 +93,7 @@ try {
     && !got.binder.pages.some((p) => p.slots) && got.binder.cover.tape === 'hearts');
 
   // ---------- In the app ----------
-  await new Promise((r) => { f.onload = r; f.src = '/index.html?memory'; });
+  await new Promise((r) => { f.onload = r; f.src = '/index.html?memory&binder'; });
   win = f.contentWindow; doc = win.document;
   win.requestAnimationFrame = (cb) => setTimeout(() => cb(win.performance.now()), 16);
   win.cancelAnimationFrame = (id) => clearTimeout(id);
@@ -204,7 +204,7 @@ try {
   doc.querySelector('.toolbar__shelf').click();
   await until(() => doc.querySelector('.shelf__binder--box'));
   check('on the shelf, the box looks like a box and counts its things', !!doc.querySelector('.shelf__binder--box .shelf__cover.box-face')
-    && doc.querySelector('.shelf__binder--box .shelf__spine-count').textContent === '3');
+    && doc.querySelector('.shelf__binder--box').closest('.shelf__slot').querySelector('.shelf__label-count').textContent === '3');
   // The binder still has both cards in pockets
   doc.querySelector('.shelf__binder:not(.shelf__binder--box)').click(); await wait(300);
   if (!doc.querySelector('.book')) doc.querySelector('.shelf__binder:not(.shelf__binder--box)').click();
@@ -239,7 +239,7 @@ try {
     && !!dialog('.box-editor').querySelector('.box-editor__delete'));
   dialog('.box-editor').querySelector('.box-editor__delete').click();
   await until(() => doc.querySelector('.shelf-view') && !doc.querySelector('.shelf__binder--box'), 5000);
-  check('deleting the box: gone from the shelf, your cards stay', !doc.querySelector('.shelf__binder--box') && doc.querySelector('.shelf__spine-count').textContent === '2');
+  check('deleting the box: gone from the shelf, your cards stay', !doc.querySelector('.shelf__binder--box') && doc.querySelector('.shelf__label-count').textContent === '2');
 } catch (e) {
   results.push('ERROR ' + e.stack);
 }

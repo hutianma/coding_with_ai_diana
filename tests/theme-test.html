@@ -27,7 +27,7 @@ async function until(test, ms = 8000) {
 }
 
 async function load(query) {
-  await new Promise((r) => { f.onload = r; f.src = `/index.html?memory${query}`; });
+  await new Promise((r) => { f.onload = r; f.src = `/index.html?memory&binder${query}`; });
   win = f.contentWindow; doc = win.document;
   win.requestAnimationFrame = (cb) => setTimeout(() => cb(win.performance.now()), 16);
   win.cancelAnimationFrame = (id) => clearTimeout(id);

@@ -112,7 +112,7 @@ try {
   check('every built-in sticker makes an image', Object.keys(BUILTIN_STICKERS).every((k) => builtinUrl(k).startsWith('data:image/svg+xml')));
 
   // ---------- Make a card so the window has something to show ----------
-  await new Promise((r) => { f.onload = r; f.src = '/index.html?memory'; });
+  await new Promise((r) => { f.onload = r; f.src = '/index.html?memory&binder'; });
   win = f.contentWindow; doc = win.document;
   // Page turns run on a timer this test controls (headless browsers may never run them)
   win.requestAnimationFrame = (cb) => setTimeout(() => cb(win.performance.now()), 16);

@@ -114,7 +114,7 @@ try {
   }
 
   // ---------- The hint to add it to the Home Screen ----------
-  await load('/index.html?memory');
+  await load('/index.html?memory&binder');
   await until(() => doc.querySelector('[data-action="new"]') || doc.querySelector('.shelf'));
   await wait(300);
   check('no hint in tests (?memory) unless asked', !doc.querySelector('.install-hint'));

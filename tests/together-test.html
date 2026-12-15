@@ -256,7 +256,7 @@ try {
   // ---------- In the app: two phones ----------
   const errs = [];
   const startPhone = async (id) => {
-    const W = await load(id, '/index.html?memory');
+    const W = await load(id, '/index.html?memory&binder');
     W.alert = (m) => { errs.push('alert: ' + m); };
     W.addEventListener('error', (e) => errs.push(e.message));
     W.addEventListener('unhandledrejection', (e) => errs.push('rejection: ' + (e.reason?.stack ?? e.reason)));

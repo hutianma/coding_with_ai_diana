@@ -151,7 +151,7 @@ try {
   check('unknown wrapping falls back to the default', JSON.stringify(wrapOf({ color: 'url(x)', pattern: 'nope' })) === JSON.stringify(defaultWrap()));
 
   // ---------- In the app ----------
-  await new Promise((r) => { f.onload = r; f.src = '/index.html?memory'; });
+  await new Promise((r) => { f.onload = r; f.src = '/index.html?memory&binder'; });
   win = f.contentWindow; doc = win.document;
   win.requestAnimationFrame = (cb) => setTimeout(() => cb(win.performance.now()), 16);
   win.cancelAnimationFrame = (id) => clearTimeout(id);
@@ -288,14 +288,14 @@ try {
   check('deleting one card leaves the other copy', doc.querySelectorAll('dialog.my-cards[open] .my-cards__item').length === 1);
   doc.querySelector('dialog.my-cards[open] .my-cards__close').click();
 
-  // With the New binder space in the middle, there's no binder to send
+  // With the space for something new chosen, there's no binder to send
   await until(() => !doc.querySelector('dialog[open]'));
   doc.querySelector('.toolbar__shelf').click();
   await until(() => shelfView());
-  for (let i = 0; i < 4; i++) { shelfView().querySelector('[data-dir="next"]').click(); await wait(300); }
+  shelfView().querySelector('.shelf__new').click(); await wait(300); // (once: it's chosen, not used)
   shelfView().querySelector('.shelf-view__gift').click(); await wait(50);
   const sendNone = menu().querySelector('[data-make="send"]');
-  check('with the New binder space in the middle, Gift says to choose a binder first', /choose a binder first/.test(sendNone.textContent) && sendNone.disabled, sendNone.textContent);
+  check('with the space for something new chosen, Gift says to choose a binder first', /choose a binder first/.test(sendNone.textContent) && sendNone.disabled, sendNone.textContent);
   menu().querySelector('.make-menu__cancel').click();
 } catch (e) {
   results.push('ERROR ' + e.stack);
