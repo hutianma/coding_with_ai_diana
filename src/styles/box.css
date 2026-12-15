@@ -156,7 +156,8 @@
 /* ---------- The open box view (Box.js) ---------- */
 
 .box-view {
-  --box-w: min(62vw, 360px, (var(--screen-h) - var(--chrome-h) - var(--notice-h)) / 1.45);
+  /* (its height is 1.45 × its width, plus room above and below for the open flaps: .box-stage) */
+  --box-w: min(62vw, 360px, (var(--screen-h) - var(--chrome-h) - var(--notice-h)) / 1.71);
   display: grid;
   justify-items: center;
   gap: 12px;
@@ -177,7 +178,9 @@
   place-items: center;
   position: relative;
   z-index: 0;
-  padding: 4px 0;
+  /* Room for the short flaps: open, they stand up past the box's top and bottom edges
+     (a little over a tenth of its width), and mustn't cover the buttons */
+  padding: calc(var(--box-w) * 0.13) 0;
   perspective: 2600px;
   perspective-origin: 50% 45%;
 }
