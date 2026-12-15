@@ -1,9 +1,9 @@
 // An open box on the screen. It starts closed and taped up: pull the tab down the tear line
 // (or tap Open) to tear the tape, and the flaps swing open. Inside, your things lie on
-// crinkle paper: tap one to pick it up. The letters are clipped inside the top flap, which
+// crinkle paper (or bubble wrap, or nothing): tap one to pick it up. The letters are clipped inside the top flap, which
 // opens right back like a lid: tap one to unfold it. Close the box and
 // it's taped up again (tear it open next time). With Reduce Motion, it opens without moving.
-import { decorateBox, thingsLabel, boxOf } from './BoxDesign.js';
+import { decorateBox, thingsLabel, boxOf, floorToShow } from './BoxDesign.js';
 import { floorOf, lettersOf } from '../storage/collection.js';
 import { createJournalSurface } from '../journal/JournalPage.js';
 import { openCardViewer } from '../cards/CardViewer.js';
@@ -76,7 +76,7 @@ export function mountBox(root, box, { startOpen = false, toolbarEnd = null, noti
   }
 
   // The inside: the bottom with everything on it, and the folded letters
-  const surface = createJournalSurface(floorOf(box), things);
+  const surface = createJournalSurface(floorToShow(box), things);
   for (const thing of surface.querySelectorAll('[data-card-id], [data-merch-id]')) {
     const piece = thing.closest('.piece');
     thing.tabIndex = -1;

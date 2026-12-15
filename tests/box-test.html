@@ -12,7 +12,7 @@
 <pre id="out">running…</pre>
 <script type="module">
 import { newBox, newBinder, isBox, floorOf, lettersOf, homeBinder, placeInNextPocket, tossedIn } from '/src/storage/collection.js';
-import { boxOf, decorateBox, countThings, BOX_TAPES } from '/src/box/BoxDesign.js';
+import { boxOf, decorateBox, countThings, floorToShow, BOX_TAPES } from '/src/box/BoxDesign.js';
 import { renumber } from '/src/gift/giftFile.js';
 
 const out = document.getElementById('out');
@@ -67,6 +67,8 @@ try {
   check('the outside starts as kraft cardboard with paper tape; odd values are fixed', boxOf(box).color === '#c69a6b' && boxOf(box).tape === 'kraft'
     && boxOf({ cover: { color: 'red;}', tape: 'neon', stickers: 'x' } }).color === '#c69a6b' && boxOf({ cover: { tape: 'neon' } }).tape === 'kraft'
     && Array.isArray(boxOf({ cover: { stickers: 'x' } }).stickers) && BOX_TAPES.length === 5);
+  check('the bottom inside starts with crinkle paper; it can be bubble wrap or nothing (odd values are fixed)', boxOf(box).fill === 'crinkle' && boxOf({ cover: { fill: 'gold' } }).fill === 'crinkle'
+    && floorToShow({ ...box, cover: { fill: 'bubble' } }).paper === 'bubble' && floorToShow({ ...box, cover: { fill: 'bare' } }).paper === 'cardboard' && floorToShow(box).paper === 'crinkle');
   const face = decorateBox(document.createElement('div'), { name: '<b>Tour</b>', cover: { color: '#f2b8cc', tape: 'fragile', stickers: [{ id: 's', kind: 'builtin', name: 'fragile', x: 0.3, y: 0.3, scale: 1, rotation: 0 }] } }, { count: '2 things' });
   check('the outside: the tape, a label with the name (as plain text) and how many things, stickers', face.classList.contains('box-face--tape-fragile')
     && face.querySelector('.box-face__name').textContent === '<b>Tour</b>' && !face.querySelector('b') && face.querySelector('.box-face__count').textContent === '2 things'
@@ -116,6 +118,8 @@ try {
   nameInput.value = 'Tour <b>box</b>'; nameInput.dispatchEvent(new win.Event('input'));
   ed.querySelector('input[name="color"][value="#f2b8cc"]').click();
   ed.querySelector('input[name="tape"][value="fragile"]').click();
+  check('…and what the inside is lined with (crinkle paper to start)', ed.querySelectorAll('input[name="fill"]').length === 3 && ed.querySelector('input[name="fill"]:checked')?.value === 'crinkle');
+  ed.querySelector('input[name="fill"][value="bubble"]').click();
   ed.querySelector('[data-sticker="thisSideUp"]').click();
   check('the preview shows the name, the color and the tape', ed.querySelector('.box-face__name').textContent === 'Tour <b>box</b>'
     && ed.querySelector('.box-editor__design').classList.contains('box-face--tape-fragile') && ed.querySelector('.box-editor__design').style.getPropertyValue('--box-color') === '#f2b8cc'
@@ -132,6 +136,7 @@ try {
   doc.querySelector('.box-actions__open').click();
   await until(() => isOpen(), 3000);
   check('✂ Open tears the tape and the flaps open', isOpen() && scene().style.getPropertyValue('--tear') === '1.000' && !doc.querySelector('.box-inside').inert);
+  check('…inside, the bottom is lined with bubble wrap', !!doc.querySelector('.box-floor .journal-paper--bubble'));
   check('open: Arrange, Letter and Close box; no ✎ Edit (that\'s for the outside)', doc.querySelector('.box-actions__closed').hidden && !doc.querySelector('.box-actions__opened').hidden
     && doc.querySelector('.toolbar__edit').hidden);
   check('an empty box says how to put things in', /Arrange/.test(doc.querySelector('.box-empty')?.textContent ?? ''));
@@ -141,7 +146,8 @@ try {
   await until(() => dialog('.journal-editor'));
   const je = dialog('.journal-editor');
   check('✎ Arrange: fill the box with your things (no paper to choose)', je.querySelector('#journal-editor-title').textContent === 'Fill the box'
-    && !je.querySelector('input[name="paper"]') && je.querySelector('.workshop__primary').textContent === 'Save box' && !!je.querySelector('[data-list="cards"] .journal-editor__thing'));
+    && !je.querySelector('input[name="paper"]') && je.querySelector('.workshop__primary').textContent === 'Save box' && !!je.querySelector('[data-list="cards"] .journal-editor__thing')
+    && !!je.querySelector('.journal-paper--bubble'));
   je.querySelector('[data-list="cards"] .journal-editor__thing').click();
   je.querySelector('[data-sticker="heart"]').click();
   je.querySelector('.workshop__primary').click();
@@ -249,6 +255,7 @@ try {
   doc.querySelector('.toolbar__edit').click();
   await until(() => dialog('.box-editor'));
   check('decorating the box again: it shows the saved settings (Delete is on the shelf, not here)', dialog('.box-editor').querySelector('input[name="tape"]:checked')?.value === 'fragile'
+    && dialog('.box-editor').querySelector('input[name="fill"]:checked')?.value === 'bubble'
     && !dialog('.box-editor').querySelector('.box-editor__delete') && !/Delete/.test(dialog('.box-editor').textContent));
   dialog('.box-editor').querySelector('.box-editor__cancel').click(); await wait(300);
   doc.querySelector('.toolbar__shelf').click();
