@@ -55,6 +55,7 @@ export function arranged(binders) {
 // onIdle(): a drag, or the shutter, has just finished (see isBusy()).
 export function mountShelf(root, { binders: all, cards, current = null, onOpen, onNew, onTheme = null, onGift = null, onTogether = null, fadeIn = true, door = false, onIdle = () => {} }) {
   let binders = arranged(all);
+  for (const layer of document.querySelectorAll('.shelf-fly')) layer.remove(); // (back before a binder got there)
   const view = document.createElement('div');
   view.className = fadeIn ? 'shelf-view' : 'shelf-view shelf-view--still';
   view.innerHTML = `
@@ -348,29 +349,92 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     }
     view.classList.add('is-opening');
     btn.closest('.shelf__slot').classList.add('is-pulled');
+    if (btn.classList.contains('shelf__binder--book')) {
+      flyOpen(btn, open);
+      return;
+    }
+    // A box comes forward and fades
     let opened = false;
     const done = () => {
       if (opened || !view.isConnected) return;
       opened = true;
       open();
     };
-    const book = btn.classList.contains('shelf__binder--book');
-    // A binder turns towards you to show its cover; a box comes forward
-    // (A binder fades on its spot, not on itself: fading it would flatten its 3D, and its
-    // cover, on its side, would vanish)
-    const frames = book ? [
-      { transform: 'translate3d(0, -30%, 60px)' },
-      { transform: 'translate3d(0, -34%, 140px) rotateY(-90deg) scale(1.15)', offset: 0.6 },
-      { transform: 'translate3d(0, -34%, 200px) rotateY(-90deg) scale(1.35)' },
-    ] : [
+    btn.animate([
       { transform: 'translateY(-6%) scale(1.12)' },
       { transform: 'translateY(-10%) scale(1.3)', offset: 0.45 },
       { transform: 'translateY(-8%) scale(1.6)', opacity: 0 },
-    ];
-    const ms = book ? 720 : 420;
-    btn.animate(frames, { duration: ms, easing: 'cubic-bezier(.3, .7, .3, 1)', fill: 'forwards' }).finished.then(done, done);
-    if (book) btn.parentElement.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
-    setTimeout(done, ms + 200); // open even if the animation never finishes (e.g. a background tab)
+    ], { duration: 420, easing: 'cubic-bezier(.3, .7, .3, 1)', fill: 'forwards' }).finished.then(done, done);
+    setTimeout(done, 620); // open even if the animation never finishes (e.g. a background tab)
+  }
+
+  // A binder flies off the shelf to where its cover will be in the open binder, turning to
+  // show its cover on the way, in one go, while the warehouse fades away behind it. It all
+  // happens in a layer over the whole screen: a copy of the binder flies (the shelf would
+  // cut it off), in front of the warehouse, moved there as it is; the binder opens
+  // underneath, hidden until the copy is there.
+  let flying = null; // (that layer)
+  function flyOpen(btn, open) {
+    const li = btn.closest('.shelf__slot');
+    const from = li.getBoundingClientRect();
+    const here = view.getBoundingClientRect();
+    const scrolled = scroller.scrollTop;
+    const layer = document.createElement('div');
+    layer.className = 'shelf-fly';
+    layer.setAttribute('aria-hidden', 'true');
+    const sizes = getComputedStyle(li);
+    for (const name of ['--book-h', '--beam-h', '--deck-h', '--row-h']) layer.style.setProperty(name, sizes.getPropertyValue(name));
+    const copy = li.cloneNode(true);
+    copy.classList.remove('is-leaning', 'is-leaning-forward', 'is-centered');
+    copy.classList.add('is-out');
+    Object.assign(copy.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
+    li.style.visibility = 'hidden';
+    view.classList.add('shelf-view--still'); // (moving it mustn't fade it in again)
+    Object.assign(view.style, { position: 'absolute', left: `${here.left}px`, top: `${here.top}px`, width: `${here.width}px`, height: `${here.height}px`, margin: '0' });
+    layer.append(view, copy);
+    document.body.append(layer);
+    scroller.scrollTop = scrolled; // (moving it scrolls it back to the top)
+    flying = layer;
+    const book = copy.querySelector('.shelf__binder');
+    const turned = 'translate3d(0, -30%, 60px) rotateY(-90deg)';
+
+    // Open it underneath (the shelf goes away), hidden for now
+    open();
+    const opened = document.querySelector('.binder-view');
+    const cover = opened?.querySelector('.leaf--cover');
+    opened?.classList.add('binder-view--still'); // (no fading in of its own)
+    if (opened) opened.style.opacity = '0'; // (not visibility: its pages set their own)
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (opened) opened.style.opacity = '';
+      layer.style.pointerEvents = 'none';
+      const fade = layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+      fade.finished.then(() => layer.remove(), () => layer.remove());
+      setTimeout(() => layer.remove(), 400);
+    };
+    if (!cover) {
+      finish();
+      return;
+    }
+    // Where its cover ends up (turned, before flying) and where it needs to go
+    book.style.transform = turned;
+    const at = copy.querySelector('.shelf__cover').getBoundingClientRect();
+    book.style.transform = '';
+    const to = cover.getBoundingClientRect();
+    const scale = to.height / at.height;
+    const x = at.left + at.width / 2;
+    const y = at.top + at.height / 2;
+    copy.style.transformOrigin = `${x - from.left}px ${y - from.top}px`;
+    const timing = { duration: 640, easing: 'cubic-bezier(.45, 0, .2, 1)', fill: 'forwards' };
+    view.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, easing: 'ease-in' });
+    copy.animate([
+      { transform: 'none' },
+      { transform: `translate(${to.left + to.width / 2 - x}px, ${to.top + to.height / 2 - y}px) scale(${scale})` },
+    ], timing);
+    book.animate([{ transform: 'translate3d(0, -30%, 60px)' }, { transform: turned }], timing).finished.then(finish, finish);
+    setTimeout(finish, timing.duration + 300); // (a background tab)
   }
 
   // ---------- Moving things around ----------
@@ -563,7 +627,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
       cancelAnimationFrame(scrollFrame);
       resized.disconnect();
       shutter?.remove();
-      view.remove();
+      if (!flying) view.remove(); // (flying: it goes with its layer, when the binder gets there)
     },
   };
 }

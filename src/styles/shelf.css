@@ -379,6 +379,15 @@ body:has(.shelf-view) {
 .shelf__slot.is-out .shelf__shadow,
 .shelf__slot.is-dragging .shelf__shadow { opacity: 0.4; }
 
+/* Opening a binder: it flies to the middle, in front of the warehouse fading away
+   (Warehouse.js flyOpen) */
+.shelf-fly {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow: hidden; /* (and nothing underneath can be tapped until it's there) */
+}
+
 /* ---------- A binder's spine ----------
    Its cover's color, rounded (lit in the middle, darker at the edges); a white label window
    with the name going up it and the number of cards; a metal-rimmed finger hole near the
