@@ -222,7 +222,8 @@ try {
   check('…✕ hides it', !doc.querySelector('.update-bar'));
   const links = await win.eval("import('/src/app/links.js')");
   const tip = links.homeScreenTip('join', 'https://x.io/#join=abc');
-  check('in Safari on iPhone, links say how to get them into the Home Screen app, with Copy link', /🤝 Share → Paste a link/.test(tip.textContent) && tip.querySelector('.home-tip__copy').textContent === 'Copy link');
+  check('in Safari on iPhone, links say first how to get them into the Home Screen app: Copy link, then 🔗 Paste link in the app', /Home Screen/.test(tip.querySelector('.home-tip__title')?.textContent ?? '')
+    && tip.querySelector('.home-tip__steps li:first-child .home-tip__copy')?.textContent === 'Copy link' && /🔗 Paste link/.test(tip.querySelector('.home-tip__steps li:last-child')?.textContent ?? ''));
   check('…(not here: this isn\'t Safari on an iPhone)', links.inIPhoneSafari() === false);
   if (!doc.querySelector('.shelf-view')) {
     await wait(600);
@@ -249,6 +250,29 @@ try {
   await until(() => /couldn't be opened/.test(doc.querySelector('dialog.unboxing[open] .unboxing__title')?.textContent ?? ''), 3000);
   check('a pasted gift link opens the gift here (this one is incomplete, so it says so)', !doc.querySelector('dialog.paste-sheet') && /incomplete/.test(doc.querySelector('dialog.unboxing[open] .unboxing__hint').textContent));
   doc.querySelector('dialog.unboxing[open] .unboxing__later').click();
+  await wait(300);
+
+  // In the Home Screen app: 🔗 Paste link at the top of the warehouse, straight from what was copied
+  check('in a browser tab, no 🔗 Paste link at the top', !doc.querySelector('.shelf-view__paste'));
+  Object.defineProperty(win.navigator, 'standalone', { value: true, configurable: true });
+  let copiedNow = 'see you! https://x.io/app/#gift=abc.def';
+  Object.defineProperty(win.navigator, 'clipboard', { value: { readText: async () => copiedNow, writeText: async () => {} }, configurable: true });
+  doc.querySelector('.shelf__binder').click(); await wait(200); doc.querySelector('.shelf__binder').click();
+  await until(() => doc.querySelector('.book') && !doc.querySelector('.shelf-fly'), 3000);
+  await wait(300);
+  doc.querySelector('.toolbar__shelf').click();
+  await until(() => doc.querySelector('.shelf-view__paste'), 3000);
+  check('in the Home Screen app, 🔗 Paste link is at the top of the warehouse', /🔗/.test(doc.querySelector('.shelf-view__paste')?.textContent ?? ''));
+  doc.querySelector('.shelf-view__paste').click();
+  await until(() => doc.querySelector('dialog.unboxing[open]'), 3000);
+  check('…it opens the link you copied straight away (no pasting)', !doc.querySelector('dialog.paste-sheet') && /incomplete/.test(doc.querySelector('dialog.unboxing[open] .unboxing__hint')?.textContent ?? ''));
+  doc.querySelector('dialog.unboxing[open] .unboxing__later').click();
+  await wait(300);
+  copiedNow = 'just some words';
+  doc.querySelector('.shelf-view__paste').click();
+  await until(() => doc.querySelector('dialog.paste-sheet[open]'), 3000);
+  check('…and if what you copied isn\'t a link, the sheet to paste one in', !!doc.querySelector('dialog.paste-sheet[open]'));
+  doc.querySelector('dialog.paste-sheet[open] .together-sheet__cancel, dialog.paste-sheet[open] .workshop__secondary')?.click();
 } catch (e) {
   results.push('ERROR ' + e.stack);
 }
