@@ -1,10 +1,12 @@
-// The little warehouse: all your binders and boxes on metal shelves, three to a shelf. Binders
-// stand facing you, boxes sit on the boards, each with a label on the shelf's edge (name and
-// how many things are in it).
-// Tap one to take it off the shelf (it comes forward); tap it again to open it. Tapping beside
-// it puts it back. Hold one (about half a second) to pick it up, then drag it to another spot:
-// the others move out of the way. (Or use ‹ Move › once it's taken out.) The order is kept.
-// At the end there's a space for something new.
+// The little warehouse: all your binders and boxes on metal shelves. Binders stand side by
+// side like books, spine out (name and number of cards on the spine; more cards: a fatter
+// spine); boxes sit facing you, with a label on the shelf's edge. When a shelf is full, the
+// next thing goes on the shelf below.
+// Tap a binder to pull it off the shelf: the ones next to the gap fall over against their
+// neighbour. Tap it again: it turns to show its cover and opens. Tapping beside it puts it
+// back (and the others stand up again). Hold one (about half a second) to pick it up, then
+// drag it to another spot: the others move out of the way. (Or ‹ Move › once it's out.) The
+// order is kept. At the end there's a space for something new.
 // door: start behind a roller shutter you pull up (or tap) to come in (when the app opens).
 import { decorateCover, coverOf } from './CoverDesign.js';
 import { countCards, plural } from './layout.js';
@@ -14,7 +16,8 @@ import { isBox } from '../storage/collection.js';
 import { remember, recall } from '../storage/db.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-export const PER_SHELF = 3;
+const BOOK_H = 0.4; // a binder's height, times the rack's width (as --book-h in shelf.css)
+const NEW_W = 44; // the space for something new (px)
 const MIN_SHELVES = 2; // (an empty warehouse still has shelves; more if they fit the screen)
 const HOLD_MS = 450; // holding this long picks a thing up to move it
 
@@ -107,38 +110,27 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     const count = plural(number, box ? 'thing' : 'card');
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = box ? 'shelf__binder shelf__binder--box' : 'shelf__binder';
+    btn.className = box ? 'shelf__binder shelf__binder--box' : 'shelf__binder shelf__binder--book';
     btn.dataset.label = `${binder.name}, ${count}`; // "Take out" or "Open" goes in front (updateNav)
-    // More cards: a fatter binder (its top edge shows more)
-    btn.style.setProperty('--fat', box ? '1' : Math.min(1, number / 60).toFixed(2));
+    // More cards: a fatter binder (a wider spine)
+    const fat = box ? 1 : Math.min(1, number / 60);
+    sizes.set(binder, fat);
     const color = box ? boxOf(binder).color : coverOf(binder).color;
-    li.style.setProperty('--cover-color', color); // (for its top and its label too)
+    li.style.setProperty('--cover-color', color); // (for its top, spine and label too)
     const top = document.createElement('span');
     top.className = 'shelf__top'; // its top, seen from a little above
     top.setAttribute('aria-hidden', 'true');
+    // A box: its front. A binder: its cover is its side (it shows when it turns to open).
     const cover = document.createElement('span');
     cover.className = 'shelf__cover';
     if (box) decorateBox(cover, binder, { count });
     else decorateCover(cover, binder, cards);
-    if (binder.gift) {
-      const tag = document.createElement('span');
-      tag.className = 'shelf__gift-tag';
-      tag.textContent = binder.gift.from ? `🎁 From ${binder.gift.from}` : '🎁 Gift'; // plain text
-      cover.append(tag);
-    }
-    if (binder.shared) {
-      const tag = document.createElement('span');
-      tag.className = 'shelf__gift-tag shelf__shared-tag';
-      tag.textContent = '🤝 Shared';
-      cover.append(tag);
-    }
     const shadow = document.createElement('span');
     shadow.className = 'shelf__shadow';
     shadow.setAttribute('aria-hidden', 'true');
-    btn.append(shadow, top, cover);
-    // The label on the shelf's edge, under it
+    // The name and number: a box's on a label on the shelf's edge, a binder's on its spine
     const label = document.createElement('span');
-    label.className = 'shelf__label';
+    label.className = box ? 'shelf__label' : 'shelf__spine-label';
     label.setAttribute('aria-hidden', 'true');
     const labelName = document.createElement('span');
     labelName.className = 'shelf__label-name';
@@ -147,36 +139,81 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     labelCount.className = 'shelf__label-count';
     labelCount.textContent = number;
     label.append(labelName, labelCount);
+    if (box) {
+      btn.append(shadow, top, cover);
+      li.append(btn, label);
+    } else {
+      // The spine: the cover's color, a label window, a finger hole to pull it out by
+      const spine = document.createElement('span');
+      spine.className = `shelf__spine shelf__spine--${coverOf(binder).material ?? 'plain'}`;
+      spine.setAttribute('aria-hidden', 'true');
+      const ring = document.createElement('span');
+      ring.className = 'shelf__ring';
+      spine.append(label, ring);
+      btn.append(shadow, top, spine, cover);
+      li.append(btn);
+    }
+    // A gift or a shared binder: a little tag hanging from it
+    const tags = [];
+    if (binder.gift) tags.push(['shelf__gift-tag', binder.gift.from ? `🎁 From ${binder.gift.from}` : '🎁 Gift']); // plain text
+    if (binder.shared) tags.push(['shelf__gift-tag shelf__shared-tag', '🤝 Shared']);
+    for (const [cls, text] of tags) {
+      const tag = document.createElement('span');
+      tag.className = cls;
+      tag.textContent = text;
+      (box ? cover : btn).append(tag);
+    }
     btn.addEventListener('click', (event) => {
       if (swallowClick) { event.preventDefault(); return; }
       choose(binder, () => pullOut(btn, () => onOpen(binder)));
     });
-    li.append(btn, label);
     return li;
   }
+  const sizes = new Map(); // binder → how fat it is (0–1)
   for (const binder of binders) slots.set(binder, makeSlot(binder));
   const newSlot = document.createElement('li');
   newSlot.className = 'shelf__slot shelf__slot--new';
   newSlot.innerHTML = `
-    <button type="button" class="shelf__new" data-label="New binder or box">
-      <span class="shelf__new-face"><span aria-hidden="true">＋</span>New binder<small>or box</small></span>
+    <button type="button" class="shelf__new" data-label="New binder or box" aria-label="New binder or box">
+      <span class="shelf__new-face" aria-hidden="true"><span>＋</span>New</span>
     </button>`;
   newSlot.querySelector('button').addEventListener('click', () => choose(null, onNew));
   list.append(...binders.map((b) => slots.get(b)), newSlot);
 
   // ---------- Where everything goes ----------
-  // Spot i: shelf floor(i / 3), place i % 3. CSS turns --col and --row into a position.
+  // Side by side along each shelf (binders touching, a little room around boxes); what
+  // doesn't fit goes on the next shelf. Each spot: --x and --w (px) and --row (its shelf).
+  const spots = new Map(); // <li> → { row, x, w }
+  let bookH = 0;
   function layout() {
-    // (The spots first: measuring below draws the page, and a thing drawn before it has its
-    // spot would slide into it)
-    [...binders.map((b) => slots.get(b)), newSlot].forEach((li, i) => {
-      li.style.setProperty('--col', i % PER_SHELF);
-      li.style.setProperty('--row', Math.floor(i / PER_SHELF));
-    });
+    // (Sizes from the window, not measured: measuring draws the page, and a thing drawn
+    // before it has its spot would slide into it)
+    const post = 14; // (--post in shelf.css; reading it would draw the page)
+    const rackW = Math.min(innerWidth - 20, 540);
+    bookH = rackW * BOOK_H;
+    const room = rackW - 2 * post - 16;
+    let row = 0;
+    let x = 0;
+    let last = null;
+    const place = (li, w, kind) => {
+      const gap = last === 'book' && kind === 'book' ? 0 : 6;
+      if (x > 0 && x + gap + w > room) { row++; x = 0; } else if (x > 0) x += gap;
+      li.style.setProperty('--x', `${x.toFixed(1)}px`);
+      li.style.setProperty('--w', `${w.toFixed(1)}px`);
+      li.style.setProperty('--row', row);
+      spots.set(li, { row, x, w });
+      x += w;
+      last = kind;
+    };
+    for (const b of binders) {
+      if (isBox(b)) place(slots.get(b), bookH / 1.45, 'box');
+      else place(slots.get(b), Math.max(26, bookH * (0.16 + 0.1 * sizes.get(b))), 'book');
+    }
+    place(newSlot, NEW_W, 'new');
     // Enough shelves for everything, and at least as many as fit (so the rack reaches up the wall)
     const rowH = newSlot.offsetHeight || 1;
-    const fit = Math.floor((scroller.clientHeight - 20) / rowH);
-    const shelves = Math.max(MIN_SHELVES, fit, Math.ceil((binders.length + 1) / PER_SHELF));
+    const fit = Math.floor((scroller.clientHeight - 20 - bookH * 0.22) / rowH); // (less the room above the top shelf: --rack-top)
+    const shelves = Math.max(MIN_SHELVES, fit, row + 1);
     rack.style.setProperty('--shelves', shelves);
     if (boards.children.length !== shelves) {
       boards.replaceChildren(...Array.from({ length: shelves }, () => {
@@ -185,6 +222,13 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
         return board;
       }));
     }
+  }
+
+  // Where binder i is: its shelf, and its place along it (from 1)
+  function whereIs(i) {
+    const at = spots.get(slotAt(i));
+    const place = [...binders.map((b) => slots.get(b)), newSlot].slice(0, i).filter((li) => spots.get(li).row === at.row).length + 1;
+    return { shelf: at.row + 1, place };
   }
 
   // ---------- Which one is chosen ----------
@@ -222,6 +266,39 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
       btn.setAttribute('aria-label', `${i === centered && out ? 'Open' : 'Take out'}: ${btn.dataset.label}`);
     });
     view.classList.toggle('has-out', out);
+    lean(chosenOut && !isBox(binder) ? centered : -1);
+  }
+
+  // A binder pulled out leaves a gap: the binders next to it on that shelf fall over into it,
+  // until they rest on the one across the gap (the ones after it lean back; at the end of a
+  // row, the ones before it lean forward). gapAt -1: everything stands up straight.
+  function lean(gapAt) {
+    const leaning = new Map(); // <li> → degrees (minus: towards the start of the shelf)
+    if (gapAt >= 0) {
+      const row = spots.get(slotAt(gapAt)).row;
+      const books = (from, step) => {
+        const found = [];
+        for (let i = from; i >= 0 && i < binders.length; i += step) {
+          if (isBox(binders[i]) || spots.get(slotAt(i)).row !== row) break;
+          found.push(slots.get(binders[i]));
+        }
+        return found;
+      };
+      const after = books(gapAt + 1, 1);
+      const before = books(gapAt - 1, -1);
+      const gap = spots.get(slotAt(gapAt)).w;
+      const angle = (Math.asin(Math.min(0.9, gap / bookH)) * 180) / Math.PI;
+      if (after.length && before.length) after.forEach((li) => leaning.set(li, -angle));
+      else if (after.length) after.forEach((li) => leaning.set(li, -angle)); // (towards the post)
+      else if (before.length) before.forEach((li) => leaning.set(li, angle));
+    }
+    for (const li of slots.values()) {
+      const deg = leaning.get(li);
+      li.classList.toggle('is-leaning', deg !== undefined);
+      li.classList.toggle('is-leaning-forward', deg > 0);
+      if (deg !== undefined) li.style.setProperty('--lean', `${deg.toFixed(1)}deg`);
+      else li.style.removeProperty('--lean');
+    }
   }
 
   // Tapping something takes it off the shelf; tapping the one that's out uses it
@@ -268,12 +345,23 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
       opened = true;
       open();
     };
-    btn.animate([
+    const book = btn.classList.contains('shelf__binder--book');
+    // A binder turns towards you to show its cover; a box comes forward
+    // (A binder fades on its spot, not on itself: fading it would flatten its 3D, and its
+    // cover, on its side, would vanish)
+    const frames = book ? [
+      { transform: 'translate3d(0, -30%, 60px)' },
+      { transform: 'translate3d(0, -34%, 140px) rotateY(-90deg) scale(1.15)', offset: 0.6 },
+      { transform: 'translate3d(0, -34%, 200px) rotateY(-90deg) scale(1.35)' },
+    ] : [
       { transform: 'translateY(-6%) scale(1.12)' },
       { transform: 'translateY(-10%) scale(1.3)', offset: 0.45 },
       { transform: 'translateY(-8%) scale(1.6)', opacity: 0 },
-    ], { duration: 420, easing: 'cubic-bezier(.3, .7, .3, 1)', fill: 'forwards' }).finished.then(done, done);
-    setTimeout(done, 600); // open even if the animation never finishes (e.g. a background tab)
+    ];
+    const ms = book ? 720 : 420;
+    btn.animate(frames, { duration: ms, easing: 'cubic-bezier(.3, .7, .3, 1)', fill: 'forwards' }).finished.then(done, done);
+    if (book) btn.parentElement.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: ms, fill: 'forwards' });
+    setTimeout(done, ms + 200); // open even if the animation never finishes (e.g. a background tab)
   }
 
   // ---------- Moving things around ----------
@@ -290,8 +378,8 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
   }
   function placed(binder) {
     saveOrder(binders.map((b) => b.id));
-    const i = binders.indexOf(binder);
-    $('.shelf__said').textContent = `Moved to shelf ${Math.floor(i / PER_SHELF) + 1}, spot ${(i % PER_SHELF) + 1}`;
+    const { shelf, place } = whereIs(binders.indexOf(binder));
+    $('.shelf__said').textContent = `Moved to shelf ${shelf}, spot ${place}`;
   }
   for (const btn of view.querySelectorAll('[data-move]')) {
     btn.addEventListener('click', () => {
@@ -349,12 +437,27 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     const top = drag.y - drag.dy - r.top;
     drag.li.style.setProperty('--drag-x', `${left}px`);
     drag.li.style.setProperty('--drag-y', `${top}px`);
-    const post = parseFloat(getComputedStyle(view).getPropertyValue('--post')) || 0; // (the cells start after the post)
-    const cellW = (r.width - 2 * post) / PER_SHELF;
-    const cellH = drag.li.offsetHeight;
-    const col = Math.max(0, Math.min(PER_SHELF - 1, Math.floor((drag.x - r.left - post) / cellW)));
-    const row = Math.max(0, Math.floor((drag.y - r.top) / cellH));
-    moveTo(drag.binder, row * PER_SHELF + col);
+    // The shelf under the finger, and the first thing on it whose middle is past the finger:
+    // it goes in front of that one (or at the end of the shelf)
+    const post = parseFloat(getComputedStyle(view).getPropertyValue('--post')) || 0;
+    const fingerX = drag.x - r.left - post - 8;
+    const row = Math.max(0, Math.floor((drag.y - r.top) / drag.li.offsetHeight));
+    const from = binders.indexOf(drag.binder);
+    let to = null;
+    let lastOnRow = null;
+    binders.forEach((b, i) => {
+      if (b === drag.binder) return;
+      const at = spots.get(slots.get(b));
+      if (at.row !== row) return;
+      lastOnRow = i;
+      if (to === null && fingerX < at.x + at.w / 2) to = i;
+    });
+    if (to === null) {
+      if (lastOnRow !== null) to = lastOnRow + 1;
+      else to = row >= spots.get(newSlot).row ? binders.length : null; // (by the new space or below: the end)
+    }
+    if (to === null) return;
+    moveTo(drag.binder, to > from ? to - 1 : to);
   }
   // Near the top or bottom: the shelves scroll, faster the nearer it is
   function edgeScroll() {
@@ -399,12 +502,27 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
   // No "copy / look up" menu on a long press
   view.addEventListener('contextmenu', (event) => { if (event.target.closest('.rack')) event.preventDefault(); });
 
-  const KEYS = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -PER_SHELF, ArrowDown: PER_SHELF };
+  // ← →: the one next to it. ↑ ↓: the nearest one on the shelf above or below.
+  function nextTo(i, key) {
+    if (key === 'ArrowLeft') return i - 1;
+    if (key === 'ArrowRight') return i + 1;
+    const at = spots.get(slotAt(i));
+    const row = at.row + (key === 'ArrowUp' ? -1 : 1);
+    let best = i;
+    let bestD = Infinity;
+    for (let j = 0; j <= binders.length; j++) {
+      const s2 = spots.get(slotAt(j));
+      const d = Math.abs(s2.x + s2.w / 2 - (at.x + at.w / 2));
+      if (s2.row === row && d < bestD) { best = j; bestD = d; }
+    }
+    return best;
+  }
+  const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
   list.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') setOut(false);
-    if (!KEYS[event.key]) return;
+    if (!KEYS.has(event.key)) return;
     event.preventDefault();
-    const i = Math.max(0, Math.min(binders.length, centered + KEYS[event.key]));
+    const i = Math.max(0, Math.min(binders.length, nextTo(centered, event.key)));
     centered = i;
     setOut(false);
     slotAt(i).querySelector('button').focus();
@@ -414,11 +532,13 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
   root.replaceChildren(view);
   layout();
   // A new screen size (e.g. turning the phone): maybe more or fewer shelves fit
-  let lastHeight = scroller.clientHeight;
+  let lastSize = `${scroller.clientWidth}x${scroller.clientHeight}`;
   const resized = new ResizeObserver(() => {
-    if (scroller.clientHeight === lastHeight) return;
-    lastHeight = scroller.clientHeight;
+    const size = `${scroller.clientWidth}x${scroller.clientHeight}`;
+    if (size === lastSize) return;
+    lastSize = size;
     layout();
+    updateNav();
   });
   resized.observe(scroller);
   updateNav();
