@@ -1,7 +1,7 @@
 // App entry point: load your cards and show the binder you last looked at (or the bookshelf).
 import { createSampleBinder } from './data/sampleBinder.js';
 import { mountBinder } from './binder/Binder.js';
-import { mountShelf } from './binder/Shelf.js';
+import { mountShelf } from './binder/Warehouse.js';
 import { loadCollection, newBinder, newBox, isBox, isBook, floorOf, lettersOf, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
 import { mountBox } from './box/Box.js';
 import { openBoxEditor } from './box/BoxEditor.js';
@@ -166,10 +166,11 @@ async function start() {
 
   // ---------- The bookshelf ----------
 
-  function showBookshelf() {
+  // door: behind the roller shutter (when the app opens)
+  function showBookshelf(door = false) {
     view?.destroy();
     together.follow(null);
-    view = mountShelf(app, { binders, cards, current: binder, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme, onGift: chooseGift, onTogether: cloudReady() ? chooseTogether : null });
+    view = mountShelf(app, { binders, cards, current: binder, door: door === true, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme, onGift: chooseGift, onTogether: cloudReady() ? chooseTogether : null });
     onShelf = true;
   }
 
@@ -621,7 +622,10 @@ async function start() {
     show(view?.page ?? 0);
   }
 
-  openBinder(binder, startPage);
+  // The app opens in the warehouse, behind its roller shutter (?page, ?open or ?binder: in
+  // the binder you had open)
+  if (params.has('page') || params.has('open') || params.has('binder')) openBinder(binder, startPage);
+  else showBookshelf(true);
   openGiftInLink();
 }
 

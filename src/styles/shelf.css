@@ -1,19 +1,26 @@
-/* ---------- The bookshelf (Shelf.js) ----------
-   Binders in a stack you swipe up and down, in 3D, tipped back to show their edge (name and
-   number of cards). The one in the middle sticks out a little. Taken out (.is-out on the
-   track), it turns to face you, and the others move out of its way and fade.
-   Shelf.js sets, on each place in the stack: --d (-1 above … 0 middle … 1 below), --near
-   (1 in the middle, 0 one binder away) and --far (0 … 3 binders away). */
+/* ---------- The little warehouse (Warehouse.js) ----------
+   A wall of painted blocks (in your background color: themes.css), lit by a lamp from the
+   top, with a steel rack: perforated posts, plywood boards on grey steel beams, and a label
+   for each thing in the beam's label strip. Binders stand facing you, boxes sit on the boards.
+   Warehouse.js puts each thing in a spot: --col (0–2) and --row (its shelf). */
 
 .shelf-view {
-  /* The column's height: the screen, less the title, the caption, the arrows and spacing */
-  --track-h: max(260px, var(--screen-h) - 215px - var(--decor-top, 0px) - var(--safe-top) - var(--safe-bottom)); /* (a phone on its side: the page scrolls) */
-  --cover-w: min(62vw, 260px, var(--track-h) * 0.5 / 1.45);
-  --cover-h: calc(var(--cover-w) * 1.45);
+  /* The rack: three things to a shelf */
+  --rack-w: min(100vw - 20px, 540px);
+  --post: 14px;
+  --cell-w: calc((var(--rack-w) - 2 * var(--post)) / 3);
+  --item-w: calc(var(--cell-w) * 0.7);
+  --item-h: calc(var(--item-w) * 1.45);
+  --beam-h: 22px;
+  --deck-h: 9px; /* the board's top, seen from a little above */
+  --row-h: calc(var(--item-h) + var(--item-w) * 0.24 + 16px + var(--beam-h));
+  position: relative;
   width: 100%;
+  height: calc(var(--screen-h) - 32px - var(--safe-top) - var(--safe-bottom) - var(--decor-top, 0px));
+  min-height: 420px;
   display: grid;
-  justify-items: center;
-  gap: 12px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8px;
   animation: fade-in 0.35s ease;
 }
 
@@ -24,21 +31,26 @@
   font-size: inherit;
 }
 
-/* The title shows in the middle on phones too (the binder hides its title there) */
+/* The title shows in the middle on phones too */
 .shelf-view .toolbar { grid-template-columns: 1fr auto 1fr; }
 .shelf-view .toolbar__title { display: block; }
 
-/* The arrows point up and down */
-.shelf-view .page-nav__btn { rotate: 90deg; }
-
-.shelf {
-  position: relative;
-  width: 100vw;
-  margin-inline: calc(50% - 50vw);
+/* Choosing the theme: top right */
+.toolbar__theme {
+  justify-self: end;
+  border: 0;
+  padding: 8px 12px;
+  border-radius: 999px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--chip-bg);
+  cursor: pointer;
 }
 
-/* Behind the shelf: a warm off-white that turns gray-pink lower down (themes.css changes it).
-   (Not "fixed": iPhone Safari ignores that. Below the end of the screen, the last color.) */
+/* A little bunny next to the title, only in some themes (themes.css) */
+.shelf-view__mascot { display: none; }
+
+/* Behind it all: a soft fade (themes.css changes it to your background color) */
 :root {
   --shelf-top: #f6f4f3;
   --shelf-mid: #efe8ea;
@@ -57,205 +69,282 @@ body:has(.shelf-view) {
   background: var(--shelf-end) linear-gradient(180deg, var(--shelf-top) 0%, var(--shelf-mid) 45%, var(--shelf-end) 100%) no-repeat;
 }
 
-/* Choosing the theme: top right */
-.toolbar__theme {
-  justify-self: end;
-  border: 0;
-  padding: 8px 12px;
-  border-radius: 999px;
-  font: inherit;
-  color: var(--ink);
-  background: var(--chip-bg);
-  cursor: pointer;
+/* …turned into a wall: blocks with mortar between them, a little rough, the color as paint.
+   The lamp at the top lights it; the corners are darker. */
+.shelf-view::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 0%, rgba(255, 248, 230, 0.55), transparent 70%),
+    radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgba(40, 30, 20, 0.22)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='90'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .42 0 0 0 0 .38 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='180' height='90' fill='%23fff'/%3E%3Crect width='180' height='90' filter='url(%23n)' opacity='.5'/%3E%3Cg fill='none' stroke-width='4'%3E%3Cpath stroke='%23a9a39a' d='M0 1H180M0 46H180M1 0V45M91 0V45M46 45V90M136 45V90'/%3E%3Cpath stroke='%23fff' stroke-opacity='.55' stroke-width='1.5' d='M0 4H180M0 49H180M4 4V45M94 4V45M49 49V90M139 49V90'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 180px 90px;
+  mix-blend-mode: multiply;
+  opacity: 0.55;
 }
 
-/* A little bunny next to the title, only in some themes (themes.css) */
-.shelf-view__mascot { display: none; }
+@media (prefers-color-scheme: dark) {
+  .shelf-view::before { opacity: 0.8; }
+}
 
-.shelf__track {
-  /* Each binder takes this much room in the column; the tipped ones overlap into it. The ones
-     next to the middle are pushed out of its way by --shift (times its height). */
-  --slot-h: calc(var(--cover-h) * 0.24);
-  --shift: 0.36;
-  --o: 0; /* 1: the middle one is taken out */
-  height: var(--track-h);
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: calc((var(--track-h) - var(--slot-h)) / 2) 0;
-  list-style: none;
+/* ---------- The rack ---------- */
+.shelf {
+  position: relative;
+  width: 100vw;
+  margin-inline: calc(50% - 50vw);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  -webkit-tap-highlight-color: transparent;
-  scroll-snap-type: y mandatory;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+  -webkit-tap-highlight-color: transparent;
   -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
 }
 
-.shelf__track::-webkit-scrollbar { display: none; }
+.shelf::-webkit-scrollbar { display: none; }
 
-.shelf__track.is-out { --o: 1; }
-
-/* A mouse can drag the shelf (Shelf.js) */
-@media (hover: hover) {
-  .shelf__track { cursor: grab; }
-}
-
-.shelf__track.is-dragging {
-  cursor: grabbing;
-  scroll-snap-type: none;
-}
-
-/* One place in the column. The binder in it is taller than the place, and spills over above
-   and below. */
-.shelf__slot {
-  --d: 0;
-  --near: 0;
-  --far: 1;
+.rack {
   position: relative;
-  flex: none;
-  height: var(--slot-h);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  perspective: calc(var(--cover-h) * 3);
-  /* Seen straight on from where its binder is (it may be pushed away from its place) */
-  perspective-origin: 50% calc(50% + (var(--d) * var(--shift) + max(var(--d), 0) * 0.1) * var(--cover-h) * var(--o));
-  scroll-snap-align: center;
-  opacity: max(0.3, 1 - var(--far) * var(--o) * 0.22); /* solid in the stack; fading once one is out */
-  transition: opacity 0.12s linear;
+  width: var(--rack-w);
+  height: calc(var(--shelves, 3) * var(--row-h));
+  margin: 6px auto 0;
 }
 
-/* A binder: a box with a cover in front and an edge at the top and the bottom. In the stack
-   it's tipped back, edge out; the middle one sticks out sideways a little. Taken out (--up = 1)
-   it stands up facing you, and the others are pushed out of its way (by --d) and back. (The
-   ones below a little further: the edge they show is their top one, next to it.)
-   --lift: the mouse is on it. In the stack it sticks out a little more; taken out, it comes
-   forward. */
+/* The two posts: steel, holes all the way up, lit from the left; they go down to the floor */
+.rack::before,
+.rack::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: -6px;
+  bottom: -46px;
+  width: var(--post);
+  border-radius: 2px;
+  background:
+    radial-gradient(circle at 50% 50%, #3b3f44 0 1.8px, rgba(59, 63, 68, 0.5) 2.3px, transparent 2.8px) 50% 4px / 100% 13px repeat-y,
+    linear-gradient(90deg, #7d848b, #e4e8eb 30%, #c2c8cd 55%, #8a9197 85%, #6b7178);
+  box-shadow: 3px 4px 8px rgba(0, 0, 0, 0.28);
+}
+
+.rack::before { left: 0; }
+.rack::after { right: 0; }
+
+.rack__boards {
+  position: absolute;
+  inset: 0 0 0 0;
+  display: grid;
+  grid-auto-rows: var(--row-h);
+}
+
+/* One shelf: a plywood board (its top) on a steel beam (its front, with the label strip) */
+.rack__board {
+  position: relative;
+}
+
+.rack__board::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--post) - 3px);
+  right: calc(var(--post) - 3px);
+  bottom: var(--beam-h);
+  height: var(--deck-h);
+  background:
+    linear-gradient(180deg, rgba(60, 40, 20, 0.35), transparent 45%),
+    repeating-linear-gradient(90deg, rgba(120, 80, 40, 0.08) 0 1px, transparent 1px 7px, rgba(255, 255, 255, 0.08) 7px 8px, transparent 8px 19px),
+    linear-gradient(180deg, #c9a878, #e3c79c);
+  clip-path: polygon(1.5% 0, 98.5% 0, 100% 100%, 0 100%);
+}
+
+.rack__board::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--beam-h);
+  border-radius: 2px;
+  background:
+    /* the label strip: a dark channel along the middle */
+    linear-gradient(180deg, transparent 18%, rgba(0, 0, 0, 0.2) 18% 22%, rgba(255, 255, 255, 0.25) 22% 26%, transparent 26% 74%, rgba(0, 0, 0, 0.12) 74% 80%, transparent 80%),
+    linear-gradient(180deg, #eef1f3, #c4cacf 40%, #a9b0b6 75%, #858c93);
+  box-shadow: 0 9px 14px -6px rgba(30, 20, 10, 0.45);
+}
+
+/* ---------- The things on it ---------- */
+.rack__things {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A spot on a shelf (Warehouse.js sets --col and --row). Moving: it slides to its new spot. */
+.shelf__slot {
+  position: absolute;
+  left: calc(var(--post) + var(--col, 0) * var(--cell-w));
+  top: calc(var(--row, 0) * var(--row-h));
+  width: var(--cell-w);
+  height: var(--row-h);
+  transition: left 0.28s cubic-bezier(0.3, 0.7, 0.3, 1), top 0.28s cubic-bezier(0.3, 0.7, 0.3, 1);
+}
+
+/* Picked up and following your finger */
+.shelf__slot.is-dragging {
+  z-index: 50;
+  left: var(--drag-x);
+  top: var(--drag-y);
+  transition: none;
+}
+
+/* Standing on the board, just behind the beam */
 .shelf__binder,
 .shelf__new {
-  --lift: 0;
-  --up: calc(var(--near) * var(--o));
-  --in-stack: calc(1 - var(--o));
-  --thick: calc(var(--cover-w) * (0.08 + var(--fat, 0) * 0.08));
-  position: relative;
-  flex: none;
-  width: var(--cover-w);
-  height: var(--cover-h);
+  position: absolute;
+  left: calc(50% - var(--item-w) / 2);
+  bottom: calc(var(--beam-h) + var(--deck-h) * 0.35);
+  width: var(--item-w);
+  height: var(--item-h);
   padding: 0;
   border: 0;
-  border-radius: 4px 14px 14px 4px;
+  border-radius: 3px 8px 8px 3px;
   font: inherit;
   background: none;
   cursor: pointer;
-  transform-style: preserve-3d;
-  transform:
-    translateX(calc((var(--near) * 0.1 + var(--lift) * 0.06) * var(--in-stack) * var(--cover-w)))
-    translateY(calc((var(--d) * var(--shift) + max(var(--d), 0) * 0.1) * var(--cover-h) * var(--o)))
-    translateZ(calc(var(--up) * 30px - var(--far) * var(--o) * 26px + var(--lift) * var(--o) * 30px))
-    rotateX(calc(-80deg * (1 - var(--up))));
-  transition: transform 0.12s linear;
+  transform-origin: 50% 100%;
+  transition: transform 0.25s cubic-bezier(0.3, 0.7, 0.3, 1), filter 0.25s ease;
+  touch-action: pan-y;
 }
 
-/* Taking one out, or putting it back: a slower turn */
-.shelf__track.is-switching .shelf__binder,
-.shelf__track.is-switching .shelf__new {
-  transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.3, 1);
+/* Taken off the shelf: it comes towards you; the others step back into the shade */
+.shelf__slot.is-out { z-index: 10; }
+.shelf__slot.is-out .shelf__binder { transform: translateY(-7%) scale(1.14); }
+.shelf-view.has-out .shelf__slot:not(.is-out) .shelf__binder { filter: brightness(0.82) saturate(0.85); }
+
+.shelf__slot.is-dragging .shelf__binder {
+  transform: translateY(-4%) scale(1.16) rotate(-3deg);
+  cursor: grabbing;
 }
 
-/* With a mouse: in the stack, the binder under it sticks out a little more (the hover is on
-   its place in the stack, which stays still). Taken out, it comes towards you (once it has
-   arrived: .is-front); the others get clearer. (Nothing moves away from under the mouse: it
-   could slip out from under it and back, again and again.) */
+.shelf-view.is-arranging .shelf__slot:not(.is-dragging) .shelf__binder { filter: none; }
+
 @media (hover: hover) {
-  .shelf__track:not(.is-dragging):not(.is-out) .shelf__slot:hover > *,
-  .shelf__track.is-out:not(.is-dragging) .shelf__slot.is-centered.is-front > :hover {
-    --lift: 1;
-  }
-  .shelf__track.is-out:not(.is-dragging) .shelf__slot:not(.is-centered):has(> :hover) {
-    opacity: 1;
-  }
+  .shelf-view:not(.is-arranging) .shelf__slot:not(.is-out) .shelf__binder:hover { transform: translateY(-2%); }
 }
 
-/* The cover, at the front of the box */
-.shelf__cover {
+/* The cover (or the box's front), lit from above: brighter at the top, a shadow at the spine.
+   (Two classes: box.css comes later and places a box's face itself.) */
+.shelf__binder .shelf__cover {
   position: absolute;
   inset: 0;
   display: block;
   border-radius: inherit;
-  transform: translateZ(calc(var(--thick) / 2));
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
   box-shadow:
-    inset 4px 0 0 rgba(0, 0, 0, 0.1),
-    0 calc(10px + var(--near) * 12px) calc(18px + var(--near) * 14px) -10px rgba(30, 20, 60, 0.45);
+    0 1px 1px rgba(0, 0, 0, 0.25),
+    0 10px 16px -10px rgba(20, 10, 0, 0.55);
 }
 
-/* What's on the cover (title, window, stickers) shows only when it faces you: tipped back,
-   it would be squashed into scribbles */
-.shelf__cover > :not(.cover-design__pattern, .cover-design__border, .cover-design__window--photo) {
-  opacity: var(--up);
-  transition: opacity 0.3s ease;
-}
-
-/* Shading along the cover's spine edge */
-.shelf__cover::after {
+.shelf__binder .shelf__cover::after {
   content: "";
   position: absolute;
-  z-index: 1;
-  inset: 0 auto 0 0;
-  width: 8%;
-  background: linear-gradient(90deg, rgba(0, 0, 0, 0.22), transparent);
+  z-index: 5;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    linear-gradient(90deg, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0.06) 6%, rgba(255, 255, 255, 0.12) 8%, transparent 13%),
+    linear-gradient(180deg, rgba(255, 252, 240, 0.2), transparent 32%, transparent 70%, rgba(0, 0, 0, 0.14));
   pointer-events: none;
 }
 
-/* The edges: as thick as the binder, at its top and bottom, with its name along them and
-   the number of cards at the end */
-.shelf__spine {
+/* A small cover: its words shrink with it (no smallest size, so long words don't break) */
+.shelf__binder .cover-design__title { font-size: calc(8.5cqi * var(--title-size, 1)); }
+.shelf__binder .cover-design__count { font-size: 3.8cqi; }
+
+/* Its top, seen from a little above: a binder's edge (fatter with more cards), a box's lid
+   with the tape going over it */
+.shelf__top {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(50% - var(--thick) / 2);
-  height: var(--thick);
+  bottom: calc(100% - 1px);
+  height: calc(var(--item-w) * (0.06 + var(--fat, 0) * 0.08));
+  border-radius: 3px 6px 0 0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.05)),
+    color-mix(in srgb, var(--cover-color) 82%, #000);
+  clip-path: polygon(5% 0, 95% 0, 100% 100%, 0 100%);
+}
+
+.shelf__binder--box .shelf__top {
+  height: calc(var(--item-w) * 0.24);
+  border-radius: 2px 2px 0 0;
+  background:
+    linear-gradient(90deg, transparent 43%, rgba(255, 255, 255, 0.3) 43% 57%, transparent 57%),
+    linear-gradient(180deg, transparent 0 46%, rgba(0, 0, 0, 0.18) 46% 50%, transparent 50%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.04) 0 2px, transparent 2px 5px),
+    color-mix(in srgb, var(--cover-color) 88%, #fff);
+  clip-path: polygon(7% 0, 93% 0, 100% 100%, 0 100%);
+}
+
+/* Its shadow on the board */
+.shelf__shadow {
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  bottom: -7px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(20, 10, 0, 0.45), transparent);
+  pointer-events: none;
+}
+
+.shelf__slot.is-out .shelf__shadow,
+.shelf__slot.is-dragging .shelf__shadow { opacity: 0.4; }
+
+/* The label in the beam's label strip: white card, a stripe in the thing's color */
+.shelf__label {
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  bottom: calc(var(--beam-h) * 0.24);
+  height: calc(var(--beam-h) * 0.52);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 0 12px 0 16px;
+  gap: 4px;
+  padding: 0 4px 0 7px;
   overflow: hidden;
-  border-radius: 3px;
-  color: #4a2a3a;
-  font-size: max(9px, calc(var(--thick) * 0.45));
+  border-radius: 1px;
+  color: #3a3437;
+  font-size: 9.5px;
   font-weight: 700;
+  line-height: 1;
   background:
-    linear-gradient(180deg, rgba(0, 0, 0, 0.18), rgba(255, 255, 255, 0.18) 45%, rgba(0, 0, 0, 0.12)),
-    var(--cover-color);
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
+    linear-gradient(90deg, var(--cover-color, #ccc) 0 3px, transparent 3px),
+    linear-gradient(180deg, #ffffff, #f1efe9);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
 }
 
-.shelf__spine.is-dark { color: #f6eef2; }
-
-.shelf__spine--top { transform: rotateX(90deg) translateZ(calc(var(--cover-h) / 2)); }
-.shelf__spine--bottom { transform: rotateX(-90deg) translateZ(calc(var(--cover-h) / 2)); }
-
-.shelf__spine-name {
+.shelf__label-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  line-height: 1;
 }
 
-.shelf__spine-count {
+.shelf__label-count {
   flex: none;
-  font-size: 0.8em;
   font-weight: 600;
-  opacity: 0.75;
+  opacity: 0.7;
 }
+
+.shelf__slot.is-dragging .shelf__label { visibility: hidden; }
 
 .shelf__binder:focus-visible,
 .shelf__new:focus-visible {
@@ -263,53 +352,72 @@ body:has(.shelf-view) {
   outline-offset: 4px;
 }
 
-/* The binder being pulled out is in front of all the others (Shelf.js sets each place's z-index) */
-.shelf__slot:has(.is-pulled) { z-index: 200 !important; }
+/* Taking it off the shelf to open it */
+.shelf__slot.is-pulled { z-index: 60; }
 
-.shelf-view.is-opening .shelf__slot:not(:has(.is-pulled)) {
-  opacity: 0.4;
+.shelf-view.is-opening .shelf__slot:not(.is-pulled) {
+  opacity: 0.5;
   transition: opacity 0.3s ease;
 }
 
-/* The space for a new binder: a dashed outline, front and edges */
-.shelf__new { --fat: 0.4; }
-
+/* The space for something new: an outline in chalk on the wall, standing on the board */
 .shelf__new-face {
   position: absolute;
   inset: 0;
   display: grid;
   place-content: center;
-  gap: 6px;
-  border: 2px dashed var(--muted);
+  gap: 4px;
+  border: 2px dashed color-mix(in srgb, var(--ink) 45%, transparent);
   border-radius: inherit;
-  color: var(--muted);
+  color: var(--ink);
+  font-size: 0.8rem;
   font-weight: 600;
-  transform: translateZ(calc(var(--thick) / 2));
-  -webkit-backface-visibility: hidden;
-  backface-visibility: hidden;
-}
-
-.shelf__spine--new {
-  justify-content: center;
-  color: var(--muted);
-  border: 2px dashed var(--muted);
-  background: rgba(255, 255, 255, 0.35);
-  white-space: nowrap;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.28);
 }
 
 .shelf__new-face span {
-  font-size: 2.2rem;
+  font-size: 1.8rem;
   line-height: 1;
 }
 
-/* Under the column: the name and number of cards of the binder in the middle */
+.shelf__new-face small {
+  display: block;
+  font-weight: 500;
+  font-size: 0.75rem;
+}
+
+/* The floor under the rack: smooth concrete, darker under it */
+.warehouse__floor {
+  position: relative;
+  height: 70px;
+  margin-top: 0;
+  background:
+    radial-gradient(ellipse 50% 40% at 50% 0%, rgba(20, 10, 0, 0.28), transparent 70%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.18), transparent 8px),
+    linear-gradient(180deg, #bdb7ae, #d6d1c9);
+}
+
+@media (prefers-color-scheme: dark) {
+  .warehouse__floor {
+    background:
+      radial-gradient(ellipse 50% 40% at 50% 0%, rgba(0, 0, 0, 0.45), transparent 70%),
+      linear-gradient(180deg, #3a3633, #2a2725);
+  }
+}
+
+/* ---------- Under the rack: the one you chose ---------- */
 .shelf__caption {
-  max-width: min(90vw, 360px);
+  max-width: min(92vw, 380px);
+  min-height: 74px;
+  justify-self: center;
   text-align: center;
 }
 
 .shelf__name,
-.shelf__count {
+.shelf__count,
+.shelf__hint,
+.shelf__said {
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -322,76 +430,203 @@ body:has(.shelf-view) {
   font-weight: 600;
 }
 
-.shelf__count {
+.shelf__count,
+.shelf__hint {
   height: 18px;
   line-height: 18px;
   font-size: 0.85rem;
   color: var(--muted);
 }
 
-/* Dots on the right: which binder is in the middle (the long one). Tapping one goes there. */
-.shelf__dots {
-  position: absolute;
-  z-index: 200; /* in front of the binders */
-  top: 50%;
-  right: max(10px, var(--safe-right, 0px));
-  display: grid;
-  gap: 4px;
-  translate: 0 -50%;
+.shelf__hint { margin-top: 6px; font-size: 0.8rem; }
+
+.shelf__move {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
 }
 
-.shelf__dot {
-  width: 24px;
-  height: 18px;
-  padding: 0;
+.shelf__move[hidden] { display: none; }
+
+.shelf__move button {
   border: 0;
-  background: none;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--ink);
+  background: var(--chip-bg);
   cursor: pointer;
 }
 
-.shelf__dot::before {
-  content: "";
-  display: block;
-  width: 7px;
-  height: 7px;
-  margin: auto;
-  border-radius: 99px;
-  background: var(--muted);
-  opacity: 0.4;
-  transition: height 0.2s ease, opacity 0.2s ease;
+.shelf__move .shelf__open {
+  font-weight: 700;
+  color: #fff;
+  background: var(--accent);
 }
 
-.shelf__dot.is-current { height: 26px; }
+.shelf__move button:disabled { opacity: 0.4; cursor: default; }
 
-.shelf__dot.is-current::before {
+/* (For screen readers: where it was moved to) */
+.shelf__said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ---------- The roller shutter (when the app opens) ---------- */
+.shutter {
+  --up: 0;
+  position: fixed;
+  z-index: 900;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+  transition: opacity 0.3s ease;
+}
+
+.shutter.is-gone {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The drum the door rolls up into: a steel box across the top */
+.shutter__drum {
+  position: relative;
+  z-index: 2;
+  height: calc(46px + var(--safe-top));
+  background:
+    linear-gradient(180deg, transparent calc(100% - 6px), rgba(0, 0, 0, 0.3) calc(100% - 6px)),
+    linear-gradient(180deg, #5f656b, #a9b0b6 35%, #d5dade 55%, #8d949a 85%, #5a6066);
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.35);
+}
+
+.shutter__window {
+  position: relative;
+  overflow: hidden;
+}
+
+/* The door: galvanized steel slats, a little grimy lower down, lit from the top */
+.shutter__door {
+  position: absolute;
+  inset: 0;
+  transform: translateY(calc(var(--up) * -100%));
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 0%, rgba(255, 255, 255, 0.35), transparent 70%),
+    linear-gradient(0deg, rgba(90, 70, 50, 0.25), transparent 30%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.6' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .3 0 0 0 0 .3 0 0 0 .35 0'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(180deg, #c9ced3 0, #eef0f2 5px, #d9dde1 10px, #a7aeb4 16px, #7f878e 18px, #e3e6e9 19.5px, #c9ced3 24px);
+  box-shadow: 0 10px 18px rgba(0, 0, 0, 0.4);
+}
+
+/* A little enamel sign, riveted on */
+.shutter__sign {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  translate: -50% 0;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 14px 26px 12px;
+  border-radius: 10px;
+  color: #3a3036;
+  background:
+    radial-gradient(circle at 10px 10px, #9aa1a7 0 2.5px, transparent 3px),
+    radial-gradient(circle at calc(100% - 10px) 10px, #9aa1a7 0 2.5px, transparent 3px),
+    radial-gradient(circle at 10px calc(100% - 10px), #9aa1a7 0 2.5px, transparent 3px),
+    radial-gradient(circle at calc(100% - 10px) calc(100% - 10px), #9aa1a7 0 2.5px, transparent 3px),
+    linear-gradient(170deg, #fffdf8, #f1e9e4);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12), 0 8px 16px rgba(0, 0, 0, 0.3), inset 0 0 0 3px #f2b8cc;
+  white-space: nowrap;
+}
+
+.shutter__sign img {
+  width: 54px;
+  height: 54px;
+}
+
+.shutter__sign span {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.shutter__sign small {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+
+/* "↑ Pull up", above the handle */
+.shutter__pull {
+  position: absolute;
+  left: 50%;
+  bottom: calc(70px + var(--safe-bottom));
+  translate: -50% 0;
+  border: 0;
+  padding: 10px 20px;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(40, 36, 40, 0.72);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+.shutter__pull span {
+  display: inline-block;
+  animation: shutter-hint 1.4s ease-in-out infinite;
+}
+
+@keyframes shutter-hint {
+  0%, 100% { transform: translateY(2px); }
+  50% { transform: translateY(-4px); }
+}
+
+/* The bottom bar with its handle, and a rubber edge */
+.shutter__bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(40px + var(--safe-bottom));
+  background:
+    linear-gradient(180deg, transparent calc(100% - 5px), #2c2a2b calc(100% - 5px)),
+    linear-gradient(180deg, #a3aab0, #e6e9ec 30%, #9aa1a7 70%, #6c7379);
+  box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.shutter__handle {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  width: 92px;
   height: 18px;
-  opacity: 0.9;
+  translate: -50% 0;
+  border: 6px solid #4f555b;
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+  box-shadow: 0 3px 4px rgba(0, 0, 0, 0.3), inset 0 -2px 0 rgba(255, 255, 255, 0.25);
 }
 
-/* Reduce Motion: no tipping in 3D. The binders lie flat in a column, the middle one bigger. */
+/* Reduce Motion: nothing slides (and there's no shutter: Warehouse.js) */
 @media (prefers-reduced-motion: reduce) {
   .shelf-view { animation: none; }
-  .shelf__track { --slot-h: calc(var(--cover-h) * 1.06); }
-  .shelf__slot { perspective: none; }
-  .shelf__binder,
-  .shelf__new {
-    transform: scale(calc(0.8 + var(--near) * 0.2));
-    transform-style: flat;
-  }
-  .shelf__cover,
-  .shelf__new-face { transform: none; }
-  .shelf__cover > * {
-    opacity: 1;
-    transition: none;
-  }
-  /* Taken out: a ring around it */
-  .shelf__track.is-out .shelf__slot.is-centered :is(.shelf__cover, .shelf__new-face) {
-    outline: 3px solid var(--accent);
-    outline-offset: 3px;
-  }
-  .shelf__spine { display: none; }
   .shelf__slot,
   .shelf__binder,
-  .shelf__new,
-  .shelf__dot::before { transition: none; }
+  .shelf__new { transition: none; }
+  .shelf__slot.is-out .shelf__binder { transform: none; outline: 3px solid var(--accent); outline-offset: 4px; }
+  .shutter__pull span { animation: none; }
 }

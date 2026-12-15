@@ -453,18 +453,3 @@
   .letter-view__paper { animation: none; }
 }
 
-/* On the shelf: a box is chunky, its edges cardboard */
-.shelf__binder--box .shelf__spine {
-  background:
-    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.06) 0 2px, transparent 2px 6px),
-    color-mix(in srgb, var(--cover-color) 85%, #2a1a0a);
-}
-
-.shelf__binder--box .shelf__cover > .box-face__seam,
-.shelf__binder--box .shelf__cover > .box-face__tape { opacity: 1; }
-
-.shelf__new-face small {
-  display: block;
-  font-weight: 500;
-  font-size: 0.8rem;
-}
