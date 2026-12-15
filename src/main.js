@@ -25,6 +25,7 @@ import { countCards } from './binder/layout.js';
 import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
 import { lightsMessage, openLightsMessage } from './decor/christmas.js';
 import { loadBackground, openBackgroundEditor, describeBackground } from './decor/background.js';
+import { startOfflineHelper, showInstallHint, openAppSheet } from './app/install.js';
 
 const app = document.getElementById('app');
 loadTheme();
@@ -43,6 +44,10 @@ if (params.has('demo')) {
 } else {
   start();
 }
+
+// On the Home Screen like an app: works offline, and a hint to add it (not in tests)
+startOfflineHelper();
+if (!params.has('memory') && !params.has('demo')) showInstallHint();
 
 async function start() {
   let collection;
@@ -264,11 +269,13 @@ async function start() {
     const options = THEMES.map((t) => ({ value: t.value, label: t.label, note: t.value === now ? 'on now' : t.note }));
     if (now === 'daily') options.push({ value: 'background', label: '✎ Background', note: describeBackground() });
     if (now === 'christmas') options.push({ value: 'message', label: '✎ Lights message', note: lightsMessage() });
+    options.push({ value: 'app', label: '📲 Get the app', note: 'on your Home Screen, and for friends' });
     openChoiceMenu({
       title: 'Theme',
       options,
       onChoose: (choice) => {
-        if (choice === 'background') openBackgroundEditor();
+        if (choice === 'app') openAppSheet();
+        else if (choice === 'background') openBackgroundEditor();
         else if (choice !== 'message') applyTheme(choice);
         // Saved: the decorations start again, spelling the new message
         // (keep: false — a theme you're only trying out stays a try)
