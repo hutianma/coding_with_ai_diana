@@ -468,7 +468,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     away = { x: away.x + begun.left + begun.width / 2 - (now.left + now.width / 2), y: away.y + begun.top + begun.height / 2 - (now.top + now.height / 2) };
     frame.style.transform = '';
     const timing = { duration: box ? 700 : 640, easing: 'cubic-bezier(.45, 0, .2, 1)', fill: 'forwards' };
-    // Near the end (a box: once it's down) the page becomes the open one, under the copy,
+    // Near the end (a box: once it's down, at 0.9) the page becomes the open one, under the copy,
     // and the copy melts into it (they're drawn a little differently: no sudden swap)
     const swapAt = timing.duration * (box ? 0.9 : 0.8);
     const melt = timing.duration - swapAt + 120;
@@ -489,7 +489,6 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
       frame.animate([{ opacity: 1 }, { opacity: 0 }], { duration: melt, easing: 'ease-in', fill: 'forwards' });
       setTimeout(() => layer.remove(), melt + 40);
     };
-    setTimeout(swap, swapAt);
     let flight;
     if (box) {
       // Up in an arc, tipping a little, then put down with a small bump
@@ -497,7 +496,8 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
       frame.animate([
         { transform: `translate(${away.x}px, ${away.y}px) ${shelfSize}`, easing: 'cubic-bezier(.3, 0, .4, 1)' },
         { transform: `translate(${away.x * 0.45}px, ${away.y * 0.45 - Math.max(40, Math.abs(away.y) * 0.25)}px) scale(${half * 1.06}) rotate(-4deg)`, offset: 0.55, easing: 'cubic-bezier(.5, 0, .7, 1)' },
-        { transform: `scale(${(to.width / at.width / zoom) * 1.04}, ${(to.height / at.height / zoom) * 1.04})`, offset: 0.88, easing: 'ease-out' },
+        { transform: `scale(${(to.width / at.width / zoom) * 1.04}, ${(to.height / at.height / zoom) * 1.04})`, offset: 0.78, easing: 'ease-out' },
+        { transform: landed(), offset: 0.9 },
         { transform: landed() },
       ], { duration: timing.duration, fill: 'forwards' });
       flight = thing.animate([{ transform: start }, { transform: end }], timing);
@@ -506,7 +506,9 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
       frame.animate([{ transform: `translate(${away.x}px, ${away.y}px) ${shelfSize}` }, { transform: landed() }], timing);
       flight = thing.animate([{ transform: start }, { transform: end }], timing);
     }
+    flight.ready.then(() => setTimeout(swap, swapAt)); // (counted from when it really starts moving)
     flight.finished.then(swap, swap); // (if the timer is late)
+    setTimeout(swap, timing.duration + 300); // (if it never gets going, e.g. a background tab)
   }
 
   // ---------- Moving things around ----------
