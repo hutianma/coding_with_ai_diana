@@ -52,9 +52,10 @@ export function arranged(binders) {
 // current: the binder to start at (it's the one the caption is about). onOpen(binder): open it.
 // onNew(): make a new binder or box. fadeIn: fade in. onTheme(): choose the app's theme.
 // onGift(binder) / onTogether(binder): buttons at the top (binder: the one chosen, or null).
+// onPaste(): 🔗 Paste link at the top (the Home Screen app: a link a friend sent).
 // onDelete(binder): 🗑 Delete under the one that's out (it asks, deletes, draws this again).
 // onIdle(): a drag, or the shutter, has just finished (see isBusy()).
-export function mountShelf(root, { binders: all, cards, current = null, onOpen, onNew, onTheme = null, onGift = null, onTogether = null, onDelete = null, fadeIn = true, door = false, onIdle = () => {} }) {
+export function mountShelf(root, { binders: all, cards, current = null, onOpen, onNew, onTheme = null, onGift = null, onTogether = null, onPaste = null, onDelete = null, fadeIn = true, door = false, onIdle = () => {} }) {
   let binders = arranged(all);
   for (const layer of document.querySelectorAll('.shelf-fly')) layer.remove(); // (back before a binder got there)
   const view = document.createElement('div');
@@ -93,7 +94,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     themeBtn.addEventListener('click', onTheme);
     $('.shelf-view__end').append(themeBtn);
   }
-  for (const [on, cls, icon, text] of [[onGift, 'shelf-view__gift', '🎁', 'Gift'], [onTogether, 'shelf-view__gift shelf-view__together', '🤝', 'Share']]) {
+  for (const [on, cls, icon, text] of [[onGift, 'shelf-view__gift', '🎁', 'Gift'], [onTogether, 'shelf-view__gift shelf-view__together', '🤝', 'Share'], [onPaste, 'shelf-view__gift shelf-view__paste', '🔗', 'Paste link']]) {
     if (!on) continue;
     const btn = document.createElement('button');
     btn.type = 'button';

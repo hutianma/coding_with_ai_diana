@@ -28,6 +28,7 @@ import { myId } from './together/api.js';
 import { countCards } from './binder/layout.js';
 import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
 import { useNoiseBitmaps } from './decor/noiseBitmaps.js';
+import { findLink, inHomeScreenApp } from './app/links.js';
 import { lightsMessage, openLightsMessage } from './decor/christmas.js';
 import { loadBackground, openBackgroundEditor, describeBackground } from './decor/background.js';
 import { startOfflineHelper, showInstallHint, openAppSheet } from './app/install.js';
@@ -188,7 +189,7 @@ async function start() {
     view?.destroy();
     together.follow(null);
     shelfLater = false;
-    view = mountShelf(app, { binders, cards, current: binder, door: door === true, onIdle: () => { if (shelfLater && onShelf) showBookshelf(); }, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme, onGift: chooseGift, onTogether: cloudReady() ? chooseTogether : null, onDelete: deleteFromShelf });
+    view = mountShelf(app, { binders, cards, current: binder, door: door === true, onIdle: () => { if (shelfLater && onShelf) showBookshelf(); }, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme, onGift: chooseGift, onTogether: cloudReady() ? chooseTogether : null, onPaste: inHomeScreenApp() ? pasteFromClipboard : null, onDelete: deleteFromShelf });
     onShelf = true;
   }
 
@@ -388,6 +389,16 @@ async function start() {
   // Paste a link a friend sent (how links get into the Home Screen app on iPhone)
   function pasteLink() {
     openPasteSheet({ onLink: (hash) => openLink(hash) });
+  }
+  // 🔗 Paste link at the top of the warehouse: straight from what you copied (iPhone asks
+  // "Paste?" first), or else the sheet to paste it in
+  async function pasteFromClipboard() {
+    let copied = '';
+    try {
+      copied = await navigator.clipboard.readText();
+    } catch { /* (not allowed, or nothing there) */ }
+    const link = findLink(copied);
+    if (!link || !openLink(link)) pasteLink();
   }
   addEventListener('hashchange', openGiftInLink); // a link tapped while the app is open
 
