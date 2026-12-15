@@ -3,8 +3,10 @@
 // on grows or shrinks: a box or a binder coming off the shelf stuttered on a phone.
 // A plain picture is just stretched. Done once when the app starts, all swapped in
 // together; if anything goes wrong, the SVG ones stay (they look the same, just slower).
+// Their edges are blended too, so the tiles meet without a seam (the SVG ones show a faint
+// grid on the big, soft textures).
 
-export const NOISES = ['grain', 'sparkle', 'sparkle-tint', 'frost', 'blotch', 'fleck', 'thread'];
+export const NOISES = ['grain', 'sparkle', 'sparkle-tint', 'frost', 'blotch', 'fleck', 'thread', 'pebble', 'thread-v', 'fiber'];
 
 // Drawn bigger than their size, so they stay crisp on a phone's screen (2 or 3 times)
 const sharper = () => Math.min(3, Math.max(2, Math.ceil(globalThis.devicePixelRatio || 1)));
@@ -25,7 +27,9 @@ export async function useNoiseBitmaps(root = document.documentElement) {
       const canvas = document.createElement('canvas');
       canvas.width = img.naturalWidth * scale;
       canvas.height = img.naturalHeight * scale;
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      seamless(ctx, canvas.width, canvas.height);
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       return blob ? [prop, URL.createObjectURL(blob)] : null;
     } catch {
@@ -36,4 +40,31 @@ export async function useNoiseBitmaps(root = document.documentElement) {
   for (const [prop, url] of done) root.style.setProperty(prop, `url("${url}")`);
   if (done.length < NOISES.length) console.warn(`Noise textures: ${NOISES.length - done.length} kept as SVG (slower)`);
   return done.map(([prop]) => prop.slice('--noise-'.length));
+}
+
+// Make a tile meet itself without a seam: mix it with a copy moved half a tile across (whose
+// left and right edges are the tile's smooth middle), using more of the copy nearer those
+// edges; then the same up and down
+export function seamless(ctx, w, h) {
+  const image = ctx.getImageData(0, 0, w, h);
+  const across = blendHalf(image.data, w, h, true);
+  image.data.set(blendHalf(across, w, h, false));
+  ctx.putImageData(image, 0, 0);
+}
+
+function blendHalf(src, w, h, across) {
+  const out = new Uint8ClampedArray(src.length);
+  const hw = w >> 1;
+  const hh = h >> 1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      // 0 in the middle, 1 at the edges (smoothly)
+      const t = across ? Math.abs(x - hw) / hw : Math.abs(y - hh) / hh;
+      const k = t * t * (3 - 2 * t);
+      const i = (y * w + x) * 4;
+      const j = across ? (y * w + ((x + hw) % w)) * 4 : ((((y + hh) % h) * w) + x) * 4;
+      for (let c = 0; c < 4; c++) out[i + c] = src[i + c] + (src[j + c] - src[i + c]) * k;
+    }
+  }
+  return out;
 }
