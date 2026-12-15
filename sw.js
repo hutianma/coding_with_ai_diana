@@ -115,34 +115,58 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
+// Each page uses one version of the app: if the page itself came from the copy (slow or no
+// network), its files come from the copy too, so new and old files are never mixed
+const fromCopy = new Set(); // pages (client ids) that came from the copy
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
-  // Only the app's own files (not the server for gifts and Together, not uploads)
-  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
-  event.respondWith(networkFirst(request, event));
+  // Only the app's own files (not the server for gifts and Together, not other sites here)
+  const scope = new URL(self.registration.scope);
+  if (request.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+  event.respondWith(request.mode === 'navigate' ? openPage(event, url, scope) : getFile(event));
 });
 
-async function networkFirst(request, event) {
+// The app's page is kept as index.html (whatever is after ? or #)
+const isAppPage = (url, scope) => url.pathname === scope.pathname || url.pathname === `${scope.pathname}index.html`;
+
+async function openPage(event, url, scope) {
+  const key = isAppPage(url, scope) ? 'index.html' : event.request;
+  const response = await networkFirst(event, key, { ignoreSearch: true });
+  if (response.fromCopy && event.resultingClientId) fromCopy.add(event.resultingClientId);
+  return response.response;
+}
+
+async function getFile(event) {
+  if (fromCopy.has(event.clientId)) {
+    const copy = await (await caches.open(CACHE)).match(event.request);
+    if (copy) return copy;
+  }
+  return (await networkFirst(event, event.request)).response;
+}
+
+// Online: the newest file (and keep a copy). Offline or slow: the copy.
+async function networkFirst(event, key, { ignoreSearch = false } = {}) {
   const cache = await caches.open(CACHE);
-  const fromNetwork = fetch(request).then((response) => {
+  const fromNetwork = fetch(event.request).then((response) => {
     if (response.ok && response.type === 'basic') {
       const copy = response.clone();
-      event.waitUntil(cache.put(request.mode === 'navigate' ? 'index.html' : request, copy).catch(() => {}));
+      event.waitUntil(cache.put(key, copy).catch(() => {}));
     }
     return response;
   });
   fromNetwork.catch(() => {}); // (when the copy was used, a network failure afterwards is fine)
-  const saved = () => cache.match(request.mode === 'navigate' ? 'index.html' : request, { ignoreSearch: request.mode === 'navigate' });
+  const saved = () => cache.match(key, { ignoreSearch });
   const slow = new Promise((resolve) => setTimeout(resolve, SLOW_MS, 'slow'));
   try {
     const first = await Promise.race([fromNetwork, slow]);
-    if (first !== 'slow') return first;
-    // Slow network: the copy if there is one, else keep waiting
-    return (await saved()) ?? (await fromNetwork);
+    if (first !== 'slow') return { response: first, fromCopy: false };
+    const copy = await saved(); // slow network: the copy if there is one, else keep waiting
+    return copy ? { response: copy, fromCopy: true } : { response: await fromNetwork, fromCopy: false };
   } catch {
     const copy = await saved();
-    if (copy) return copy;
+    if (copy) return { response: copy, fromCopy: true };
     throw new Error('offline');
   }
 }
