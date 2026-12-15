@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Pocket Fandom app icon: a photocard of our own bunny officer (sunglasses, blue uniform,
+       saluting, a bit of attitude), all in colored pencil: the card, the sleeve and the gray
+       polka-dot background -->
+  <defs>
+    <pattern id="dots" width="44" height="44" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="6" fill="#f6f3f4"/>
+      <circle cx="33" cy="33" r="6" fill="#f6f3f4"/>
+    </pattern>
+    <pattern id="gray-pencil" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+      <rect width="8" height="8" fill="#dcd6d9"/>
+      <path d="M0 2 H8" stroke="#c4bcc0" stroke-width="2.4" opacity="0.9"/>
+      <path d="M0 6 H8" stroke="#cdc6ca" stroke-width="1.4" opacity="0.8"/>
+    </pattern>
+    <filter id="paper-pencil" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="7" result="wobble"/>
+      <feDisplacementMap in="SourceGraphic" in2="wobble" scale="5" result="drawn"/>
+      <feTurbulence type="fractalNoise" baseFrequency="1" numOctaves="1" seed="3" result="grain"/>
+      <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0.87  0 0 0 0 0.85  0 0 0 0 0.86  0 0 0 -1.2 0.95" result="specks"/>
+      <feComposite in="specks" in2="drawn" operator="atop"/>
+    </filter>
+    <!-- Colored pencil: strokes laid side by side at a slant, a little uneven -->
+    <pattern id="pink-pencil" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <rect width="9" height="9" fill="#efd9df"/>
+      <path d="M0 2 H9" stroke="#d48da1" stroke-width="2.8" opacity="0.9"/>
+      <path d="M0 6.5 H9" stroke="#e2adbb" stroke-width="1.8" opacity="0.7"/>
+    </pattern>
+    <pattern id="cheek-pencil" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-28)">
+      <path d="M0 1.5 H5" stroke="#e48aa2" stroke-width="2"/>
+      <path d="M0 4 H5" stroke="#ef9fb4" stroke-width="1.2" opacity="0.8"/>
+    </pattern>
+    <pattern id="white-pencil" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">
+      <rect width="7" height="7" fill="#fffdfd"/>
+      <path d="M0 2 H7" stroke="#ece4e7" stroke-width="1.4"/>
+    </pattern>
+    <pattern id="blue-pencil" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
+      <rect width="7" height="7" fill="#9dbbe6"/>
+      <path d="M0 2 H7" stroke="#5f8acb" stroke-width="2.6"/>
+      <path d="M0 5.5 H7" stroke="#7aa0d8" stroke-width="1.4" opacity="0.8"/>
+    </pattern>
+    <pattern id="navy-pencil" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-40)">
+      <rect width="6" height="6" fill="#3d5588"/>
+      <path d="M0 2 H6" stroke="#22355f" stroke-width="2.4"/>
+    </pattern>
+    <pattern id="gold-pencil" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+      <rect width="4" height="4" fill="#f6d36b"/>
+      <path d="M0 1.5 H4" stroke="#e0a92e" stroke-width="1.4"/>
+    </pattern>
+    <!-- Pencil lines wobble a little, and the paper's grain shows through -->
+    <filter id="pencil" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="wobble"/>
+      <feDisplacementMap in="SourceGraphic" in2="wobble" scale="4" result="drawn"/>
+      <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="1" seed="9" result="grain"/>
+      <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.6 1.45" result="paper"/>
+      <feComposite in="drawn" in2="paper" operator="in"/>
+    </filter>
+    <filter id="sketch" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.02" numOctaves="2" seed="2" result="wobble"/>
+      <feDisplacementMap in="SourceGraphic" in2="wobble" scale="5" result="drawn"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="1" seed="5" result="grain"/>
+      <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.3 1.35" result="paper"/>
+      <feComposite in="drawn" in2="paper" operator="in"/>
+    </filter>
+    <clipPath id="card">
+      <rect x="188" y="168" width="136" height="214" rx="12"/>
+    </clipPath>
+    <path id="sleeve" d="M188 128 H224 A32 30 0 0 0 288 128 H324 a22 22 0 0 1 22 22 V398 a22 22 0 0 1 -22 22 H188 a22 22 0 0 1 -22 -22 V150 a22 22 0 0 1 22 -22 z"/>
+  </defs>
+  <!-- the background, in colored pencil too: gray strokes, polka dots drawn on -->
+  <g filter="url(#paper-pencil)">
+    <rect x="-20" y="-20" width="552" height="552" fill="url(#gray-pencil)"/>
+    <rect x="-20" y="-20" width="552" height="552" fill="url(#dots)"/>
+  </g>
+  <!-- (big: the sleeve fills most of the icon) -->
+  <g id="art" transform="translate(256 258) scale(1.5) translate(-256 -274) rotate(-6 256 274)" stroke-linecap="round" stroke-linejoin="round">
+    <!-- the sleeve's back (so the dots don't show through) -->
+    <use href="#sleeve" fill="#fbf8f9"/>
+    <!-- the photocard: our bunny officer, in colored pencil -->
+    <g clip-path="url(#card)">
+      <g filter="url(#pencil)" stroke="#5e4c56" stroke-width="3.2">
+        <rect x="188" y="168" width="136" height="214" fill="url(#pink-pencil)" stroke="none"/>
+        <!-- the uniform: blue shirt, white collar, navy tie, a gold star -->
+        <ellipse cx="256" cy="368" rx="60" ry="40" fill="url(#blue-pencil)"/>
+        <path d="M236 331 L256 352 L276 331 L268 328 L256 340 L244 328 Z" fill="url(#white-pencil)"/>
+        <path d="M252 342 H260 L263 366 L256 374 L249 366 Z" fill="url(#navy-pencil)" stroke-width="2.4"/>
+        <path d="M288 348 l2.6 5.4 6 .8 -4.4 4.2 1 6 -5.2 -2.8 -5.2 2.8 1 -6 -4.4 -4.2 6 -.8 z" fill="url(#gold-pencil)" stroke-width="2"/>
+        <!-- the head, tilted (attitude) -->
+        <g transform="rotate(-7 256 292)">
+          <path d="M240 254 C228 222 226 186 238 180 C250 176 254 214 252 252" fill="url(#white-pencil)"/>
+          <path d="M262 252 C262 216 272 186 284 186 C296 188 290 224 276 254" fill="url(#white-pencil)"/>
+          <path d="M240 200 C237 216 239 234 244 246 C247 232 246 212 240 200 Z" fill="url(#cheek-pencil)" stroke="none"/>
+          <ellipse cx="256" cy="292" rx="41" ry="34" fill="url(#white-pencil)"/>
+          <!-- police cap: navy, gold star, dark visor -->
+          <path d="M219 268 C216 248 232 236 256 235 C280 236 296 248 293 268 Z" fill="url(#navy-pencil)"/>
+          <path d="M218 266 H294 V274 H218 Z" fill="#26334f" stroke-width="2.4"/>
+          <path d="M256 243 l2.4 5 5.4 .7 -4 3.8 1 5.4 -4.8 -2.6 -4.8 2.6 1 -5.4 -4 -3.8 5.4 -.7 z" fill="url(#gold-pencil)" stroke-width="1.8"/>
+          <path d="M220 273 C236 281 276 281 294 273 C290 280 276 285 256 285 C238 285 224 281 220 273 Z" fill="#1f2738" stroke-width="2.4"/>
+          <!-- sunglasses -->
+          <rect x="226" y="286" width="26" height="15" rx="6" fill="#23232b" stroke-width="2.4"/>
+          <rect x="260" y="286" width="26" height="15" rx="6" fill="#23232b" stroke-width="2.4"/>
+          <path d="M252 290 H260 M226 290 L216 287 M286 290 L296 287" fill="none" stroke="#23232b" stroke-width="2.6"/>
+          <path d="M231 290 l5 -2 M265 290 l5 -2" fill="none" stroke="#ffffff" stroke-width="2.2" opacity="0.85"/>
+          <!-- cheeks and a sideways smirk -->
+          <ellipse cx="228" cy="309" rx="8" ry="5" fill="url(#cheek-pencil)" stroke="none"/>
+          <ellipse cx="284" cy="309" rx="8" ry="5" fill="url(#cheek-pencil)" stroke="none"/>
+          <path d="M254 304 l2 2.4 2 -2.4 z" fill="#5e4c56" stroke-width="1.6"/>
+          <path d="M249 312 C254 315 262 314 267 308" fill="none" stroke-width="2.8"/>
+        </g>
+        <!-- saluting: a paw up at the cap's brim -->
+        <path d="M304 342 C318 324 318 298 304 280 L290 286 C300 300 300 318 288 334 Z" fill="url(#blue-pencil)"/>
+        <path d="M285 287 C283 278 290 268 300 268 C309 269 312 278 306 285 C301 290 290 292 285 287 Z" fill="url(#white-pencil)"/>
+        <path d="M292 270 l-2 6 M299 268 l-1.5 6" fill="none" stroke-width="1.8"/>
+      </g>
+    </g>
+    <!-- the clear sleeve around it, drawn in pencil too (a sketchy double line) -->
+    <use href="#sleeve" fill="#ffffff" fill-opacity="0.16" stroke="none"/>
+    <g filter="url(#sketch)" fill="none">
+      <use href="#sleeve" stroke="#5e4c56" stroke-width="9"/>
+      <use href="#sleeve" stroke="#7d6a74" stroke-width="3.5" transform="translate(2.5 -2)" opacity="0.7"/>
+      <path d="M326 170 V228 M326 252 V268" stroke="#ffffff" stroke-width="7"/>
+    </g>
+  </g>
+</svg>

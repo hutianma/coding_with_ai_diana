@@ -6,7 +6,14 @@
   <meta name="theme-color" content="#f4f1f1">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Pocket Fandom">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="Turn your own photos into photocards, badges and polaroids, keep them in binders, decorate, and share.">
   <title>Pocket Fandom</title>
+  <!-- On the Home Screen: the app's name, icon and colors -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <script>
     // The theme you chose last time, set before anything is drawn (so the page doesn't
     // flash in the Daily colors first). The same rule as loadTheme in src/decor/theme.js.
@@ -34,6 +41,7 @@
   <link rel="stylesheet" href="src/styles/together.css">
   <link rel="stylesheet" href="src/styles/shelf.css">
   <link rel="stylesheet" href="src/styles/themes.css">
+  <link rel="stylesheet" href="src/styles/app.css">
 </head>
 <body>
   <main id="app"></main>

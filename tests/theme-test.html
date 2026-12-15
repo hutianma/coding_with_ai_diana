@@ -173,7 +173,7 @@ try {
   doc.querySelector('.toolbar__theme').click();
   await until(() => menu());
   const options = [...menu().querySelectorAll('[data-make]')];
-  check('Theme offers Daily (on now) and Christmas', options.map((o) => o.dataset.make).join() === 'daily,christmas,background'
+  check('Theme offers Daily (on now), Christmas, your background and 📲 Get the app', options.map((o) => o.dataset.make).join() === 'daily,christmas,background,app'
     && options[0].textContent.includes('on now'), options.map((o) => o.textContent).join(' | '));
   menu().querySelector('[data-make="christmas"]').click();
   await wait(100);
