@@ -1,13 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Pocket Fandom app icon: a photocard in a little card sleeve (toploader), drawn simply -->
-  <rect width="512" height="512" fill="#f7d9e3"/>
-  <g transform="translate(0 -16) rotate(-8 256 270)" fill="none" stroke="#6e3f5e" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Pocket Fandom app icon: a photocard in a little card sleeve (toploader), drawn simply,
+       on gray-pink color blocks -->
+  <rect width="512" height="512" fill="#ddd7d9"/>
+  <path d="M0 0 H512 V188 L0 372 Z" fill="#e8c4cc"/>
+  <g transform="translate(0 -16) rotate(-8 256 270)" fill="none" stroke="#6b5a62" stroke-linecap="round" stroke-linejoin="round">
     <!-- the photocard, with a heart -->
-    <rect x="188" y="168" width="136" height="214" rx="12" fill="#f4b6ca" stroke-width="9"/>
-    <path d="M256 314 c-26 -17 -38 -32 -38 -48 c0 -12 9 -20 19 -20 c9 0 15 5 19 12 c4 -7 10 -12 19 -12 c10 0 19 8 19 20 c0 16 -12 31 -38 48 z" fill="#fffafc" stroke-width="8"/>
+    <rect x="188" y="168" width="136" height="214" rx="12" fill="#c99aa6" stroke-width="9"/>
+    <path d="M256 314 c-26 -17 -38 -32 -38 -48 c0 -12 9 -20 19 -20 c9 0 15 5 19 12 c4 -7 10 -12 19 -12 c10 0 19 8 19 20 c0 16 -12 31 -38 48 z" fill="#f6eff1" stroke-width="8"/>
     <!-- the clear sleeve around it, a thumb notch dipping into its top edge -->
     <path d="M188 128 H224 A32 30 0 0 0 288 128 H324 a22 22 0 0 1 22 22 V398 a22 22 0 0 1 -22 22 H188 a22 22 0 0 1 -22 -22 V150 a22 22 0 0 1 22 -22 z"
-      fill="#ffffff" fill-opacity="0.35" stroke-width="13"/>
+      fill="#ffffff" fill-opacity="0.4" stroke-width="13"/>
     <!-- a shine on the sleeve -->
     <path d="M326 170 V228 M326 252 V268" stroke="#ffffff" stroke-width="10"/>
   </g>
