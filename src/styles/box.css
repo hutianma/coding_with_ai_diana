@@ -1,0 +1,469 @@
+/* ---------- Boxes (box/): a cardboard box instead of a binder ---------- */
+
+/* The outside, seen from above (BoxDesign.js): on the shelf, in the editor and on the flaps */
+.box-face {
+  position: relative;
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 1.6cqi;
+  color: #3a2a1a;
+  background: var(--box-color);
+  background:
+    radial-gradient(ellipse 85% 70% at 50% 42%, transparent 55%, rgba(60, 35, 10, 0.22) 115%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.045) 0 0.7cqi, transparent 0.7cqi 2.4cqi),
+    var(--noise-grain) 0 0 / 90px 90px,
+    linear-gradient(170deg, color-mix(in srgb, var(--box-color) 92%, #fff), var(--box-color) 50%, color-mix(in srgb, var(--box-color) 90%, #3a2010));
+  background-blend-mode: normal, normal, soft-light, normal;
+  box-shadow: inset 0 0 0 0.7cqi color-mix(in srgb, var(--box-color) 82%, #2a1a0a), inset 0 0 4cqi rgba(60, 35, 10, 0.18);
+}
+
+/* Where the two flaps meet */
+.box-face__seam {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 0.5cqi;
+  transform: translateX(-50%);
+  background: rgba(40, 20, 0, 0.3);
+  box-shadow: 0.35cqi 0 0 rgba(255, 255, 255, 0.18);
+}
+
+/* Packing tape down the middle, over the seam */
+.box-face__tape {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 17cqi;
+  transform: translateX(-50%);
+  box-shadow: 0 0 0.6cqi rgba(40, 20, 0, 0.18);
+}
+
+.box-face--tape-kraft .box-face__tape {
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.18), transparent 30%, transparent 70%, rgba(0, 0, 0, 0.1)),
+    var(--noise-grain) 0 0 / 70px 70px,
+    #b98a55;
+  background-blend-mode: normal, soft-light, normal;
+}
+
+.box-face--tape-clear .box-face__tape {
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.12) 25%, rgba(255, 255, 255, 0.05) 60%, rgba(255, 255, 255, 0.4)),
+    rgba(255, 255, 255, 0.12);
+  border-left: 0.3cqi solid rgba(255, 255, 255, 0.5);
+  border-right: 0.3cqi solid rgba(255, 255, 255, 0.35);
+}
+
+.box-face--tape-fragile .box-face__tape {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='120' viewBox='0 0 40 120'%3E%3Ctext x='20' y='60' transform='rotate(90 20 60)' text-anchor='middle' dominant-baseline='middle' font-family='Arial Black, Arial, sans-serif' font-weight='900' font-size='15' fill='%23d93a3a' letter-spacing='1'%3EFRAGILE%3C/text%3E%3C/svg%3E") 50% 0 / 100% auto repeat-y,
+    #f6f1e6;
+}
+
+.box-face--tape-hearts .box-face__tape {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath fill='%23ff7fb0' d='M10 15 C5 11 4 8 6 6 C8 4 10 6 10 8 C10 6 12 4 14 6 C16 8 15 11 10 15Z M30 35 C25 31 24 28 26 26 C28 24 30 26 30 28 C30 26 32 24 34 26 C36 28 35 31 30 35Z'/%3E%3C/svg%3E") 0 0 / 50% auto,
+    #ffd3e2;
+}
+
+.box-face--tape-stripes .box-face__tape {
+  background: repeating-linear-gradient(45deg, #ff9ec4 0 2.2cqi, #ffe4ee 2.2cqi 4.4cqi);
+  opacity: 0.92;
+}
+
+/* The tear line down the tape, and the tab you pull */
+.box-face__tear {
+  position: absolute;
+  left: 50%;
+  top: 9cqi;
+  bottom: 2cqi;
+  border-left: 0.55cqi dashed rgba(60, 35, 10, 0.55);
+  transform: translateX(-50%);
+}
+
+.box-face--tape-clear .box-face__tear { border-color: rgba(40, 20, 0, 0.45); }
+
+.box-face__tab {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 12cqi;
+  padding: 1.6cqi 0 1.2cqi;
+  transform: translateX(-50%);
+  border-radius: 0 0 1.4cqi 1.4cqi;
+  background: #e2554f;
+  color: #fff;
+  font: 800 2.6cqi/1 system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-align: center;
+  box-shadow: 0 0.4cqi 0.8cqi rgba(0, 0, 0, 0.2);
+}
+
+/* The shipping label: TO, the box's name (written by hand), how many things, a barcode */
+.box-face__label {
+  position: absolute;
+  z-index: 1;
+  right: 6%;
+  bottom: 9%;
+  width: 33%;
+  display: grid;
+  gap: 1cqi;
+  padding: 2.6cqi 2.4cqi 2.2cqi;
+  border-radius: 1cqi;
+  background: #fbf8f1;
+  transform: rotate(-2deg);
+  box-shadow: 0 0.5cqi 1.2cqi rgba(40, 20, 0, 0.25);
+  text-align: left;
+}
+
+.box-face__to {
+  padding-bottom: 0.8cqi;
+  border-bottom: 0.3cqi solid #ddd3c4;
+  font: 800 2.6cqi/1 system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  color: #9a8a78;
+}
+
+.box-face__name {
+  font-family: 'Noteworthy', 'Bradley Hand', 'Segoe Print', 'PF MaShanZheng', cursive;
+  font-size: 5.6cqi;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #2c3f7a;
+  overflow-wrap: anywhere;
+}
+
+.box-face__count {
+  font: 600 2.8cqi/1 system-ui, sans-serif;
+  color: #9a8a78;
+}
+
+.box-face__barcode {
+  height: 4.5cqi;
+  background: repeating-linear-gradient(90deg, #3a3438 0 0.4cqi, transparent 0.4cqi 0.9cqi, #3a3438 0.9cqi 1.7cqi, transparent 1.7cqi 2.1cqi, #3a3438 2.1cqi 2.4cqi, transparent 2.4cqi 3.1cqi);
+}
+
+.box-face__stickers {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* ---------- The open box view (Box.js) ---------- */
+
+.box-view {
+  --box-w: min(62vw, 360px, (var(--screen-h) - var(--chrome-h) - var(--notice-h)) / 1.45);
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  animation: fade-in 0.35s ease;
+}
+
+.box-view--still { animation: none; }
+
+/* The toolbar and buttons stay over the open flaps */
+.box-view > .toolbar,
+.box-view > .notice,
+.box-view > .notice-stack,
+.box-actions { position: relative; z-index: 1; }
+
+.box-stage {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  position: relative;
+  z-index: 0;
+  padding: 4px 0;
+  perspective: 2600px;
+  perspective-origin: 50% 45%;
+}
+
+.box-scene {
+  position: relative;
+  width: var(--box-w);
+  aspect-ratio: 1 / 1.45;
+  transform-style: preserve-3d;
+  touch-action: none;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.box-scene.is-open { cursor: auto; touch-action: auto; }
+
+/* Inside: the walls (shaded) around the bottom */
+.box-inside {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(var(--box-w) * 0.016);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--box-color, #c69a6b) 70%, #2a1a0a);
+  box-shadow:
+    inset 0 0 0 calc(var(--box-w) * 0.03) color-mix(in srgb, var(--box-color, #c69a6b) 78%, #3a2410),
+    inset 0 calc(var(--box-w) * 0.04) calc(var(--box-w) * 0.08) rgba(0, 0, 0, 0.45);
+}
+
+.box-floor {
+  position: absolute;
+  inset: calc(var(--box-w) * 0.03);
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow: inset 0 calc(var(--box-w) * 0.03) calc(var(--box-w) * 0.06) rgba(40, 20, 0, 0.45);
+}
+
+.box-floor .journal-surface__items { z-index: 0; }
+
+.box-empty {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 44%;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #4a2a3a;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+/* The flaps: two long ones (meeting in the middle) over two short ones */
+.box-flap {
+  position: absolute;
+  transform-style: preserve-3d;
+  transition: transform 0.75s cubic-bezier(0.3, 0.75, 0.25, 1);
+  pointer-events: none;
+}
+
+.box-flap__front,
+.box-flap__back {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+/* The inside of a flap: plain cardboard */
+.box-flap__back {
+  transform: rotateY(180deg);
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0 2px, transparent 2px 7px),
+    color-mix(in srgb, var(--box-color, #c69a6b) 80%, #fff3e0);
+  box-shadow: inset 0 0 12px rgba(60, 35, 10, 0.25);
+}
+
+.box-flap--top,
+.box-flap--bottom {
+  left: 0;
+  width: 100%;
+  height: 28%;
+}
+
+.box-flap--top { top: 0; transform-origin: 50% 0; }
+.box-flap--bottom { bottom: 0; transform-origin: 50% 100%; }
+.box-flap--top .box-flap__back,
+.box-flap--bottom .box-flap__back { transform: rotateX(180deg); }
+.box-flap--top .box-flap__front,
+.box-flap--bottom .box-flap__front { background: color-mix(in srgb, var(--box-color, #c69a6b) 88%, #000); }
+
+.box-flap--left,
+.box-flap--right {
+  top: 0;
+  width: 50%;
+  height: 100%;
+  transform: translateZ(1px);
+}
+
+.box-flap--left { left: 0; transform-origin: 0 50%; }
+.box-flap--right { right: 0; transform-origin: 100% 50%; }
+
+/* Each long flap shows its half of the outside */
+.box-flap--left .box-face,
+.box-flap--right .box-face {
+  position: absolute;
+  top: 0;
+  width: 200%;
+  height: 100%;
+}
+
+.box-flap--left .box-face { left: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.box-flap--right .box-face { left: -100%; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+
+/* Open: the long flaps swing out to the sides, then the short ones up and down. Closing goes
+   the other way round. */
+.box-scene.is-open .box-flap--left { transform: translateZ(1px) rotateY(-118deg); }
+.box-scene.is-open .box-flap--right { transform: translateZ(1px) rotateY(118deg); }
+.box-scene.is-open .box-flap--top { transform: rotateX(104deg); transition-delay: 0.3s; }
+.box-scene.is-open .box-flap--bottom { transform: rotateX(-104deg); transition-delay: 0.3s; }
+.box-scene:not(.is-open) .box-flap--left,
+.box-scene:not(.is-open) .box-flap--right { transition-delay: 0.3s; }
+.box-scene.is-still .box-flap { transition: none; }
+
+/* The tape tearing open: a dark slit down the middle with ragged edges */
+.box-tear {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 3%;
+  height: calc(var(--tear, 0) * 100%);
+  transform: translate(-50%, 0) translateZ(2px);
+  background: linear-gradient(90deg, #f3e3c8, #2a1a0a 30%, #1a0f05 50%, #2a1a0a 70%, #f3e3c8);
+  clip-path: polygon(0 0, 100% 0, 80% 8%, 100% 16%, 75% 25%, 100% 34%, 80% 43%, 100% 52%, 75% 61%, 100% 70%, 80% 79%, 100% 88%, 70% 100%, 30% 100%, 0 88%, 20% 79%, 0 70%, 25% 61%, 0 52%, 20% 43%, 0 34%, 25% 25%, 0 16%, 20% 8%);
+  pointer-events: none;
+}
+
+.box-scene.is-open .box-tear { opacity: 0; transition: opacity 0.2s; }
+
+/* Over the closed box (for the keyboard and VoiceOver: Enter tears it open) */
+.box-seal {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  transform: translateZ(3px);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: calc(var(--box-w) * 0.016);
+  cursor: inherit;
+}
+
+.box-seal:focus-visible { outline: 3px solid var(--accent, #e77ba6); outline-offset: 4px; }
+
+/* Folded letters lying on the bottom */
+.box-letters {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.box-letter {
+  position: absolute;
+  width: 26%;
+  aspect-ratio: 1.35;
+  border: 0;
+  padding: 0;
+  border-radius: 2px;
+  pointer-events: auto;
+  cursor: pointer;
+  transform: rotate(var(--turn, 0deg));
+  background:
+    radial-gradient(circle at 50% 50%, #e2554f 0 9%, #c9403b 9.5% 12%, transparent 12.5%),
+    linear-gradient(180deg, transparent 32.5%, rgba(120, 90, 60, 0.18) 33%, transparent 34.5%, transparent 65.5%, rgba(120, 90, 60, 0.18) 66%, transparent 67.5%),
+    linear-gradient(160deg, #fffdf6, #f3ead8);
+  box-shadow: 0 2px 6px rgba(40, 20, 0, 0.35);
+}
+
+.box-letter::after {
+  content: "♡";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: calc(var(--box-w) * 0.035);
+}
+
+.box-letter:focus-visible { outline: 3px solid var(--accent, #e77ba6); outline-offset: 2px; }
+
+/* Under the box: what you can do */
+.box-actions {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+}
+
+.box-actions__closed,
+.box-actions__opened {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 10px;
+}
+
+.box-actions [hidden] { display: none; }
+
+.box-actions__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* An unfolded letter */
+.letter-view {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  overflow: visible;
+  max-width: none;
+}
+
+.letter-view::backdrop { background: rgba(30, 20, 30, 0.55); }
+
+.letter-view__paper {
+  position: relative;
+  width: min(84vw, 380px, (100svh - 140px) / 1.45);
+  aspect-ratio: 1 / 1.45;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  animation: letter-unfold 0.5s cubic-bezier(0.3, 0.75, 0.25, 1);
+  transform-origin: 50% 50%;
+}
+
+/* The folds still show a little */
+.letter-view__paper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 32.8%, rgba(0, 0, 0, 0.06) 33.3%, rgba(255, 255, 255, 0.4) 33.8%, transparent 35%, transparent 65.5%, rgba(0, 0, 0, 0.06) 66.2%, rgba(255, 255, 255, 0.4) 66.7%, transparent 68%);
+}
+
+@keyframes letter-unfold {
+  from { transform: perspective(900px) rotateX(70deg) scaleY(0.35); opacity: 0.4; }
+}
+
+.letter-view__buttons {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+/* The bottom of a box: crinkle-cut paper filler */
+.journal-paper--crinkle {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' fill='none' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke='%23e8cfa6' d='M-5 20 l10 -6 10 6 10 -6 10 6 10 -6 10 6 10 -6'/%3E%3Cpath stroke='%23f6ead2' d='M30 50 l8 6 8 -6 8 6 8 -6 8 6 8 -6 8 6 8 -6'/%3E%3Cpath stroke='%23d6b183' d='M60 95 l9 -5 9 5 9 -5 9 5 9 -5 9 5'/%3E%3Cpath stroke='%23f3d9df' d='M-5 80 l8 5 8 -5 8 5 8 -5 8 5'/%3E%3Cpath stroke='%23e2c393' d='M85 15 l6 7 6 -7 6 7 6 -7'/%3E%3Cpath stroke='%23fbf3e3' d='M10 110 l9 -6 9 6 9 -6 9 6'/%3E%3Cpath stroke='%23d9b98a' d='M70 70 l-6 -8 -6 8 -6 -8 -6 8'/%3E%3C/svg%3E") 0 0 / 24% auto,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90' fill='none' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke='%23efdcb8' d='M0 40 l8 -5 8 5 8 -5 8 5 8 -5 8 5'/%3E%3Cpath stroke='%23d2ab7c' d='M40 75 l7 6 7 -6 7 6 7 -6'/%3E%3Cpath stroke='%23f7e9ef' d='M50 10 l6 5 6 -5 6 5 6 -5 6 5'/%3E%3C/svg%3E") 17% 23% / 18% auto,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' fill='none' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke='%23e8cfa6' d='M-5 20 l10 -6 10 6 10 -6 10 6 10 -6 10 6 10 -6'/%3E%3Cpath stroke='%23f6ead2' d='M30 50 l8 6 8 -6 8 6 8 -6 8 6 8 -6 8 6 8 -6'/%3E%3Cpath stroke='%23d6b183' d='M60 95 l9 -5 9 5 9 -5 9 5 9 -5 9 5'/%3E%3Cpath stroke='%23e2c393' d='M85 15 l6 7 6 -7 6 7 6 -7'/%3E%3Cpath stroke='%23fbf3e3' d='M10 110 l9 -6 9 6 9 -6 9 6'/%3E%3C/svg%3E") 61% 47% / 30% auto,
+    #b98f62;
+}
+
+/* Reduce Motion: the box opens without moving (the flaps just go), letters just appear */
+@media (prefers-reduced-motion: reduce) {
+  .box-flap { transition: none; }
+  .box-scene.is-open .box-flap { visibility: hidden; }
+  .letter-view__paper { animation: none; }
+}
+
+/* On the shelf: a box is chunky, its edges cardboard */
+.shelf__binder--box .shelf__spine {
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.06) 0 2px, transparent 2px 6px),
+    color-mix(in srgb, var(--cover-color) 85%, #2a1a0a);
+}
+
+.shelf__binder--box .shelf__cover > .box-face__seam,
+.shelf__binder--box .shelf__cover > .box-face__tape { opacity: 1; }
+
+.shelf__new-face small {
+  display: block;
+  font-weight: 500;
+  font-size: 0.8rem;
+}

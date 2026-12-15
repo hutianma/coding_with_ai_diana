@@ -14,7 +14,8 @@ import { createCardSleeve, sleeveName } from '../merch/CardSleeve.js';
 // cards / merch: { id: thing }, to choose from.
 // onSave(page) must save it (and may throw if saving fails).
 // onDelete(): delete the page (only offered for a page that's already in the binder).
-export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false, onSave, onDelete = null }) {
+// box: it's the bottom of a box (no paper to choose: it's crinkle paper), or a letter in one.
+export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false, onSave, onDelete = null, box = null }) {
   const things = { cards, merch };
   // Work on a copy; nothing changes until Save. Things whose card / badge / polaroid can't
   // be found (e.g. they didn't load this time) are kept aside and saved again unchanged:
@@ -35,7 +36,7 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   dialog.setAttribute('aria-labelledby', 'journal-editor-title');
   dialog.innerHTML = `
     <header class="workshop__header">
-      <h2 id="journal-editor-title" class="workshop__title">${isNew ? 'New journal page' : 'Edit journal page'}</h2>
+      <h2 id="journal-editor-title" class="workshop__title">${{ bottom: 'Fill the box', letter: isNew ? 'New letter' : 'Edit letter' }[box] ?? (isNew ? 'New journal page' : 'Edit journal page')}</h2>
       <button class="workshop__close" type="button" aria-label="Close">✕</button>
     </header>
     <div class="cover-editor__body">
@@ -44,13 +45,13 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
         <div class="cover-editor__sticker-tools"></div>
       </div>
       <div class="cover-editor__controls">
-        <section class="cover-editor__panel" data-tab="Paper">
+        ${box === 'bottom' ? '' : `<section class="cover-editor__panel" data-tab="Paper">
           <fieldset class="patterns">
             <legend>Paper</legend>
-            ${PAPERS.map((p) => `
+            ${PAPERS.filter((p) => !p.hidden).map((p) => `
               <label class="pattern"><input type="radio" name="paper" value="${p.value}"><span>${p.name}</span></label>`).join('')}
           </fieldset>
-        </section>
+        </section>`}
         <section class="cover-editor__panel" data-tab="My stuff">
           <fieldset>
             <legend>Your photocards <small>(tap to add)</small></legend>
@@ -97,9 +98,9 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
     </div>
     <p class="workshop__error" role="alert" hidden></p>
     <footer class="workshop__footer">
-      ${onDelete ? '<button class="workshop__secondary journal-editor__delete" type="button">Delete page</button>' : ''}
+      ${onDelete ? `<button class="workshop__secondary journal-editor__delete" type="button">${box === 'letter' ? 'Delete letter' : 'Delete page'}</button>` : ''}
       <button class="workshop__secondary journal-editor__cancel" type="button">Cancel</button>
-      <button class="workshop__primary" type="button">Save page</button>
+      <button class="workshop__primary" type="button">${{ bottom: 'Save box', letter: 'Save letter' }[box] ?? 'Save page'}</button>
     </footer>
   `;
   const $ = (sel) => dialog.querySelector(sel);
@@ -109,7 +110,7 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   let busy = false;
   // On phones: the page stays at the top, the settings are tabs (Paper, My stuff, Stickers, Text)
   const tabs = addEditorTabs(dialog, { label: 'Journal page settings' });
-  const TEXT_TAB = 3;
+  const TEXT_TAB = box === 'bottom' ? 2 : 3;
   // A text tapped on the page (not dragged): its settings come into view
   let tapStart = null;
   preview.addEventListener('pointerdown', (event) => { tapStart = { x: event.clientX, y: event.clientY }; }, { capture: true });
@@ -134,7 +135,8 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   $('.cover-editor__sticker-tools').append(layer.tools);
 
   // ---------- Paper ----------
-  dialog.querySelector(`input[name="paper"][value="${draft.paper}"]`).checked = true;
+  const paperInput = dialog.querySelector(`input[name="paper"][value="${draft.paper}"]`);
+  if (paperInput) paperInput.checked = true;
   dialog.addEventListener('change', (event) => {
     const { name, value } = event.target;
     if (name === 'paper') {
@@ -277,7 +279,7 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
       // A copy, so later changes in this (closing) editor can't reach the saved page.
       // Emptied texts are left out.
       const items = [...keptAside, ...draft.items.filter((item) => canShow(item, things))].map((item) => ({ ...item }));
-      await onSave({ id: draft.id, kind: 'journal', paper: draft.paper, items });
+      await onSave({ id: draft.id, kind: 'journal', ...(page.box ? { box: true } : {}), paper: draft.paper, items });
       close(stickerImages(items));
     } catch (err) {
       showError(`Couldn't save the page. ${err.message ?? ''}`.trim());
@@ -289,7 +291,7 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   $('.journal-editor__delete')?.addEventListener('click', async () => {
     if (busy) return;
     // eslint-disable-next-line no-alert
-    if (!confirm('Delete this journal page? Your cards, badges and polaroids stay in your collection.')) return;
+    if (!confirm(`Delete this ${box === 'letter' ? 'letter' : 'journal page'}? Your cards, badges and polaroids stay in your collection.`)) return;
     setBusy(true);
     showError('');
     try {
