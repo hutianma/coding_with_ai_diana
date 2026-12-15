@@ -29,6 +29,9 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html manifest.webmanifest sw.js icons src _site/
+          # Which version this is (the app checks version.txt to say "A new version is here")
+          echo "export const VERSION = '${GITHUB_SHA}';" > _site/src/version.js
+          echo "${GITHUB_SHA}" > _site/version.txt
           if [ -d public ]; then cp -r public _site/; fi
 
       - uses: actions/configure-pages@v5
