@@ -46,13 +46,13 @@ async function makeCard(hue) {
 }
 
 const label = () => doc.querySelector('.page-nav__label')?.textContent;
-const shelf = () => doc.querySelector('.shelf-view');
+const shelf = () => doc.querySelector('.shelf-view:not(.shelf-fly *)'); // (not one going away behind a binder flying open)
 // Where each thing is: its shelf (--row), then how far along it (--x)
 const spotOf = (li) => Number(li.style.getPropertyValue('--row')) * 100000 + parseFloat(li.style.getPropertyValue('--x'));
-const arrangedSlots = () => [...doc.querySelectorAll('.shelf__slot:not(.shelf__slot--new)')].sort((x, y) => spotOf(x) - spotOf(y));
+const arrangedSlots = () => [...doc.querySelectorAll('.shelf__slot:not(.shelf__slot--new, .shelf-fly *)')].sort((x, y) => spotOf(x) - spotOf(y));
 const shelfNames = () => arrangedSlots().map((li) => li.querySelector('.shelf__label-name').textContent.trim());
 const binderNamed = (name) => arrangedSlots().find((li) => li.querySelector('.shelf__label-name').textContent === name)?.querySelector('.shelf__binder');
-const view = () => doc.querySelector('.shelf-view');
+const view = () => doc.querySelector('.shelf-view:not(.shelf-fly *)');
 const editor = () => doc.querySelector('dialog.cover-editor[open]');
 
 // Close the binder (if it's open), then put it back on the shelf
@@ -216,6 +216,12 @@ try {
   await tapTwice(binderNamed('My Photocards'));
   await until(() => doc.querySelector('.book'), 3000);
   check('tapping the one that\'s out opens it', doc.querySelector('.toolbar__title').textContent === 'My Photocards');
+  // It flies there: a copy of it, over the warehouse fading away, while the open binder waits unseen
+  const flying = doc.querySelector('.shelf-fly');
+  check('…flying there, turning to show its cover, while the warehouse fades (the open binder waits unseen)', !!flying?.querySelector('.shelf__slot.is-out .shelf__binder--book .shelf__cover')
+    && !!flying.querySelector('.shelf-view') && doc.querySelector('.binder-view').style.opacity === '0' && win.getComputedStyle(flying).pointerEvents !== 'none');
+  await until(() => !doc.querySelector('.shelf-fly'), 3000);
+  check('…then it\'s there: the open binder shows', !doc.querySelector('.shelf-fly') && doc.querySelector('.binder-view').style.opacity === '' && !!doc.querySelector('.leaf--cover'));
 
   // ---------- Move a card ----------
   doc.querySelector('[data-action="list"]').click();
