@@ -14,7 +14,7 @@
 //      otherwise go round again).
 import { giftContents, isSafe, renumber, bytesToImage } from '../gift/giftFile.js';
 import { writeMany, onWrite, get } from '../storage/db.js';
-import { isJournal, isBox, placeInNextPocket } from '../storage/collection.js';
+import { isJournal, isBox, placeInNextPocket, homeBinder } from '../storage/collection.js';
 import * as api from './api.js';
 import { followBinder } from './live.js';
 
@@ -290,8 +290,8 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
     const shown = new Set(tidy.binder.pages.flatMap((page) => (isJournal(page) ? page.items.map((item) => item.cardId) : page.slots)));
     shown.add(tidy.binder.cover?.window?.cardId);
     Object.values(tidy.merch).forEach((m) => m.kind === 'sleeve' && shown.add(m.cardId));
-    // (Not in a box: it has no pockets. A card in it that has none here gets one in your first
-    // binder the next time the app starts.)
+    // (Not in a box: it has no pockets. A card that arrives in a box gets a pocket in your first
+    // binder instead, below.)
     if (!isBox(tidy.binder)) Object.keys(tidy.cards).filter((id) => !shown.has(id)).forEach((id) => placeInNextPocket(tidy.binder, id));
 
     // Save it here: the design, what came from friends, and what they took out
@@ -309,14 +309,22 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
     if (meanwhile.docKey !== local.docKey || canon(hashes(meanwhile.items)) !== canon(hashes(local.items))) continue;
     const otherBinders = ctx.binders.filter((b) => b !== binder);
     const deletions = gone.filter((id) => !usedElsewhere(id, otherBinders, ctx.merch));
+    // A card a friend put in a box: a pocket in your first binder, so it's in a binder here too
+    const inPocket = new Set(ctx.binders.flatMap((b) => b.pages.flatMap((page) => page.slots ?? [])));
+    const homeless = isBox(next) ? arrived.filter((id) => tidy.cards[id] && !inPocket.has(id)) : [];
+    const home = homeless.length ? homeBinder(ctx.binders) : null;
+    const homeNext = home && { ...home, pages: home.pages.map((page) => (isJournal(page) ? page : { ...page, slots: [...page.slots] })) };
+    if (homeNext) homeless.forEach((id) => placeInNextPocket(homeNext, id));
     if (designChanged || arrived.length || gone.length) {
       await save([
         { store: 'binders', value: next },
+        ...(homeNext ? [{ store: 'binders', value: homeNext }] : []),
         ...arrived.map((id) => (tidy.cards[id] ? { store: 'cards', value: tidy.cards[id] } : { store: 'merch', value: tidy.merch[id] })),
         ...deletions.map((id) => ({ store: ctx.cards[id] ? 'cards' : 'merch', deleteId: id })),
       ]);
       Object.assign(binder, next);
       for (const key of DOC_FIELDS) if (!(key in next)) delete binder[key];
+      if (homeNext) home.pages = homeNext.pages;
       for (const id of arrived) {
         if (tidy.cards[id]) ctx.cards[id] = tidy.cards[id];
         else ctx.merch[id] = tidy.merch[id];

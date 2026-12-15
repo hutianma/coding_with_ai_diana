@@ -279,7 +279,8 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
       // A copy, so later changes in this (closing) editor can't reach the saved page.
       // Emptied texts are left out.
       const items = [...keptAside, ...draft.items.filter((item) => canShow(item, things))].map((item) => ({ ...item }));
-      await onSave({ id: draft.id, kind: 'journal', ...(page.box ? { box: true } : {}), paper: draft.paper, items });
+      // (Starting from the page keeps what the editor doesn't change, like box and addedBy)
+      await onSave({ ...page, id: draft.id, kind: 'journal', paper: draft.paper, items });
       close(stickerImages(items));
     } catch (err) {
       showError(`Couldn't save the page. ${err.message ?? ''}`.trim());

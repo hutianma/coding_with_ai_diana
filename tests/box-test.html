@@ -225,7 +225,11 @@ try {
   doc.querySelector('.shelf-view__gift').click();
   await until(() => doc.querySelector('[data-make="send"]'));
   check('a box with things in it can be sent as a gift', !doc.querySelector('[data-make="send"]').disabled && /Tour <b>box<\/b>/.test(doc.querySelector('[data-make="send"]').textContent));
-  doc.querySelector('dialog[open] .make-menu__close, dialog[open] [data-close]')?.click();
+  doc.querySelector('[data-make="send"]').click();
+  await until(() => /thing/.test(dialog('.gift-editor')?.querySelector('.gift-editor__what')?.textContent ?? ''));
+  const giftWhat = dialog('.gift-editor')?.querySelector('.gift-editor__what')?.textContent ?? '';
+  check('the gift says how many things are in the box (not "0 cards")', /\d+ things?/.test(giftWhat) && !/card|journal page/.test(giftWhat), giftWhat);
+  dialog('.gift-editor')?.querySelector('.gift-editor__cancel')?.click(); await wait(300);
   doc.querySelector('dialog.make-menu[open]')?.close();
   doc.querySelectorAll('.shelf__slot')[boxSlot].querySelector('button').click();
   await until(() => doc.querySelector('.box-view'), 5000);

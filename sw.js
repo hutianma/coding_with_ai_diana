@@ -5,7 +5,9 @@
 // seconds), the copy is used. Every file the app uses is saved when it's first opened, so
 // parts you haven't opened yet work offline too.
 //
-// FILES must list every file of the app (tests/app-test.html checks it). Changing this file
+// FILES must list every file of the app (tests/app-test.html checks it), except the
+// Chinese font pieces in src/fonts: there are too many to download up front, so each is
+// saved the first time a title needs it. Changing this file
 // is what makes phones fetch the list again.
 const CACHE = 'pocket-fandom-v1';
 const FILES = [

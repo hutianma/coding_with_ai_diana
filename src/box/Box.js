@@ -96,6 +96,11 @@ export function mountBox(root, box, { startOpen = false, toolbarEnd = null, noti
     letter.style.left = `${8 + ((i * 22) % 66)}%`;
     letter.style.bottom = `${6 + Math.floor(i / 3) * 9}%`;
     letter.style.setProperty('--turn', `${[-8, 5, -3, 9, -6][i % 5]}deg`);
+    const who = marks?.pages?.[page.id]; // a friend's letter has a dot in their color
+    if (who) {
+      letter.append(markDot(who));
+      letter.setAttribute('aria-label', `Unfold letter ${i + 1}, from ${who.name}`);
+    }
     letter.addEventListener('click', () => openLetter(page, i, things, letter, { onEdit: onEditLetter ? () => onEditLetter(i) : null }));
     return letter;
   }));

@@ -7,7 +7,7 @@ import { downloadGift, linkLooksRight } from './giftCloud.js';
 import { unlockGift } from './giftCrypto.js';
 import { createGiftBox } from './giftBox.js';
 import { decorateCover } from '../binder/CoverDesign.js';
-import { decorateBox } from '../box/BoxDesign.js';
+import { decorateBox, thingsLabel } from '../box/BoxDesign.js';
 import { isBox } from '../storage/collection.js';
 import { createCard } from '../cards/Card.js';
 import { createJournalSurface, createPiece } from '../journal/JournalPage.js';
@@ -147,7 +147,7 @@ export function openUnboxing(gift, { onKeep, note: tip = '' }) {
   $('.unboxing__to').textContent = note.to ? `To ${note.to},` : '';
   $('.unboxing__message').textContent = note.message;
   $('.unboxing__from').textContent = note.from ? `From ${note.from} 💝` : '';
-  $('.unboxing__what').textContent = `“${binder.name}” · ${plural(countCards(binder), 'card')}`;
+  $('.unboxing__what').textContent = `“${binder.name}” · ${isBox(binder) ? thingsLabel(binder) : plural(countCards(binder), 'card')}`;
   $('.unboxing__tip').textContent = tip;
   $('.unboxing__tip').hidden = !tip;
 

@@ -447,6 +447,7 @@
 
 /* Reduce Motion: the box opens without moving (the flaps just go), letters just appear */
 @media (prefers-reduced-motion: reduce) {
+  .box-view { animation: none; }
   .box-flap { transition: none; }
   .box-scene.is-open .box-flap { visibility: hidden; }
   .letter-view__paper { animation: none; }

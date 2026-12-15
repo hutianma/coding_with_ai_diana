@@ -108,6 +108,20 @@ try {
   const quiet = await sync.syncBinder(b2, two);
   check('syncing again changes nothing (no going back and forth)', !quiet.changed && server.db.binders.get(sharedId).version === version && !(await sync.hasLocalChanges(b1, one)) && !(await sync.hasLocalChanges(b2, two)));
 
+  // A shared box: a card a friend tosses in also gets a pocket in your own binder
+  const boxId = crypto.randomUUID();
+  await api.shareBinder(boxId);
+  const floor = (items) => ({ id: 'bx-floor', kind: 'journal', box: true, paper: 'crinkle', items });
+  const bx1 = { ...newCopy('box-1', boxId, false), shape: 'box', pages: [floor([{ id: 'it-x', kind: 'card', cardId: 'card-x', x: 0.5, y: 0.5, scale: 1, rotation: 0 }])] };
+  const boxOne = { binders: [bx1], cards: { 'card-x': card('card-x', 200) }, merch: {} };
+  await sync.syncBinder(bx1, boxOne);
+  const home2 = { id: 'home-2', name: 'Mine', coverColor: '#f2b8cc', layout: '2x2', createdAt: 0, pages: [{ id: 'h-p', slots: layout.emptySlots('2x2') }] };
+  const bx2 = { ...newCopy('box-2', boxId, true), shape: 'box', pages: [floor([])] };
+  const boxTwo = { binders: [home2, bx2], cards: {}, merch: {} };
+  await sync.syncBinder(bx2, boxTwo, { fresh: true });
+  check('a shared box stays a box, with the friend\'s card on its bottom', bx2.shape === 'box' && bx2.pages.length === 1 && bx2.pages[0].items.some((i) => i.cardId === 'card-x') && !!boxTwo.cards['card-x']);
+  check('…and that card gets a pocket in your own binder right away (saved too)', home2.pages[0].slots[0] === 'card-x' && (await (await imp('/src/storage/db.js')).get('binders', 'home-2'))?.pages[0].slots[0] === 'card-x');
+
   // Safari: a photo whose file it removed can't be read ("The object can not be found here.")
   const udb = await imp('/src/storage/db.js');
   const deadPhoto = () => {

@@ -7,7 +7,7 @@
 import { packGift, giftContents, giftSize, giftProblem, defaultWrap, wrapOf, WRAP_COLORS, WRAP_PATTERNS, RIBBON_COLORS, NOTE_MAX, MESSAGE_MAX, GIFT_MAX_BYTES } from './giftFile.js';
 import { createGiftBox, setWrap } from './giftBox.js';
 import { decorateCover } from '../binder/CoverDesign.js';
-import { decorateBox } from '../box/BoxDesign.js';
+import { decorateBox, thingsLabel } from '../box/BoxDesign.js';
 import { isBox } from '../storage/collection.js';
 import { countCards, plural } from '../binder/layout.js';
 import { remember, recall } from '../storage/db.js';
@@ -113,10 +113,15 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
   tag.className = 'gift-box__tag';
   box.append(tag);
   $('.gift-editor__preview').append(box);
-  const journalPages = binder.pages.filter((p) => p.kind === 'journal').length;
-  const what = [plural(countCards(binder), 'card')];
-  if (journalPages) what.push(plural(journalPages, 'journal page'));
-  if (contents.merch.length) what.push(`${plural(contents.merch.length, 'piece')} of merch`);
+  const what = [];
+  if (isBox(binder)) {
+    what.push(thingsLabel(binder)); // a box: what's inside (its letters count as things)
+  } else {
+    const journalPages = binder.pages.filter((p) => p.kind === 'journal').length;
+    what.push(plural(countCards(binder), 'card'));
+    if (journalPages) what.push(plural(journalPages, 'journal page'));
+    if (contents.merch.length) what.push(`${plural(contents.merch.length, 'piece')} of merch`);
+  }
   $('.gift-editor__what').textContent = `“${binder.name}”: ${what.join(', ')} · about ${formatSize(size)}`;
 
   const fields = { to: $('[name="to"]'), from: $('[name="from"]'), message: $('[name="message"]') };
