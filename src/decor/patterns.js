@@ -10,6 +10,14 @@ export const PATTERNS = [
   { value: 'stars', label: 'Stars' },
 ];
 
+// Paper patterns, for binder covers only (like notebook and scrapbook paper)
+export const PAPER_PATTERNS = [
+  { value: 'grid', label: 'Grid paper' },
+  { value: 'lined', label: 'Lined' },
+  { value: 'checker', label: 'Checkerboard' },
+  { value: 'plaid', label: 'Plaid' },
+];
+
 // A small picture repeated as a tile
 function tile(size, shapes) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${shapes}</svg>`;
@@ -42,6 +50,22 @@ function layers(name, color, scale, unit = 'px') {
       return [{ image: tile(36, heart(9, 9, color) + heart(27, 27, color)), size: `${px(36)} ${px(36)}`, position: '0 0' }];
     case 'stars':
       return [{ image: tile(36, sparkle(9, 9, 6, color) + sparkle(27, 27, 4.5, color)), size: `${px(36)} ${px(36)}`, position: '0 0' }];
+    case 'grid': // thin lines both ways, like graph paper
+      return [
+        { image: `linear-gradient(90deg, ${color} ${px(1.6)}, transparent 0)`, size: `${px(18)} ${px(18)}`, position: '0 0' },
+        { image: `linear-gradient(${color} ${px(1.6)}, transparent 0)`, size: `${px(18)} ${px(18)}`, position: '0 0' },
+      ];
+    case 'lined': // notebook lines
+      return [{ image: `linear-gradient(transparent ${px(22.2)}, ${color} 0)`, size: `${px(24)} ${px(24)}`, position: '0 0' }];
+    case 'checker':
+      return [{ image: `conic-gradient(${color} 25%, transparent 0 50%, ${color} 0 75%, transparent 0)`, size: `${px(40)} ${px(40)}`, position: '0 0' }];
+    case 'plaid': // wide bands both ways (darker where they cross) with thin lines through them
+      return [
+        { image: `linear-gradient(90deg, transparent ${px(27)}, ${color} 0 ${px(29)}, transparent 0)`, size: `${px(48)} ${px(48)}`, position: '0 0' },
+        { image: `linear-gradient(transparent ${px(27)}, ${color} 0 ${px(29)}, transparent 0)`, size: `${px(48)} ${px(48)}`, position: '0 0' },
+        { image: `linear-gradient(90deg, ${color} ${px(16)}, transparent 0)`, size: `${px(48)} ${px(48)}`, position: '0 0' },
+        { image: `linear-gradient(${color} ${px(16)}, transparent 0)`, size: `${px(48)} ${px(48)}`, position: '0 0' },
+      ];
     default:
       return [];
   }
