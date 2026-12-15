@@ -1,11 +1,13 @@
 /* ---------- The little warehouse (Warehouse.js) ----------
    A wall of painted blocks (in your background color: themes.css), lit by a lamp from the
    top, with a steel rack: perforated posts, plywood boards on grey steel beams, and a label
-   for each thing in the beam's label strip. Binders stand facing you, boxes sit on the boards.
-   Warehouse.js puts each thing in a spot: --col (0–2) and --row (its shelf). */
+   for boxes in the beam's label strip. Binders stand side by side like books, spine out; boxes
+   sit facing you. Warehouse.js puts each thing in a spot: --x and --w (along the shelf, px) and
+   --row (its shelf), as many to a shelf as fit; it also sets the sizes below (--rack-w,
+   --book-h, --post, --inset). */
 
 .shelf-view {
-  /* The rack: three things to a shelf */
+  /* The rack (Warehouse.js sets these too, the same) */
   --rack-w: min(100vw - 20px, 540px);
   --post: 14px;
   --book-h: calc(var(--rack-w) * 0.4); /* a binder standing up (Warehouse.js BOOK_H) */
@@ -199,7 +201,7 @@ body:has(.shelf-view) {
    spot. Seen in a little 3D, from in front of it (a binder turns to show its cover). */
 .shelf__slot {
   position: absolute;
-  left: calc(var(--post) + 8px + var(--x, 0px));
+  left: calc(var(--post) + var(--inset, 8px) + var(--x, 0px));
   top: calc(var(--row, 0) * var(--row-h));
   width: var(--w, 40px);
   height: var(--row-h);
@@ -207,6 +209,9 @@ body:has(.shelf-view) {
   perspective-origin: 50% 70%;
   transition: left 0.28s cubic-bezier(0.3, 0.7, 0.3, 1), top 0.28s cubic-bezier(0.3, 0.7, 0.3, 1);
 }
+
+/* Being put in its spot without sliding there (Warehouse.js, when it opens) */
+.shelf-view.is-placing .shelf__slot { transition: none; }
 
 /* Picked up and following your finger */
 .shelf__slot.is-dragging {
@@ -264,7 +269,7 @@ body:has(.shelf-view) {
 .shelf-view.is-arranging .shelf__slot:not(.is-dragging) .shelf__binder { filter: none; }
 
 @media (hover: hover) {
-  .shelf-view:not(.is-arranging) .shelf__slot:not(.is-out) .shelf__binder:hover { transform: translateY(-2%); }
+  .shelf-view:not(.is-arranging) .shelf__slot:not(.is-out, .is-leaning) .shelf__binder:hover { transform: translateY(-2%); }
 }
 
 /* A box's front, lit from above: brighter at the top, darker at the edges.
@@ -464,7 +469,9 @@ body:has(.shelf-view) {
   box-shadow: 0 0 0 2px #c9ced3, 0 0 0 2.5px rgba(0, 0, 0, 0.35), inset 0 2px 2px rgba(0, 0, 0, 0.6);
 }
 
-/* A gift or shared binder: a little paper tag hanging from its top */
+/* A gift or shared binder: a little paper tag hanging from its top (over its neighbours) */
+.shelf__slot.has-tag { z-index: 4; }
+
 .shelf__binder--book .shelf__gift-tag {
   position: absolute;
   z-index: 3;

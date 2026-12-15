@@ -16,7 +16,11 @@ import { isBox } from '../storage/collection.js';
 import { remember, recall } from '../storage/db.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const BOOK_H = 0.4; // a binder's height, times the rack's width (as --book-h in shelf.css)
+// The rack's sizes. (Set here, and given to shelf.css as --rack-w, --book-h and --post, so
+// both always agree.)
+const BOOK_H = 0.4; // a binder's height, times the rack's width
+const POST = 14; // the posts' width (px)
+const INSET = 8; // room between a post and the first thing on a shelf (px)
 const NEW_W = 44; // the space for something new (px)
 const MIN_SHELVES = 2; // (an empty warehouse still has shelves; more if they fit the screen)
 const HOLD_MS = 450; // holding this long picks a thing up to move it
@@ -157,6 +161,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     const tags = [];
     if (binder.gift) tags.push(['shelf__gift-tag', binder.gift.from ? `🎁 From ${binder.gift.from}` : '🎁 Gift']); // plain text
     if (binder.shared) tags.push(['shelf__gift-tag shelf__shared-tag', '🤝 Shared']);
+    li.classList.toggle('has-tag', tags.length > 0); // (in front of its neighbours: the tag hangs over them)
     for (const [cls, text] of tags) {
       const tag = document.createElement('span');
       tag.className = cls;
@@ -185,13 +190,17 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
   // doesn't fit goes on the next shelf. Each spot: --x and --w (px) and --row (its shelf).
   const spots = new Map(); // <li> → { row, x, w }
   let bookH = 0;
-  function layout() {
-    // (Sizes from the window, not measured: measuring draws the page, and a thing drawn
-    // before it has its spot would slide into it)
-    const post = 14; // (--post in shelf.css; reading it would draw the page)
-    const rackW = Math.min(innerWidth - 20, 540);
+  // instant: no sliding into the spots (when the warehouse opens, or the screen changes)
+  function layout({ instant = false } = {}) {
+    if (instant) view.classList.add('is-placing');
+    // (From the page's width, not measured: measuring draws the page)
+    const rackW = Math.min(document.documentElement.clientWidth - 20, 540);
     bookH = rackW * BOOK_H;
-    const room = rackW - 2 * post - 16;
+    view.style.setProperty('--rack-w', `${rackW}px`);
+    view.style.setProperty('--book-h', `${bookH.toFixed(1)}px`);
+    view.style.setProperty('--post', `${POST}px`);
+    view.style.setProperty('--inset', `${INSET}px`);
+    const room = rackW - 2 * POST - 2 * INSET;
     let row = 0;
     let x = 0;
     let last = null;
@@ -215,6 +224,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     const fit = Math.floor((scroller.clientHeight - 20 - bookH * 0.22) / rowH); // (less the room above the top shelf: --rack-top)
     const shelves = Math.max(MIN_SHELVES, fit, row + 1);
     rack.style.setProperty('--shelves', shelves);
+    view.classList.remove('is-placing'); // (the spots are drawn now: later moves slide)
     if (boards.children.length !== shelves) {
       boards.replaceChildren(...Array.from({ length: shelves }, () => {
         const board = document.createElement('span');
@@ -288,9 +298,8 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
       const before = books(gapAt - 1, -1);
       const gap = spots.get(slotAt(gapAt)).w;
       const angle = (Math.asin(Math.min(0.9, gap / bookH)) * 180) / Math.PI;
-      if (after.length && before.length) after.forEach((li) => leaning.set(li, -angle));
-      else if (after.length) after.forEach((li) => leaning.set(li, -angle)); // (towards the post)
-      else if (before.length) before.forEach((li) => leaning.set(li, angle));
+      if (after.length) after.forEach((li) => leaning.set(li, -angle));
+      else before.forEach((li) => leaning.set(li, angle));
     }
     for (const li of slots.values()) {
       const deg = leaning.get(li);
@@ -439,8 +448,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     drag.li.style.setProperty('--drag-y', `${top}px`);
     // The shelf under the finger, and the first thing on it whose middle is past the finger:
     // it goes in front of that one (or at the end of the shelf)
-    const post = parseFloat(getComputedStyle(view).getPropertyValue('--post')) || 0;
-    const fingerX = drag.x - r.left - post - 8;
+    const fingerX = drag.x - r.left - POST - INSET;
     const row = Math.max(0, Math.floor((drag.y - r.top) / drag.li.offsetHeight));
     const from = binders.indexOf(drag.binder);
     let to = null;
@@ -530,14 +538,14 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
   });
 
   root.replaceChildren(view);
-  layout();
+  layout({ instant: true });
   // A new screen size (e.g. turning the phone): maybe more or fewer shelves fit
   let lastSize = `${scroller.clientWidth}x${scroller.clientHeight}`;
   const resized = new ResizeObserver(() => {
     const size = `${scroller.clientWidth}x${scroller.clientHeight}`;
     if (size === lastSize) return;
     lastSize = size;
-    layout();
+    layout({ instant: true });
     updateNav();
   });
   resized.observe(scroller);
