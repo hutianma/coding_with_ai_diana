@@ -1,11 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <!-- Pocket Fandom app icon: a photocard of our own bunny officer (sunglasses, blue uniform,
-       a bit of attitude), in colored pencil, in a card sleeve, on gray polka dots -->
+       saluting, a bit of attitude), all in colored pencil: the card, the sleeve and the gray
+       polka-dot background -->
   <defs>
     <pattern id="dots" width="44" height="44" patternUnits="userSpaceOnUse">
       <circle cx="11" cy="11" r="6" fill="#f6f3f4"/>
       <circle cx="33" cy="33" r="6" fill="#f6f3f4"/>
     </pattern>
+    <pattern id="gray-pencil" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+      <rect width="8" height="8" fill="#dcd6d9"/>
+      <path d="M0 2 H8" stroke="#c4bcc0" stroke-width="2.4" opacity="0.9"/>
+      <path d="M0 6 H8" stroke="#cdc6ca" stroke-width="1.4" opacity="0.8"/>
+    </pattern>
+    <filter id="paper-pencil" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="7" result="wobble"/>
+      <feDisplacementMap in="SourceGraphic" in2="wobble" scale="5" result="drawn"/>
+      <feTurbulence type="fractalNoise" baseFrequency="1" numOctaves="1" seed="3" result="grain"/>
+      <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0.87  0 0 0 0 0.85  0 0 0 0 0.86  0 0 0 -1.2 0.95" result="specks"/>
+      <feComposite in="specks" in2="drawn" operator="atop"/>
+    </filter>
     <!-- Colored pencil: strokes laid side by side at a slant, a little uneven -->
     <pattern id="pink-pencil" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
       <rect width="9" height="9" fill="#efd9df"/>
@@ -53,8 +66,11 @@
     </clipPath>
     <path id="sleeve" d="M188 128 H224 A32 30 0 0 0 288 128 H324 a22 22 0 0 1 22 22 V398 a22 22 0 0 1 -22 22 H188 a22 22 0 0 1 -22 -22 V150 a22 22 0 0 1 22 -22 z"/>
   </defs>
-  <rect width="512" height="512" fill="#d9d3d6"/>
-  <rect width="512" height="512" fill="url(#dots)"/>
+  <!-- the background, in colored pencil too: gray strokes, polka dots drawn on -->
+  <g filter="url(#paper-pencil)">
+    <rect x="-20" y="-20" width="552" height="552" fill="url(#gray-pencil)"/>
+    <rect x="-20" y="-20" width="552" height="552" fill="url(#dots)"/>
+  </g>
   <!-- (big: the sleeve fills most of the icon) -->
   <g id="art" transform="translate(256 258) scale(1.5) translate(-256 -274) rotate(-6 256 274)" stroke-linecap="round" stroke-linejoin="round">
     <!-- the sleeve's back (so the dots don't show through) -->
@@ -90,6 +106,10 @@
           <path d="M254 304 l2 2.4 2 -2.4 z" fill="#5e4c56" stroke-width="1.6"/>
           <path d="M249 312 C254 315 262 314 267 308" fill="none" stroke-width="2.8"/>
         </g>
+        <!-- saluting: a paw up at the cap's brim -->
+        <path d="M304 342 C318 324 318 298 304 280 L290 286 C300 300 300 318 288 334 Z" fill="url(#blue-pencil)"/>
+        <path d="M285 287 C283 278 290 268 300 268 C309 269 312 278 306 285 C301 290 290 292 285 287 Z" fill="url(#white-pencil)"/>
+        <path d="M292 270 l-2 6 M299 268 l-1.5 6" fill="none" stroke-width="1.8"/>
       </g>
     </g>
     <!-- the clear sleeve around it, drawn in pencil too (a sketchy double line) -->
