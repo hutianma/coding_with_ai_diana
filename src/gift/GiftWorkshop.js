@@ -7,6 +7,8 @@
 import { packGift, giftContents, giftSize, giftProblem, defaultWrap, wrapOf, WRAP_COLORS, WRAP_PATTERNS, RIBBON_COLORS, NOTE_MAX, MESSAGE_MAX, GIFT_MAX_BYTES } from './giftFile.js';
 import { createGiftBox, setWrap } from './giftBox.js';
 import { decorateCover } from '../binder/CoverDesign.js';
+import { decorateBox } from '../box/BoxDesign.js';
+import { isBox } from '../storage/collection.js';
 import { countCards, plural } from '../binder/layout.js';
 import { remember, recall } from '../storage/db.js';
 import { lockGift } from './giftCrypto.js';
@@ -104,7 +106,8 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
   const box = createGiftBox(draft.wrap);
   const cover = document.createElement('span');
   cover.className = 'gift-box__cover';
-  decorateCover(cover, binder, cards);
+  if (isBox(binder)) decorateBox(cover, binder); // (a box peeks out as a box)
+  else decorateCover(cover, binder, cards);
   box.querySelector('.gift-box__inside').append(cover);
   const tag = document.createElement('span');
   tag.className = 'gift-box__tag';

@@ -6,6 +6,8 @@
 import { decorateCover, coverOf, isDark } from './CoverDesign.js';
 import { countCards, plural } from './layout.js';
 import { builtinUrl } from '../decor/stickers.js';
+import { decorateBox, boxOf, countThings } from '../box/BoxDesign.js';
+import { isBox } from '../storage/collection.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -72,17 +74,20 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
   const slots = binders.map((binder) => {
     const li = document.createElement('li');
     li.className = 'shelf__slot';
-    const count = plural(countCards(binder), 'card');
+    const box = isBox(binder);
+    const number = box ? countThings(binder) : countCards(binder);
+    const count = plural(number, box ? 'thing' : 'card');
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'shelf__binder';
+    btn.className = box ? 'shelf__binder shelf__binder--box' : 'shelf__binder';
     btn.dataset.label = `${binder.name}, ${count}`; // "Take out" or "Open" goes in front (updateNav)
-    // A box with thickness: the cover in front, an edge at the top and the bottom. More cards:
-    // a fatter binder.
-    btn.style.setProperty('--fat', Math.min(1, countCards(binder) / 60).toFixed(2));
+    // A block with thickness: the cover in front, an edge at the top and the bottom. More
+    // cards: a fatter binder. A box is always deep.
+    btn.style.setProperty('--fat', box ? '1' : Math.min(1, number / 60).toFixed(2));
     const cover = document.createElement('span');
     cover.className = 'shelf__cover';
-    decorateCover(cover, binder, cards);
+    if (box) decorateBox(cover, binder, { count });
+    else decorateCover(cover, binder, cards);
     if (binder.gift) {
       const tag = document.createElement('span');
       tag.className = 'shelf__gift-tag';
@@ -95,7 +100,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
       tag.textContent = '🤝 Shared';
       cover.append(tag);
     }
-    const color = coverOf(binder).color;
+    const color = box ? boxOf(binder).color : coverOf(binder).color;
     const spines = edges((spine) => {
       spine.classList.toggle('is-dark', isDark(color));
       spine.style.setProperty('--cover-color', color);
@@ -104,7 +109,7 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
       spineName.textContent = binder.name; // plain text, never HTML
       const spineCount = document.createElement('span');
       spineCount.className = 'shelf__spine-count';
-      spineCount.textContent = countCards(binder);
+      spineCount.textContent = number;
       spine.append(spineName, spineCount);
       return spine;
     });
@@ -117,12 +122,12 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
   newSlot.className = 'shelf__slot';
   newSlot.innerHTML = `
     <button type="button" class="shelf__new" data-label="New binder">
-      <span class="shelf__new-face"><span aria-hidden="true">＋</span>New binder</span>
+      <span class="shelf__new-face"><span aria-hidden="true">＋</span>New binder<small>or box</small></span>
     </button>`;
   const newBtn = newSlot.querySelector('button');
   newBtn.append(...edges((spine) => {
     spine.classList.add('shelf__spine--new');
-    spine.textContent = '＋ New binder';
+    spine.textContent = '＋ New binder or box';
   }));
   newBtn.addEventListener('click', () => choose(newSlot, onNew));
   slots.push(newSlot);
@@ -285,7 +290,8 @@ export function mountShelf(root, { binders, cards, current = null, onOpen, onNew
     const from = binder?.gift ? ` · ${binder.gift.from ? `a gift from ${binder.gift.from}` : 'a gift'}` : '';
     const friends = (binder?.shared?.members ?? []).filter((m) => m.id !== binder.shared.meId).map((m) => m.name);
     const shared = binder?.shared ? ` · ${friends.length ? `shared with ${friends.join(', ')}` : 'shared'}` : '';
-    captionCount.textContent = binder ? plural(countCards(binder), 'card') + from + shared : '';
+    const contents = binder && (isBox(binder) ? plural(countThings(binder), 'thing') : plural(countCards(binder), 'card'));
+    captionCount.textContent = binder ? contents + from + shared : '';
     prevBtn.disabled = centered === 0;
     nextBtn.disabled = centered === slots.length - 1;
     slots.forEach((slot, i) => {

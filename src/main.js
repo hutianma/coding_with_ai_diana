@@ -2,7 +2,10 @@
 import { createSampleBinder } from './data/sampleBinder.js';
 import { mountBinder } from './binder/Binder.js';
 import { mountShelf } from './binder/Shelf.js';
-import { loadCollection, newBinder, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
+import { loadCollection, newBinder, newBox, isBox, isBook, floorOf, lettersOf, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
+import { mountBox } from './box/Box.js';
+import { openBoxEditor } from './box/BoxEditor.js';
+import { countThings } from './box/BoxDesign.js';
 import { openJournalEditor } from './journal/JournalEditor.js';
 import { newJournalPage } from './journal/JournalPage.js';
 import { openCoverEditor } from './binder/CoverEditor.js';
@@ -124,6 +127,22 @@ async function start() {
     const shown = hasCards
       ? { ...binder, cards, merch }
       : { ...createSampleBinder(), name: binder.name, cover: binder.cover, coverColor: binder.coverColor };
+    if (hasCards && isBox(binder)) {
+      view = mountBox(app, shown, {
+        startOpen: page > 0,
+        fadeIn,
+        toolbarEnd: createActions(),
+        notice,
+        onShelf: showBookshelf,
+        onEditBox: editBox,
+        onArrange: arrangeBox,
+        onNewLetter: newLetter,
+        onEditLetter: editLetter,
+        marks: marksFor(binder),
+      });
+      together.follow(binder.shared ? binder : null);
+      return;
+    }
     view = mountBinder(app, shown, {
       startPage: page,
       fadeIn,
@@ -288,7 +307,7 @@ async function start() {
 
   // 🎁 Gift on the shelf: send the binder in the middle, or open a gift you got
   function chooseGift(middle) {
-    const empty = !middle || (countCards(middle) === 0 && !middle.pages.some(isJournal));
+    const empty = !middle || (isBox(middle) ? countThings(middle) === 0 : countCards(middle) === 0 && !middle.pages.some(isJournal));
     openChoiceMenu({
       title: 'Gifts',
       options: [
@@ -329,8 +348,20 @@ async function start() {
   }
   addEventListener('hashchange', openGiftInLink); // a link tapped while the app is open
 
-  // A new binder: design its cover (and choose its pockets), then open it
+  // Something new on the shelf: a binder (pockets for photocards) or a box (anything goes in)
   function makeBinder() {
+    openChoiceMenu({
+      title: 'New',
+      options: [
+        { value: 'binder', label: '📖 Binder', note: 'pockets for your photocards' },
+        { value: 'box', label: '📦 Box', note: 'toss anything in: cards, merch, letters' },
+      ],
+      onChoose: (choice) => (choice === 'box' ? makeBox() : makeBook()),
+    });
+  }
+
+  // A new binder: design its cover (and choose its pockets), then open it
+  function makeBook() {
     openCoverEditor({
       binder: newBinder({ name: 'New binder' }),
       cards,
@@ -343,11 +374,88 @@ async function start() {
     });
   }
 
-  // Delete the open binder: its cards move to another binder (the first one left)
+  // ---------- Boxes ----------
+
+  // A new box: decorate it, then open it
+  function makeBox() {
+    openBoxEditor({
+      box: newBox({ name: 'My box' }),
+      isNew: true,
+      onSave: async ({ name, cover }) => {
+        const made = newBox({ name, cover });
+        await saveNewBinder(binders, made);
+        openBinder(made);
+      },
+    });
+  }
+
+  function editBox() {
+    openBoxEditor({
+      box: binder,
+      onSave: async (design) => {
+        await saveBinderDesign(binder, design);
+        show(0);
+      },
+      onDelete: removeBinder,
+    });
+  }
+
+  // Put things in the box and move them around (the bottom of the box is a journal page)
+  function arrangeBox() {
+    openJournalEditor({
+      page: floorOf(binder),
+      box: 'bottom',
+      cards,
+      merch,
+      onSave: async (page) => {
+        await saveJournalPage(binder, page);
+        show(1);
+      },
+    });
+  }
+
+  // A letter folded up in the box (a journal page after the bottom)
+  function newLetter() {
+    openJournalEditor({
+      page: newJournalPage(),
+      box: 'letter',
+      isNew: true,
+      cards,
+      merch,
+      onSave: async (page) => {
+        if (binder.shared) page.addedBy = binder.shared.meId ?? myId(); // (its dot for friends)
+        await saveJournalPage(binder, page);
+        show(1);
+      },
+    });
+  }
+
+  function editLetter(index) {
+    const page = lettersOf(binder)[index];
+    if (!page) return;
+    openJournalEditor({
+      page,
+      box: 'letter',
+      cards,
+      merch,
+      onSave: async (edited) => {
+        await saveJournalPage(binder, edited);
+        show(1);
+      },
+      onDelete: async () => {
+        await deleteJournalPage(binder, page.id);
+        show(1);
+      },
+    });
+  }
+
+  // Delete the open binder or box: its cards move to another binder (the first one left)
   async function removeBinder() {
     if (binder.shared) throw new Error('It\'s shared with friends: leave it or stop sharing first (🤝 Share on the shelf).');
-    // (not into a binder shared with friends, if there's another)
-    const keepIn = binders.find((b) => b !== binder && !b.shared) ?? binders.find((b) => b !== binder);
+    // (into a binder, not a box; not one shared with friends, if there's another)
+    const books = binders.filter((b) => b !== binder && isBook(b));
+    const keepIn = books.find((b) => !b.shared) ?? books[0];
+    if (!keepIn) throw new Error('It\'s your only binder, and your cards live in binders. Make another binder first.');
     await deleteBinder(binder, keepIn);
     // Let go of the images on its cover and journal pages (they went with it)
     const journalItems = binder.pages.filter(isJournal).flatMap((page) => page.items);
@@ -363,6 +471,10 @@ async function start() {
   // A new journal page goes right after the page you're looking at (at the end while
   // the sample cards are shown: those pages aren't in your binder)
   function newJournal() {
+    if (isBox(binder) && !showingSamples) {
+      newLetter(); // in a box, a journal page is a letter
+      return;
+    }
     const insertAt = showingSamples ? binder.pages.length : view?.lastPage ?? 0;
     openJournalEditor({
       page: newJournalPage(),
@@ -408,7 +520,7 @@ async function start() {
       cards,
       merch,
       tab,
-      binders,
+      binders: binders.filter(isBook), // (cards can be moved between binders, not into a box)
       binderOf: (card) => findCard(binders, card.id)?.binder ?? null,
       onMove: moveToBinder,
       onEdit: (kind, item) => {
