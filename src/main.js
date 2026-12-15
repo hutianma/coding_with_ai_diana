@@ -504,28 +504,37 @@ async function start() {
 
   // 🗑 Delete under a binder or box on the shelf: ask first (one shared with friends: leave it,
   // or stop sharing it, as well), then delete it and draw the warehouse again
+  let deleting = false; // (one at a time: tapping 🗑 again meanwhile does nothing)
   async function deleteFromShelf(chosen) {
+    if (deleting) return;
     const box = isBox(chosen);
-    if (!box && !binders.some((b) => b !== chosen && isBook(b))) {
-      showToast('It\'s your only binder, and your cards live in binders: make another binder first.');
+    // (its cards go into another binder: there has to be one)
+    if (!binders.some((b) => b !== chosen && isBook(b))) {
+      showToast(box ? 'Make a binder first: the cards in this box need a binder to go to.' : 'It\'s your only binder, and your cards live in binders: make another binder first.');
       return;
     }
     const what = box
       ? 'The cards and things in it aren\'t deleted: they stay in your binders and My stuff. Its letters are deleted.'
       : 'Its photocards aren\'t deleted: they move to another binder. Its journal pages are deleted.';
-    /* eslint-disable no-alert */
-    if (chosen.shared) {
-      const how = chosen.shared.owner ? 'Stop sharing it with your friends (they keep their own copy)' : 'Leave it (your friends keep it)';
-      if (!(await leaveOrStop(chosen, `Delete “${chosen.name}” from this phone? ${how}. ${what}`))) return;
-    } else if (!confirm(`Delete the ${box ? 'box' : 'binder'} “${chosen.name}”? ${what}`)) return;
-    /* eslint-enable no-alert */
-    binder = chosen;
+    deleting = true;
+    const wasShared = !!chosen.shared;
+    const before = binder;
     try {
+      /* eslint-disable no-alert */
+      if (chosen.shared) {
+        const how = chosen.shared.owner ? 'Stop sharing it with your friends (they keep their own copy)' : 'Leave it (your friends keep it)';
+        if (!(await leaveOrStop(chosen, `Delete “${chosen.name}” from this phone? ${how}. ${what}`))) return;
+      } else if (!confirm(`Delete the ${box ? 'box' : 'binder'} “${chosen.name}”? ${what}`)) return;
+      /* eslint-enable no-alert */
+      binder = chosen;
       await removeBinder();
       showToast(`Deleted “${chosen.name}”.`);
     } catch (err) {
-      showToast(`Couldn't delete it. ${err.message ?? ''}`.trim());
-      showBookshelf();
+      binder = before;
+      showToast(`${wasShared ? 'It isn\'t shared any more, but it couldn\'t be deleted' : 'Couldn\'t delete it'}. ${err.message ?? ''}`.trim());
+      if (onShelf) showBookshelf();
+    } finally {
+      deleting = false;
     }
   }
 
@@ -540,7 +549,8 @@ async function start() {
     // Let go of the images on its cover and journal pages (they went with it)
     const journalItems = binder.pages.filter(isJournal).flatMap((page) => page.items);
     stickerImages([...(binder.cover?.stickers ?? []), ...journalItems]).forEach(releaseImage);
-    binders.splice(binders.indexOf(binder), 1);
+    const at = binders.indexOf(binder);
+    if (at !== -1) binders.splice(at, 1); // (-1 would take the last one off instead)
     binder = keepIn;
     remember('binder', binder.id);
     showBookshelf();
