@@ -384,7 +384,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     const thing = copy.querySelector('.shelf__binder');
     thing.style.transition = 'none'; // (only ever moved by flying)
     thing.style.transform = start;
-    li.style.visibility = 'hidden';
+    btn.style.visibility = 'hidden'; // (not its spot: a box's label stays on the shelf's edge)
     view.classList.add('shelf-view--still'); // (moving it mustn't fade it in again)
     Object.assign(view.style, { position: 'absolute', left: `${here.left}px`, top: `${here.top}px`, width: `${here.width}px`, height: `${here.height}px`, margin: '0', zIndex: '0' }); // (everything in it stays under the background)
     layer.append(view, fade, copy);
@@ -419,12 +419,15 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
       finish();
       return;
     }
-    // Where its front ends up (turned, before flying) and where it needs to go
+    // Where its front is and ends up (turned, before flying), and where it needs to go
+    const front = () => copy.querySelector('.shelf__cover').getBoundingClientRect();
+    const words = () => copy.querySelector('.shelf__cover :is(.cover-design__title, .box-face__name)')?.getBoundingClientRect();
+    const begun = front();
     thing.style.transform = end;
-    const at = copy.querySelector('.shelf__cover').getBoundingClientRect();
+    const at = front();
+    const wordsAt = words();
     thing.style.transform = start;
     const to = target.getBoundingClientRect();
-    const zoom = to.height / at.height;
     const x = at.left + at.width / 2 - from.left; // (its middle, in the copy)
     const y = at.top + at.height / 2 - from.top;
     const toX = to.left + to.width / 2;
@@ -432,18 +435,61 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     // Drawn big: the copy is zoomed in a frame placed so its front lands on the target
     const frame = document.createElement('div');
     frame.className = 'shelf-fly__thing';
-    Object.assign(frame.style, {
-      left: `${toX - x * zoom}px`, top: `${toY - y * zoom}px`, width: `${from.width * zoom}px`, height: `${from.height * zoom}px`,
-      transformOrigin: `${x * zoom}px ${y * zoom}px`,
-    });
-    Object.assign(copy.style, { left: '0', top: '0', zoom: String(zoom) });
+    copy.style.transition = 'none';
     copy.replaceWith(frame);
     frame.append(copy);
-    const away = { x: at.left + at.width / 2 - toX, y: at.top + at.height / 2 - toY };
+    let zoom = 1;
+    const place = (k) => {
+      zoom = k;
+      Object.assign(frame.style, {
+        left: `${toX - x * k}px`, top: `${toY - y * k}px`, width: `${from.width * k}px`, height: `${from.height * k}px`,
+        transformOrigin: `${x * k}px ${y * k}px`,
+      });
+      Object.assign(copy.style, { left: '0', top: '0', zoom: k === 1 ? '' : String(k) });
+    };
+    const landed = () => `scale(${to.width / at.width / zoom}, ${to.height / at.height / zoom})`;
+    // Check it really lands there, words and all, drawn big (if this browser zooms in some
+    // other way, it's drawn at its shelf size and grown instead: a little blurry, but right)
+    place(Math.min(6, to.height / at.height));
+    frame.style.transform = landed();
+    thing.style.transform = end;
+    const big = front();
+    const bigWords = words();
+    const near = (a, b) => Math.abs(a - b) < 4;
+    const right = near(big.left + big.width / 2, toX) && near(big.top + big.height / 2, toY) && near(big.height, to.height)
+      && (!wordsAt || !bigWords || Math.abs(bigWords.width / big.width - wordsAt.width / at.width) < 0.05);
+    if (!right) place(1);
+    // Where it starts: just where it is on the shelf (measured, so nothing jumps)
+    let away = { x: at.left + at.width / 2 - toX, y: at.top + at.height / 2 - toY };
     const shelfSize = `scale(${1 / zoom})`;
-    const landed = `scale(${to.width / at.width / zoom}, 1)`;
+    frame.style.transform = `translate(${away.x}px, ${away.y}px) ${shelfSize}`;
+    thing.style.transform = start;
+    const now = front();
+    away = { x: away.x + begun.left + begun.width / 2 - (now.left + now.width / 2), y: away.y + begun.top + begun.height / 2 - (now.top + now.height / 2) };
+    frame.style.transform = '';
     const timing = { duration: box ? 700 : 640, easing: 'cubic-bezier(.45, 0, .2, 1)', fill: 'forwards' };
-    fade.animate([{ opacity: 0 }, { opacity: 1 }], { ...timing, easing: 'ease-in' });
+    // Near the end (a box: once it's down) the page becomes the open one, under the copy,
+    // and the copy melts into it (they're drawn a little differently: no sudden swap)
+    const swapAt = timing.duration * (box ? 0.9 : 0.8);
+    const melt = timing.duration - swapAt + 120;
+    fade.animate([{ opacity: 0 }, { opacity: 1 }], { duration: swapAt, easing: 'ease-in', fill: 'forwards' });
+    let swapped = false;
+    const swap = () => {
+      if (swapped) return;
+      swapped = true;
+      finished = true; // (finish() isn't needed any more)
+      view.remove(); // (the page stops looking like the warehouse)
+      fade.remove();
+      if (opened) {
+        opened.style.opacity = '';
+        opened.inert = false;
+        opened.animate([{ opacity: 0 }, { opacity: 1 }], { duration: melt, easing: 'ease-out' });
+      }
+      layer.style.pointerEvents = 'none';
+      frame.animate([{ opacity: 1 }, { opacity: 0 }], { duration: melt, easing: 'ease-in', fill: 'forwards' });
+      setTimeout(() => layer.remove(), melt + 40);
+    };
+    setTimeout(swap, swapAt);
     let flight;
     if (box) {
       // Up in an arc, tipping a little, then put down with a small bump
@@ -451,17 +497,16 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
       frame.animate([
         { transform: `translate(${away.x}px, ${away.y}px) ${shelfSize}`, easing: 'cubic-bezier(.3, 0, .4, 1)' },
         { transform: `translate(${away.x * 0.45}px, ${away.y * 0.45 - Math.max(40, Math.abs(away.y) * 0.25)}px) scale(${half * 1.06}) rotate(-4deg)`, offset: 0.55, easing: 'cubic-bezier(.5, 0, .7, 1)' },
-        { transform: `scale(${(to.width / at.width / zoom) * 1.04}, 1.04)`, offset: 0.88, easing: 'ease-out' },
-        { transform: landed },
+        { transform: `scale(${(to.width / at.width / zoom) * 1.04}, ${(to.height / at.height / zoom) * 1.04})`, offset: 0.88, easing: 'ease-out' },
+        { transform: landed() },
       ], { duration: timing.duration, fill: 'forwards' });
       flight = thing.animate([{ transform: start }, { transform: end }], timing);
-      for (const part of copy.querySelectorAll('.shelf__top, .shelf__shadow')) part.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, duration: timing.duration * 0.6 });
+      for (const part of copy.querySelectorAll('.shelf__top, .shelf__shadow')) part.animate([{ opacity: getComputedStyle(part).opacity }, { opacity: 0 }], { ...timing, duration: timing.duration * 0.6 });
     } else {
-      frame.animate([{ transform: `translate(${away.x}px, ${away.y}px) ${shelfSize}` }, { transform: landed }], timing);
+      frame.animate([{ transform: `translate(${away.x}px, ${away.y}px) ${shelfSize}` }, { transform: landed() }], timing);
       flight = thing.animate([{ transform: start }, { transform: end }], timing);
     }
-    flight.finished.then(finish, finish);
-    setTimeout(finish, timing.duration + 300); // (a background tab)
+    flight.finished.then(swap, swap); // (if the timer is late)
   }
 
   // ---------- Moving things around ----------
