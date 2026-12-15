@@ -140,6 +140,8 @@ try {
   const steps = [...sheet().querySelectorAll('.app-sheet__steps li')].map((li) => li.textContent);
   check('How: the three steps in Safari (Share, Add to Home Screen, Add)', steps.length === 3 && /Share/.test(steps[0]) && /Add to Home Screen/.test(steps[1]) && /Add/.test(steps[2])
     && sheet().querySelectorAll('.app-sheet__icon').length === 2, steps.join(' | '));
+  check('…saying that things made in Safari stay there, and how to move a binder', /stays there/.test(sheet().querySelector('.app-sheet__note').textContent)
+    && !sheet().querySelector('.app-sheet__note').hidden);
   check('…and a QR code with the link, to share it with a friend', !!sheet().querySelector('.app-sheet__qr svg path') && sheet().querySelector('.app-sheet__link').textContent === site);
   // Send the link: the share sheet if there is one, else copied
   let shared = null;
@@ -158,10 +160,15 @@ try {
   install.showInstallHint({ place: { ios: true, wechat: true, installed: false }, delay: 0 });
   await until(() => doc.querySelector('.install-hint'));
   check('in WeChat: open it in Safari first', /Open Pocket Fandom in Safari/.test(doc.querySelector('.install-hint').textContent));
+  const wechatHint = doc.querySelector('.install-hint');
   doc.querySelector('.install-hint__how').click();
   await until(() => sheet());
   check('…and the steps say how', /Open in Safari/.test(sheet().querySelector('.app-sheet__steps').textContent));
   sheet().querySelector('.workshop__close').click();
+  wechatHint.remove();
+  install.showInstallHint({ place: { ios: false, wechat: true, installed: false }, delay: 0 });
+  await until(() => doc.querySelector('.install-hint'));
+  check('…on Android, in your browser (no Safari there)', /in your browser/.test(doc.querySelector('.install-hint').textContent));
   doc.querySelector('.install-hint').remove();
   win.localStorage.removeItem('pocket-fandom:install-hint-hidden');
 
