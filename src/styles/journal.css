@@ -80,8 +80,26 @@
 .piece--card { aspect-ratio: 55 / 85; }
 .piece--card .card {
   inset: 0;
-  box-shadow: 0 0.6cqi 1.6cqi rgba(40, 10, 30, 0.28);
+  /* Lying loose on the paper: its thin white edge, a contact shadow and a soft one */
+  box-shadow:
+    0 0 0 0.12cqi rgba(0, 0, 0, 0.1),
+    0.12cqi 0.3cqi 0 0.04cqi rgba(246, 242, 236, 0.95),
+    0.25cqi 0.55cqi 0.5cqi rgba(30, 10, 20, 0.3),
+    0 1.4cqi 3cqi rgba(30, 10, 20, 0.16);
 }
+
+/* …and the light catches it in a faint streak (in pockets, the sleeve's shine does that) */
+.piece--card .card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(118deg, transparent 30%, rgba(255, 255, 255, 0.24) 43%, rgba(255, 255, 255, 0.06) 51%, transparent 60%);
+  box-shadow: inset 0 0 0 0.15cqi rgba(255, 255, 255, 0.3);
+}
+
+.piece--card .card--matte::before { opacity: 0.35; }
 
 .piece--badge { aspect-ratio: 1; }
 .piece--badge .badge { width: 100%; box-shadow: 0 0.8cqi 2cqi rgba(40, 10, 30, 0.3); }
