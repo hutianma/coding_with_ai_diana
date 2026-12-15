@@ -7,6 +7,8 @@ import { downloadGift, linkLooksRight } from './giftCloud.js';
 import { unlockGift } from './giftCrypto.js';
 import { createGiftBox } from './giftBox.js';
 import { decorateCover } from '../binder/CoverDesign.js';
+import { decorateBox, thingsLabel } from '../box/BoxDesign.js';
+import { isBox } from '../storage/collection.js';
 import { createCard } from '../cards/Card.js';
 import { createJournalSurface, createPiece } from '../journal/JournalPage.js';
 import { countCards, plural } from '../binder/layout.js';
@@ -109,7 +111,8 @@ function choose() {
 function checkDraws({ binder, cards, merch }) {
   const things = { cards, merch };
   const box = document.createElement('div');
-  decorateCover(box, binder, cards);
+  if (isBox(binder)) decorateBox(box, binder);
+  else decorateCover(box, binder, cards);
   for (const page of binder.pages) if (page.kind === 'journal') createJournalSurface(page, things);
   for (const card of Object.values(cards)) createCard(card);
   for (const id of Object.keys(merch)) createPiece({ id: 'check', kind: 'merch', merchId: id, x: 0.5, y: 0.5, scale: 1, rotation: 0 }, things);
@@ -144,14 +147,15 @@ export function openUnboxing(gift, { onKeep, note: tip = '' }) {
   $('.unboxing__to').textContent = note.to ? `To ${note.to},` : '';
   $('.unboxing__message').textContent = note.message;
   $('.unboxing__from').textContent = note.from ? `From ${note.from} 💝` : '';
-  $('.unboxing__what').textContent = `“${binder.name}” · ${plural(countCards(binder), 'card')}`;
+  $('.unboxing__what').textContent = `“${binder.name}” · ${isBox(binder) ? thingsLabel(binder) : plural(countCards(binder), 'card')}`;
   $('.unboxing__tip').textContent = tip;
   $('.unboxing__tip').hidden = !tip;
 
   const box = createGiftBox(wrap);
   const cover = document.createElement('span');
   cover.className = 'gift-box__cover';
-  decorateCover(cover, binder, cards);
+  if (isBox(binder)) decorateBox(cover, binder); // (a box peeks out as a box)
+  else decorateCover(cover, binder, cards);
   box.querySelector('.gift-box__inside').append(cover);
   const boxBtn = $('.unboxing__box');
   boxBtn.append(box);

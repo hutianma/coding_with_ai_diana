@@ -117,6 +117,25 @@ export const EPHEMERA_STICKERS = {
       + '<path stroke="#8e96a3" stroke-width="4" d="M54 40 V70 A5 5 0 0 1 44 70 V26 A10 10 0 0 1 64 26 V76 A13 13 0 0 1 38 76 V34"/>'
       + '<path stroke="#eef1f5" stroke-width="1.2" opacity=".9" d="M54 40 V70 A5 5 0 0 1 44 70 V26 A10 10 0 0 1 64 26 V76 A13 13 0 0 1 38 76 V34"/></g>',
   },
+  fragile: {
+    name: 'Fragile',
+    svg: '<rect x="6" y="28" width="88" height="44" rx="3" fill="#fffaf2" stroke="#d93a3a" stroke-width="3"/>'
+      + `<text x="50" y="54" text-anchor="middle" font-family="'Arial Black', Arial, sans-serif" font-size="15" font-weight="900" fill="#d93a3a" textLength="72" lengthAdjust="spacingAndGlyphs">FRAGILE</text>`
+      + `<text x="50" y="65" text-anchor="middle" font-family="${FONT}" font-size="6" font-weight="800" fill="#d93a3a">♡ HANDLE WITH LOVE ♡</text>`,
+  },
+  thisSideUp: {
+    name: 'This side up',
+    svg: '<g fill="#3d3a4a" opacity=".85"><path d="M32 18 L44 34 H37 V52 H27 V34 H20Z"/><path d="M68 18 L80 34 H73 V52 H63 V34 H56Z"/>'
+      + '<rect x="16" y="56" width="68" height="2.5" rx="1"/></g>'
+      + `<text x="50" y="72" text-anchor="middle" font-family="'Arial Black', Arial, sans-serif" font-size="9" font-weight="900" fill="#3d3a4a" opacity=".85" textLength="64" lengthAdjust="spacingAndGlyphs">THIS SIDE UP</text>`,
+  },
+  airMail: {
+    name: 'Air mail',
+    svg: '<defs><pattern id="s" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#fff"/><rect width="3.3" height="10" fill="#e2554f"/><rect x="5" width="3.3" height="10" fill="#3f6fc4"/></pattern></defs>'
+      + '<rect x="8" y="30" width="84" height="40" rx="2" fill="url(#s)"/><rect x="13" y="35" width="74" height="30" fill="#fffdf8"/>'
+      + `<text x="50" y="50" text-anchor="middle" font-family="${FONT}" font-size="11" font-weight="800" fill="#3f6fc4" letter-spacing="1">AIR MAIL</text>`
+      + `<text x="50" y="60" text-anchor="middle" font-family="${MONO}" font-size="5" fill="#e2554f">BY POCKET POST</text>`,
+  },
   tapePink: {
     name: 'Pink tape',
     svg: tape('url(#p)', '<defs><pattern id="p" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#ffc3d8"/><rect width="3" height="6" fill="#ff9ec4"/></pattern></defs>'),

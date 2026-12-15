@@ -23,6 +23,7 @@ export const PAPERS = [
   { value: 'dots', name: 'Dots' },
   { value: 'kraft', name: 'Kraft' },
   { value: 'floral', name: 'Floral' },
+  { value: 'crinkle', name: 'Crinkle paper', hidden: true }, // the bottom of a box
 ];
 
 export const TAPES = [

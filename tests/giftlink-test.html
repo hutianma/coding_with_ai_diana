@@ -68,7 +68,7 @@ try {
   check('a link cut short is noticed', linkLooksRight(read) && !linkLooksRight(readGiftLink(`#gift=${name}.${key.slice(0, 30)}`)));
 
   // ---------- In the app (with a pretend server) ----------
-  await new Promise((r) => { f.onload = r; f.src = '/index.html?memory'; });
+  await new Promise((r) => { f.onload = r; f.src = '/index.html?memory&binder'; });
   win = f.contentWindow; doc = win.document;
   win.requestAnimationFrame = (cb) => setTimeout(() => cb(win.performance.now()), 16);
   win.cancelAnimationFrame = (id) => clearTimeout(id);

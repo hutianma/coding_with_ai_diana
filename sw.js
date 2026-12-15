@@ -5,7 +5,9 @@
 // seconds), the copy is used. Every file the app uses is saved when it's first opened, so
 // parts you haven't opened yet work offline too.
 //
-// FILES must list every file of the app (tests/app-test.html checks it). Changing this file
+// FILES must list every file of the app (tests/app-test.html checks it), except the
+// Chinese font pieces in src/fonts: there are too many to download up front, so each is
+// saved the first time a title needs it. Changing this file
 // is what makes phones fetch the list again.
 const CACHE = 'pocket-fandom-v1';
 const FILES = [
@@ -23,12 +25,16 @@ const FILES = [
   'src/binder/CoverDesign.js',
   'src/binder/CoverEditor.js',
   'src/binder/PageFlip.js',
-  'src/binder/Shelf.js',
   'src/binder/Sleeve.js',
+  'src/binder/Warehouse.js',
   'src/binder/coverTemplates.js',
   'src/binder/furTexture.js',
   'src/binder/layout.js',
   'src/binder/paging.js',
+  'src/box/Box.js',
+  'src/box/BoxDesign.js',
+  'src/box/BoxEditor.js',
+  'src/box/letter.js',
   'src/cards/Card.js',
   'src/cards/CardBack.js',
   'src/cards/CardViewer.js',
@@ -73,8 +79,10 @@ const FILES = [
   'src/styles/app.css',
   'src/styles/base.css',
   'src/styles/binder.css',
+  'src/styles/box.css',
   'src/styles/cardsleeve.css',
   'src/styles/decor.css',
+  'src/styles/fonts.css',
   'src/styles/gift.css',
   'src/styles/itabag.css',
   'src/styles/journal.css',

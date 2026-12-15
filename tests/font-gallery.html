@@ -1,0 +1,19 @@
+<!--
+  A page to look at (not a test): each title font with Chinese, Korean and English, to check
+  that Chinese shows in the matching style.
+  Open: http://localhost:8765/tests/font-gallery.html
+-->
+<!doctype html><meta charset="utf-8">
+<link rel="stylesheet" href="/src/styles/fonts.css">
+<style>body { font: 14px system-ui; padding: 16px; } p { font-size: 34px; margin: 6px 0 18px; }</style>
+<body>
+<script type="module">
+import { FONTS } from '/src/binder/CoverDesign.js';
+for (const f of FONTS) {
+  const h = document.createElement('div'); h.textContent = f.name;
+  const p = document.createElement('p'); p.style.fontFamily = f.css; p.textContent = '我的小卡 珍藏 Bias 앨범 ♡ 2026';
+  document.body.append(h, p);
+}
+await document.fonts.ready;
+document.body.dataset.ready = '1';
+</script>

@@ -12,7 +12,7 @@
 // A gift file comes from someone else, so opening one is careful: it must look exactly like a
 // gift, every picture must really be a PNG, JPEG, WebP or GIF, settings can't carry HTML or
 // CSS, and everything gets new ids so it can never replace anything you already have.
-import { isJournal, LAYOUTS } from '../storage/collection.js';
+import { isJournal, isBox, floorOf, LAYOUTS } from '../storage/collection.js';
 import { makeId } from '../storage/ids.js';
 import { emptySlots } from '../binder/layout.js';
 import { PATTERNS } from '../decor/patterns.js';
@@ -395,6 +395,18 @@ export function renumber(binder, cardList, merchList, { keep = false, binderId =
     createdAt: now,
   };
   if (cover) made.cover = cover;
+
+  // A box: only its bottom and letters (no pockets); its cards get pockets in your binders
+  // when it's kept (saveGift)
+  if (isBox(binder)) {
+    made.shape = 'box';
+    const journal = pages.filter(isJournal);
+    const bottom = journal.find((page) => page.box === true);
+    made.pages = journal.filter((page) => page !== bottom).map(({ box, ...letter }) => letter);
+    if (bottom) made.pages.unshift(bottom);
+    floorOf(made); // (made if there wasn't one)
+    return { binder: made, cards, merch };
+  }
 
   // Every card in a pocket: cards shown only elsewhere get new pages of pockets at the end
   // (the empty pockets your friend left stay empty). Not for a shared binder: a card shown

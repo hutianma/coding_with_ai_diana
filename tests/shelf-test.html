@@ -1,12 +1,13 @@
 <!--
-  Automated bookshelf tests (M10): many binders, the shelf, making, opening, moving cards
-  between binders and deleting a binder.
+  Automated warehouse tests (M10, M19): many binders, the roller shutter, the warehouse
+  shelves (taking things out, arranging them), making, opening, moving cards between binders
+  and deleting a binder.
   Run:  python3 -m http.server 8765   (from the project folder)
   Open: http://localhost:8765/tests/shelf-test.html  → every line should say PASS.
   Uses made-up test pictures, never real photos. Runs with ?memory (no saved data touched).
 -->
 <!doctype html><meta charset="utf-8"><body>
-<h1>Bookshelf tests</h1>
+<h1>Warehouse tests</h1>
 <iframe id="f" style="width:390px;height:844px;border:0"></iframe>
 <pre id="out">running…</pre>
 <script type="module">
@@ -46,7 +47,12 @@ async function makeCard(hue) {
 
 const label = () => doc.querySelector('.page-nav__label')?.textContent;
 const shelf = () => doc.querySelector('.shelf-view');
-const shelfNames = () => [...doc.querySelectorAll('.shelf__spine--top .shelf__spine-name')].map((n) => n.textContent.trim());
+// Where each thing is: its spot (shelf × 3 + place), from --row and --col
+const spotOf = (li) => Number(li.style.getPropertyValue('--row')) * 3 + Number(li.style.getPropertyValue('--col'));
+const arrangedSlots = () => [...doc.querySelectorAll('.shelf__slot:not(.shelf__slot--new)')].sort((x, y) => spotOf(x) - spotOf(y));
+const shelfNames = () => arrangedSlots().map((li) => li.querySelector('.shelf__label-name').textContent.trim());
+const binderNamed = (name) => arrangedSlots().find((li) => li.querySelector('.shelf__label-name').textContent === name)?.querySelector('.shelf__binder');
+const view = () => doc.querySelector('.shelf-view');
 const editor = () => doc.querySelector('dialog.cover-editor[open]');
 
 // Close the binder (if it's open), then put it back on the shelf
@@ -61,6 +67,13 @@ async function toShelf() {
 // Tap a binder on the shelf: the first tap takes it out of the stack, the second uses it
 async function tapTwice(button) {
   button.click(); await wait(100); button.click();
+}
+
+// Open a binder, then come back: the warehouse is drawn again
+async function toShelfFromAnywhere() {
+  await tapTwice(arrangedSlots()[0].querySelector('.shelf__binder'));
+  await until(() => doc.querySelector('.book'), 3000);
+  await toShelf();
 }
 
 try {
@@ -93,14 +106,29 @@ try {
   const scrollTo = win.Element.prototype.scrollTo; // (headless browsers don't glide)
   win.Element.prototype.scrollTo = function (o) { scrollTo.call(this, { ...o, behavior: 'auto' }); };
   win.confirm = () => true;
-  await until(() => doc.querySelector('.book'), 20000);
+  await until(() => doc.querySelector('.shutter'), 20000);
 
-  check('the closed binder has a ‹ Shelf button', !doc.querySelector('.toolbar__shelf').hidden && !doc.querySelector('.toolbar__edit').hidden);
-  await toShelf();
-  check('the shelf shows your binder and a space for a new one', shelfNames().join() === 'My Photocards' && !!doc.querySelector('.shelf__new') && label() === '1 of 1', shelfNames().join());
+  // ---------- The roller shutter ----------
+  const shutter = doc.querySelector('.shutter');
+  check('the app opens in the warehouse, behind a roller shutter (the warehouse can\'t be reached yet)', !!shelf() && view().inert && /Pull up/.test(doc.querySelector('.shutter__pull').textContent));
+  const push = (type, y) => shutter.dispatchEvent(new win.PointerEvent(type, { bubbles: true, pointerId: 3, pointerType: 'touch', isPrimary: true, clientX: 200, clientY: y }));
+  push('pointerdown', 700); push('pointermove', 660);
+  const partway = Number(shutter.style.getPropertyValue('--up'));
+  push('pointerup', 660);
+  await wait(900);
+  check('pushing it up a little lifts it that far, and letting go drops it back', partway > 0.02 && partway < 0.2 && shutter.style.getPropertyValue('--up') === '0.000' && shutter.isConnected, String(partway));
+  push('pointerdown', 700); push('pointermove', 450); push('pointerup', 450);
+  await until(() => !shutter.isConnected, 3000);
+  check('pushing it up further rolls it all the way up: you\'re in', !shutter.isConnected && !view().inert);
+
+  check('the warehouse shows your binder on a shelf, with its label, and a space for something new', shelfNames().join() === 'My Photocards' && !!doc.querySelector('.shelf__new')
+    && doc.querySelector('.shelf__label-count').textContent === '0' && doc.querySelectorAll('.rack__board').length >= 2, shelfNames().join());
 
   // ---------- A new binder ----------
   await tapTwice(doc.querySelector('.shelf__new'));
+  await until(() => doc.querySelector('[data-make="box"]'));
+  check('＋ New asks: a binder or a box', !!doc.querySelector('[data-make="binder"]') && /anything/.test(doc.querySelector('[data-make="box"]').textContent));
+  doc.querySelector('[data-make="binder"]').click();
   await until(() => editor());
   check('＋ New binder opens the cover editor with a choice of pockets', doc.querySelector('#cover-editor-title').textContent === 'New binder'
     && !!editor().querySelector('input[name="layout"][value="3x3"]') && !editor().querySelector('.cover-editor__delete'));
@@ -112,58 +140,66 @@ try {
   await until(() => !editor());
   await until(() => doc.querySelector('.book'));
   check('Make binder opens the new binder on its cover', doc.querySelector('.toolbar__title').textContent === 'Seventeen' && !!doc.querySelector('.cover-face.cover-design--pu'));
+  check('the closed binder has a ‹ Shelf button', !doc.querySelector('.toolbar__shelf').hidden && !doc.querySelector('.toolbar__edit').hidden);
 
   await makeCard(300);
   check('a new card goes in the open binder, on a 3 × 3 page', doc.querySelector('.toolbar__title').textContent === 'Seventeen' && doc.querySelectorAll('.leaf__face--front .page--3x3 .pocket').length === 9);
 
   await toShelf();
-  check('back on the shelf: two binders, the one you were in is in the middle', shelfNames().join() === 'My Photocards,Seventeen' && label() === '2 of 2'
-    && doc.querySelector('.shelf__slot.is-centered .shelf__spine-count').textContent === '1'
+  check('back in the warehouse (no shutter this time): side by side on the first shelf, the caption about the one you were in', !doc.querySelector('.shutter')
+    && shelfNames().join() === 'My Photocards,Seventeen'
+    && doc.querySelector('.shelf__slot.is-centered .shelf__label-count').textContent === '1'
     && doc.querySelector('.shelf__caption .shelf__name').textContent === 'Seventeen'
-    && doc.querySelector('.shelf__caption .shelf__count').textContent === '1 card', `${shelfNames()} ${label()}`);
-  doc.querySelector('[data-dir="prev"]').click();
-  check('the arrows look along the shelf', label() === '1 of 2');
+    && doc.querySelector('.shelf__caption .shelf__count').textContent === '1 card', shelfNames().join());
 
-  // A mouse can drag the shelf up and down; letting go settles on the nearest binder, and isn't a tap
-  const track = doc.querySelector('.shelf__track');
-  const first = doc.querySelector('.shelf__binder');
-  const r = first.getBoundingClientRect();
-  const mouse = (type, y) => first.dispatchEvent(new win.PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'mouse', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: r.left + 20, clientY: y }));
-  mouse('pointerdown', r.top + 100);
-  mouse('pointermove', r.top + 60);
-  check('dragging with a mouse slides the shelf', track.classList.contains('is-dragging') && track.scrollTop > 30, String(track.scrollTop));
-  const step = doc.querySelector('.shelf__slot').offsetHeight; // one binder along
-  mouse('pointermove', r.top + 100 - step * 0.8);
-  mouse('pointerup', r.top + 100 - step * 0.8);
-  first.click(); // the click that comes with letting go
-  await wait(1200); // (snapping comes back once the glide is over)
-  check('letting go settles on the nearest binder (and doesn\'t open one)', label() === '2 of 2' && !track.classList.contains('is-dragging') && !!shelf(), label());
-  const before = track.scrollTop;
-  mouse('pointerdown', r.top + 100);
-  first.dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, pointerId: 7, pointerType: 'mouse', isPrimary: true, buttons: 0, clientX: r.left, clientY: r.top - 100 }));
-  check('after letting go outside the shelf, moving the mouse doesn\'t drag it', track.scrollTop === before && !track.classList.contains('is-dragging'));
-  doc.querySelector('[data-dir="prev"]').click();
+  // Take one out, put it back, move it
+  const firstSlot = () => arrangedSlots()[0];
+  binderNamed('My Photocards').click();
+  await wait(300);
+  check('tapping one takes it off the shelf (and doesn\'t open it yet)', firstSlot().classList.contains('is-out') && !!shelf()
+    && binderNamed('My Photocards').getAttribute('aria-label').startsWith('Open:') && doc.querySelector('.shelf__caption .shelf__name').textContent === 'My Photocards');
+  check('…with Open and ‹ Move › under it', !doc.querySelector('.shelf__move').hidden && doc.querySelector('[data-move="-1"]').disabled && !doc.querySelector('[data-move="1"]').disabled);
+  doc.querySelector('.shelf').click();
+  check('tapping beside it puts it back', !doc.querySelector('.shelf__slot.is-out') && binderNamed('My Photocards').getAttribute('aria-label').startsWith('Take out:') && doc.querySelector('.shelf__move').hidden);
+  binderNamed('My Photocards').click();
+  doc.querySelector('.rack__things').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  check('Escape puts it back', !doc.querySelector('.shelf__slot.is-out'));
+  binderNamed('My Photocards').click();
+  doc.querySelector('[data-move="1"]').click();
+  check('Move › moves it one spot along', shelfNames().join() === 'Seventeen,My Photocards' && /shelf 1, spot 2/.test(doc.querySelector('.shelf__said').textContent), shelfNames().join());
+  await toShelfFromAnywhere();
+  check('the order is kept', shelfNames().join() === 'Seventeen,My Photocards', shelfNames().join());
 
-  // Take the first binder out of the stack, put it back, take it out again and open it
-  check('the binders start in a stack (none taken out)', !track.classList.contains('is-out'));
-  doc.querySelector('.shelf__binder').click();
+  // Hold one, then drag it to another spot
+  const holdDrag = async (btn, toBtn, holdMs) => {
+    const a = btn.getBoundingClientRect();
+    const b = toBtn.getBoundingClientRect();
+    const fire = (type, x, y) => btn.dispatchEvent(new win.PointerEvent(type, { bubbles: true, pointerId: 5, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y }));
+    fire('pointerdown', a.left + a.width / 2, a.top + a.height / 2);
+    await wait(holdMs);
+    const dragging = !!doc.querySelector('.shelf__slot.is-dragging');
+    fire('pointermove', (a.left + b.left) / 2 + a.width / 2, a.top + a.height / 2);
+    fire('pointermove', b.left + b.width / 2, b.top + b.height / 2);
+    await wait(100);
+    fire('pointerup', b.left + b.width / 2, b.top + b.height / 2);
+    btn.click(); // the click that comes with letting go
+    return dragging;
+  };
+  const quick = await holdDrag(binderNamed('Seventeen'), binderNamed('My Photocards'), 100);
   await wait(300);
-  check('tapping the binder in the middle takes it out (and doesn\'t open it yet)', track.classList.contains('is-out') && !!shelf());
-  check('it says it opens now', doc.querySelector('.shelf__binder').getAttribute('aria-label').startsWith('Open:'));
-  track.click();
-  check('tapping beside it puts it back', !track.classList.contains('is-out')
-    && doc.querySelector('.shelf__binder').getAttribute('aria-label').startsWith('Take out:'));
-  doc.querySelector('.shelf__binder').click();
-  track.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  check('Escape puts it back', !track.classList.contains('is-out'));
-  doc.querySelectorAll('.shelf__binder')[1].click();
-  await wait(300);
-  check('tapping another binder brings it to the middle, taken out', track.classList.contains('is-out') && label() === '2 of 2');
-  doc.querySelector('[data-dir="prev"]').click();
-  check('the arrows put it back and look through the stack', !track.classList.contains('is-out') && label() === '1 of 2');
-  await tapTwice(doc.querySelector('.shelf__binder'));
+  check('moving the finger straight away doesn\'t pick it up (it scrolls)', !quick && shelfNames().join() === 'Seventeen,My Photocards', shelfNames().join());
+  doc.querySelector('.shelf').click(); // (that was a tap: put it back)
+  const held = await holdDrag(binderNamed('Seventeen'), binderNamed('My Photocards'), 650);
+  await wait(400);
+  check('holding it picks it up; dragging it to another spot moves it there, and the other one moves over', held && shelfNames().join() === 'My Photocards,Seventeen'
+    && !doc.querySelector('.shelf__slot.is-dragging') && !!shelf(), shelfNames().join());
+  check('letting go doesn\'t open it', !!shelf() && !doc.querySelector('.book'));
+  await toShelfFromAnywhere();
+  check('…and that order is kept too', shelfNames().join() === 'My Photocards,Seventeen', shelfNames().join());
+
+  await tapTwice(binderNamed('My Photocards'));
   await until(() => doc.querySelector('.book'), 3000);
-  check('tapping the binder that\'s out opens it', doc.querySelector('.toolbar__title').textContent === 'My Photocards');
+  check('tapping the one that\'s out opens it', doc.querySelector('.toolbar__title').textContent === 'My Photocards');
 
   // ---------- Move a card ----------
   doc.querySelector('[data-action="list"]').click();
@@ -183,7 +219,7 @@ try {
 
   // ---------- Delete a binder ----------
   await toShelf();
-  await tapTwice(doc.querySelectorAll('.shelf__binder')[1]);
+  await tapTwice(binderNamed('Seventeen'));
   await until(() => doc.querySelector('.toolbar__title')?.textContent === 'Seventeen', 3000);
   await wait(500);
   doc.querySelector('.toolbar__edit').click();

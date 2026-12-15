@@ -5,6 +5,11 @@
 // journal pages can show any of your cards, badges, polaroids and sleeves.
 // A binder page is either a page of pockets, { id, slots: [cardId | null, …] }, or a
 // journal page, { id, kind: 'journal', paper, items: [placed things] } (see journal/).
+//
+// A box (binder.shape === 'box') has no pockets: anything can go in it. Its first page is the
+// bottom of the box, a journal page marked box: true, with your cards, badges, polaroids,
+// sleeves, stickers and notes lying on it; its other journal pages are letters folded up in
+// it. Cards in a box are shown there, but live in a pocket of a binder (like on journal pages).
 import { getAll, writeMany } from './db.js';
 import { makeId } from './ids.js';
 import { emptySlots } from '../binder/layout.js';
@@ -26,6 +31,37 @@ export function newBinder({ id = makeId('binder'), name = 'My Photocards', layou
   return binder;
 }
 
+// A new, empty box. Its cover is the outside: { color, tape, stickers } (see box/BoxDesign.js).
+export function newBox({ id = makeId('binder'), name = 'My box', cover = null, createdAt = Date.now() } = {}) {
+  const box = { id, name, shape: 'box', coverColor: cover?.color ?? '#c69a6b', layout: '2x2', pages: [boxFloor()], createdAt };
+  if (cover) box.cover = cover;
+  return box;
+}
+
+const boxFloor = () => ({ id: makeId('page'), kind: 'journal', box: true, paper: 'crinkle', items: [] });
+
+export const isBox = (binder) => binder?.shape === 'box';
+export const isBook = (binder) => !isBox(binder);
+
+// The bottom of a box (its first page; made if it's missing)
+export function floorOf(box) {
+  let floor = box.pages.find((page) => page.box);
+  if (!floor) {
+    floor = boxFloor();
+    box.pages.unshift(floor);
+  }
+  return floor;
+}
+
+// The letters in a box: its journal pages other than the bottom
+export const lettersOf = (box) => box.pages.filter((page) => isJournal(page) && !page.box);
+
+// The binder new cards go into when they aren't made in one (the first that isn't a box,
+// preferably not shared with friends)
+export function homeBinder(binders) {
+  return binders.find((b) => isBook(b) && !b.shared) ?? binders.find(isBook) ?? null;
+}
+
 function emptyPage(layout) {
   return { id: makeId('page'), slots: emptySlots(layout) };
 }
@@ -45,11 +81,11 @@ export async function loadCollection() {
   const [binderList, cardList] = await Promise.all([getAll('binders'), getAll('cards')]);
   const cards = Object.fromEntries(cardList.map((card) => [card.id, card]));
   const binders = binderList.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
-  if (!binders.length) binders.push(newBinder({ id: 'mine', createdAt: 0 }));
-  // Cards saved without a pocket (e.g. if a save was interrupted) go in the first binder
-  // that isn't shared with friends
+  if (!binders.some(isBook)) binders.unshift(newBinder({ id: binders.length ? makeId('binder') : 'mine', createdAt: 0 }));
+  // Cards saved without a pocket (e.g. if a save was interrupted, or it came in a box) go in
+  // the first binder that isn't shared with friends
   const placed = new Set(binders.flatMap((b) => b.pages.flatMap((page) => page.slots ?? [])));
-  const home = binders.find((b) => !b.shared) ?? binders[0];
+  const home = homeBinder(binders);
   for (const card of cardList.sort((a, b) => a.createdAt - b.createdAt)) {
     if (!placed.has(card.id)) placeInNextPocket(home, card.id);
   }
@@ -57,8 +93,9 @@ export async function loadCollection() {
 }
 
 // Put a card id in the first empty pocket, adding a page when the binder is full.
-// Returns the page number (1-based) the card landed on.
+// Returns the page number (1-based) the card landed on. (Not for a box: it has no pockets.)
 export function placeInNextPocket(binder, cardId) {
+  if (isBox(binder)) throw new Error('A box has no pockets.');
   for (let p = 0; p < binder.pages.length; p++) {
     if (isJournal(binder.pages[p])) continue; // journal pages have no pockets
     const s = binder.pages[p].slots.indexOf(null);
@@ -85,18 +122,30 @@ export function findCard(binders, cardId) {
 }
 
 // Save a new or edited card. A new card goes into the next empty pocket of `into`; an
-// edited one stays where it is. Returns { binder, page }: where the card is.
+// edited one stays where it is. A new card made in a box goes into the box (on its bottom)
+// and a pocket of your first binder. Returns { binder, page }: where the card's pocket is.
 export async function saveCard(binders, into, card) {
   const found = findCard(binders, card.id);
-  const binder = found?.binder ?? into;
+  const box = !found && isBox(into) ? into : null;
+  const binder = found?.binder ?? (box ? homeBinder(binders) : into);
   const next = { ...binder, pages: copyPages(binder) };
   const page = found?.page ?? placeInNextPocket(next, card.id);
+  const nextBox = box && { ...box, pages: copyPages(box) };
+  if (nextBox) floorOf(nextBox).items.push(tossedIn({ kind: 'card', cardId: card.id }, floorOf(nextBox).items.length));
   await writeMany([
     { store: 'cards', value: card },
     { store: 'binders', value: next },
+    ...(nextBox ? [{ store: 'binders', value: nextBox }] : []),
   ]);
   binder.pages = next.pages; // only once it's safely saved
+  if (nextBox) box.pages = nextBox.pages;
   return { binder, page };
+}
+
+// Something tossed into a box: somewhere on its bottom, a little turned (the nth thing)
+export function tossedIn(item, n = 0) {
+  const spot = (k) => ((Math.sin((n + 1) * k) + 1) / 2);
+  return { id: makeId('item'), x: 0.22 + spot(12.9898) * 0.56, y: 0.2 + spot(78.233) * 0.6, scale: 1, rotation: Math.round((spot(37.719) - 0.5) * 30), ...item };
 }
 
 // Save a new binder. The others are saved with it: the very first binder only exists in
@@ -121,9 +170,10 @@ export async function moveCard(from, to, cardId) {
   return page;
 }
 
-// Delete a binder. Its cards aren't deleted: they move into `keepIn` (another binder).
-// Its journal pages go with it.
+// Delete a binder or box. Its cards aren't deleted: they move into `keepIn` (another binder,
+// not a box). Its journal pages go with it.
 export async function deleteBinder(binder, keepIn) {
+  if (isBox(keepIn)) throw new Error('Cards can only move into a binder, not a box.');
   const cardIds = binder.pages.flatMap((page) => page.slots ?? []).filter(Boolean);
   const next = { ...keepIn, pages: copyPages(keepIn) };
   for (const id of cardIds) placeInNextPocket(next, id);
@@ -254,11 +304,24 @@ export async function deleteJournalPage(binder, pageId) {
 export async function saveGift(binders, gift, cards = {}, merch = {}) {
   const { note, wrap } = gift;
   const binder = { ...gift.binder, gift: { from: note.from, to: note.to, message: note.message, wrap, receivedAt: Date.now() } };
+  // A box has no pockets: its cards go into your first binder (a fresh one if you have none)
+  const extra = [];
+  if (isBox(binder)) {
+    let home = homeBinder(binders);
+    if (!home) {
+      home = newBinder({ createdAt: 0 });
+      binders.unshift(home);
+    }
+    const next = { ...home, pages: copyPages(home) };
+    for (const id of Object.keys(gift.cards)) placeInNextPocket(next, id);
+    extra.push({ home, next });
+  }
   await writeMany([
     ...Object.values(gift.cards).map((value) => ({ store: 'cards', value })),
     ...Object.values(gift.merch).map((value) => ({ store: 'merch', value })),
-    ...[...binders, binder].map((value) => ({ store: 'binders', value })), // (the first binder may only be in memory)
+    ...[...binders, binder].map((value) => ({ store: 'binders', value: extra.find((e) => e.home === value)?.next ?? value })), // (the first binder may only be in memory)
   ]);
+  for (const { home, next } of extra) home.pages = next.pages; // only once it's safely saved
   binders.push(binder);
   Object.assign(cards, gift.cards);
   Object.assign(merch, gift.merch);
