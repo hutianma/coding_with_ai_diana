@@ -47,8 +47,8 @@ async function makeCard(hue) {
 
 const label = () => doc.querySelector('.page-nav__label')?.textContent;
 const shelf = () => doc.querySelector('.shelf-view');
-// Where each thing is: its spot (shelf × 3 + place), from --row and --col
-const spotOf = (li) => Number(li.style.getPropertyValue('--row')) * 3 + Number(li.style.getPropertyValue('--col'));
+// Where each thing is: its shelf (--row), then how far along it (--x)
+const spotOf = (li) => Number(li.style.getPropertyValue('--row')) * 100000 + parseFloat(li.style.getPropertyValue('--x'));
 const arrangedSlots = () => [...doc.querySelectorAll('.shelf__slot:not(.shelf__slot--new)')].sort((x, y) => spotOf(x) - spotOf(y));
 const shelfNames = () => arrangedSlots().map((li) => li.querySelector('.shelf__label-name').textContent.trim());
 const binderNamed = (name) => arrangedSlots().find((li) => li.querySelector('.shelf__label-name').textContent === name)?.querySelector('.shelf__binder');
@@ -146,6 +146,8 @@ try {
   check('a new card goes in the open binder, on a 3 × 3 page', doc.querySelector('.toolbar__title').textContent === 'Seventeen' && doc.querySelectorAll('.leaf__face--front .page--3x3 .pocket').length === 9);
 
   await toShelf();
+  const sliding = arrangedSlots().filter((li) => li.getAnimations().length).length;
+  check('coming back, everything is already in its spot (nothing slides into place)', sliding === 0, String(sliding));
   check('back in the warehouse (no shutter this time): side by side on the first shelf, the caption about the one you were in', !doc.querySelector('.shutter')
     && shelfNames().join() === 'My Photocards,Seventeen'
     && doc.querySelector('.shelf__slot.is-centered .shelf__label-count').textContent === '1'
@@ -159,8 +161,13 @@ try {
   check('tapping one takes it off the shelf (and doesn\'t open it yet)', firstSlot().classList.contains('is-out') && !!shelf()
     && binderNamed('My Photocards').getAttribute('aria-label').startsWith('Open:') && doc.querySelector('.shelf__caption .shelf__name').textContent === 'My Photocards');
   check('…with Open and ‹ Move › under it', !doc.querySelector('.shelf__move').hidden && doc.querySelector('[data-move="-1"]').disabled && !doc.querySelector('[data-move="1"]').disabled);
+  const nextSlot = arrangedSlots()[1];
+  check('binders stand side by side, spine out, with the name and number on the spine', !!firstSlot().querySelector('.shelf__spine .shelf__label-name')
+    && spotOf(nextSlot) > spotOf(firstSlot()) && nextSlot.style.getPropertyValue('--row') === '0' && !!firstSlot().querySelector('.shelf__ring'));
+  check('the binder next to the gap falls over against its neighbour', nextSlot.classList.contains('is-leaning') && parseFloat(nextSlot.style.getPropertyValue('--lean')) < -3, nextSlot.style.getPropertyValue('--lean'));
   doc.querySelector('.shelf').click();
-  check('tapping beside it puts it back', !doc.querySelector('.shelf__slot.is-out') && binderNamed('My Photocards').getAttribute('aria-label').startsWith('Take out:') && doc.querySelector('.shelf__move').hidden);
+  check('tapping beside it puts it back (and the other one stands up again)', !doc.querySelector('.shelf__slot.is-out') && binderNamed('My Photocards').getAttribute('aria-label').startsWith('Take out:') && doc.querySelector('.shelf__move').hidden
+    && !doc.querySelector('.shelf__slot.is-leaning'));
   binderNamed('My Photocards').click();
   doc.querySelector('.rack__things').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   check('Escape puts it back', !doc.querySelector('.shelf__slot.is-out'));
@@ -179,9 +186,9 @@ try {
     await wait(holdMs);
     const dragging = !!doc.querySelector('.shelf__slot.is-dragging');
     fire('pointermove', (a.left + b.left) / 2 + a.width / 2, a.top + a.height / 2);
-    fire('pointermove', b.left + b.width / 2, b.top + b.height / 2);
+    fire('pointermove', b.left + b.width * 0.75, b.top + b.height / 2); // (past its middle: it goes after it)
     await wait(100);
-    fire('pointerup', b.left + b.width / 2, b.top + b.height / 2);
+    fire('pointerup', b.left + b.width * 0.75, b.top + b.height / 2);
     btn.click(); // the click that comes with letting go
     return dragging;
   };
