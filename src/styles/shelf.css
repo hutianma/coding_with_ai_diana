@@ -388,6 +388,9 @@ body:has(.shelf-view) {
   overflow: hidden; /* (and nothing underneath can be tapped until it's there) */
 }
 
+/* …the thing flying (drawn at the size it ends up, Warehouse.js) */
+.shelf-fly__thing { position: absolute; }
+
 /* …the open binder's background, coming over the warehouse */
 .shelf-fly__fade {
   position: absolute;
