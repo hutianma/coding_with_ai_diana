@@ -1,0 +1,73 @@
+<!--
+  A page to look at (not a test): every cover template, material, pattern, border and
+  scrapbook sticker side by side, to check how they look.
+  Run:  python3 -m http.server 8765   (from the project folder)
+  Open: http://localhost:8765/tests/cover-gallery.html
+  The window card is a made-up test picture, never a real photo.
+-->
+<!doctype html><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cover gallery</title>
+<link rel="stylesheet" href="/src/styles/base.css">
+<link rel="stylesheet" href="/src/styles/binder.css">
+<link rel="stylesheet" href="/src/styles/decor.css">
+<link rel="stylesheet" href="/src/styles/titles.css">
+<link rel="stylesheet" href="/src/styles/shelf.css">
+<style>
+  body { margin: 0; padding: 16px; background: #f4f1f1; font: 13px system-ui, sans-serif; color: #4a2a3a; overflow: auto; height: auto; }
+  h2 { margin: 18px 0 8px; font-size: 15px; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; }
+  figure { margin: 0; display: grid; gap: 4px; justify-items: center; }
+  .cover { width: var(--w, 250px); aspect-ratio: 1 / 1.45; border-radius: 4px 10px 10px 4px; box-shadow: 0 6px 14px rgba(60, 30, 50, 0.25); }
+  .sticker-box { width: 96px; height: 96px; background: #fff; border-radius: 8px; display: grid; place-items: center; }
+  .sticker-box img { width: 88px; }
+</style>
+<body>
+<h2>Templates</h2><div class="row" id="templates"></div>
+<h2>Materials (Kraft and Linen are new)</h2><div class="row" id="materials"></div>
+<h2>Patterns</h2><div class="row" id="patterns"></div>
+<h2>Borders</h2><div class="row" id="borders"></div>
+<h2>Scrapbook stickers</h2><div class="row" id="stickers"></div>
+<script type="module">
+import { decorateCover, MATERIALS, COVER_PATTERNS, COVER_BORDERS } from '/src/binder/CoverDesign.js';
+import { COVER_TEMPLATES, templateCover } from '/src/binder/coverTemplates.js';
+import { EPHEMERA_STICKERS } from '/src/decor/ephemera.js';
+import { builtinUrl } from '/src/decor/stickers.js';
+
+// A made-up photocard: soft colors and a heart
+const canvas = Object.assign(document.createElement('canvas'), { width: 220, height: 340 });
+const ctx = canvas.getContext('2d');
+const g = ctx.createLinearGradient(0, 0, 220, 340);
+g.addColorStop(0, '#ffd1e1');
+g.addColorStop(1, '#bfe3ff');
+ctx.fillStyle = g;
+ctx.fillRect(0, 0, 220, 340);
+ctx.fillStyle = 'rgba(255,255,255,.8)';
+ctx.font = '120px sans-serif';
+ctx.textAlign = 'center';
+ctx.fillText('♡', 110, 210);
+const front = await new Promise((r) => canvas.toBlob(r));
+const cards = { c1: { id: 'c1', front } };
+const win = { cardId: 'c1', shape: 'rounded' };
+
+function show(where, label, cover, name = 'Bias') {
+  const fig = document.createElement('figure');
+  const el = document.createElement('div');
+  el.className = 'cover';
+  fig.append(el, Object.assign(document.createElement('figcaption'), { textContent: label }));
+  document.getElementById(where).append(fig);
+  decorateCover(el, { name, createdAt: Date.now(), cover }, cards, { count: '12 cards' });
+}
+
+const params = new URLSearchParams(location.search);
+for (const t of COVER_TEMPLATES) show('templates', t.name, { ...templateCover(t.value), window: params.has('nowindow') ? null : win });
+for (const m of MATERIALS) show('materials', m.name, { material: m.value, color: m.value === 'kraft' ? '#c8a27c' : '#e3c3ca' });
+for (const p of COVER_PATTERNS) show('patterns', p.label, { pattern: p.value, color: '#d9d2ea' });
+for (const b of COVER_BORDERS) show('borders', b.name, { border: b.value, color: '#b9e8c8', window: win });
+for (const [key, s] of Object.entries(EPHEMERA_STICKERS)) {
+  const fig = document.createElement('figure');
+  fig.innerHTML = `<div class="sticker-box"><img alt="" src="${builtinUrl(key)}"></div><figcaption>${s.name}</figcaption>`;
+  document.getElementById('stickers').append(fig);
+}
+document.body.dataset.ready = '1';
+</script>
