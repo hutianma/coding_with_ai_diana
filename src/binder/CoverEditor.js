@@ -17,8 +17,7 @@ const NAME_MAX = 40;
 
 // onSave({ name, cover, layout }) must save it (and may throw if saving fails).
 // isNew: a binder that's being made (its pockets, 2×2 or 3×3, can be chosen only now).
-// onDelete(): delete the binder (offered only if given).
-export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onDelete = null }) {
+export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
   // Work on a copy; nothing changes until Save
   const start = coverOf(binder);
   const cardList = Object.values(cards).filter((c) => c.front).sort((a, b) => a.createdAt - b.createdAt);
@@ -150,7 +149,6 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     </div>
     <p class="workshop__error" role="alert" hidden></p>
     <footer class="workshop__footer">
-      ${onDelete ? '<button class="workshop__secondary cover-editor__delete" type="button">Delete binder</button>' : ''}
       <button class="workshop__secondary cover-editor__cancel" type="button">Cancel</button>
       <button class="workshop__primary" type="button">${isNew ? 'Make binder' : 'Save cover'}</button>
     </footer>
@@ -464,21 +462,6 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     }
   });
   $('.cover-editor__cancel').addEventListener('click', () => { if (!busy) close(); });
-  $('.cover-editor__delete')?.addEventListener('click', async () => {
-    if (busy) return;
-    // eslint-disable-next-line no-alert
-    if (!confirm(`Delete the binder "${binder.name}"? Its photocards aren't deleted: they move to another binder. Its journal pages are deleted.`)) return;
-    setBusy(true);
-    showError('');
-    try {
-      await onDelete();
-      close();
-    } catch (err) {
-      showError(`Couldn't delete the binder. ${err.message ?? ''}`.trim());
-    } finally {
-      setBusy(false);
-    }
-  });
   $('.workshop__close').addEventListener('click', () => { if (!busy) close(); });
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
