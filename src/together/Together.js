@@ -266,7 +266,10 @@ export async function openJoinSheet(code, { ctx, onJoined, href = null }) {
   const readMe = nameFields(ui, `${info.from_name} invited you to fill “${info.binder_name}” together. (${info.members} of ${MAX_PEOPLE} people so far.)`);
   if (inWeChat()) ui.body.insertAdjacentHTML('afterbegin', '<p class="unboxing__tip"></p>');
   ui.$('.unboxing__tip')?.append(WECHAT_NOTE);
-  if (href && inIPhoneSafari()) ui.body.prepend(homeScreenTip('join', href));
+  if (href && inIPhoneSafari()) {
+    ui.body.prepend(homeScreenTip('join', href));
+    ui.primary.textContent = 'Join in Safari instead'; // (the app is the other way, above)
+  }
 
   ui.primary.addEventListener('click', async () => {
     if (ui.isBusy) return;
