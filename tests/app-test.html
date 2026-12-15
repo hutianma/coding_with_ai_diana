@@ -1,0 +1,192 @@
+<!--
+  Automated tests for Pocket Fandom as an app on the Home Screen (M16): the icons and the
+  manifest, the offline helper's file list, the "add to your Home Screen" hint, the Get the
+  app sheet and its QR code.
+  Run:  python3 -m http.server 8765   (from the project folder; its folder listings are used
+        to find every file of the app)
+  Open: http://localhost:8765/tests/app-test.html  → every line should say PASS.
+  Runs with ?memory (no saved data touched). The offline helper is tried in this test's own
+  browser profile.
+-->
+<!doctype html><meta charset="utf-8"><body>
+<h1>App tests</h1>
+<iframe id="f" style="width:390px;height:844px;border:0"></iframe>
+<pre id="out">running…</pre>
+<script type="module">
+import { makeQr } from '/src/app/qr.js';
+
+const out = document.getElementById('out');
+const results = [];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const check = (name, ok, extra = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : '  ← ' + extra}`);
+let win, doc;
+
+async function until(test, ms = 8000) {
+  for (let t = 0; t < ms; t += 50) { if (await test()) return true; await wait(50); }
+  return false;
+}
+
+function load(src) {
+  const f = document.getElementById('f');
+  return new Promise((resolve) => {
+    f.onload = () => { win = f.contentWindow; doc = win.document; resolve(); };
+    f.src = src;
+  });
+}
+
+// Every .js / .css file under a folder, from the test server's folder listings
+async function filesIn(folder) {
+  const html = await (await fetch(`/${folder}/`)).text();
+  const names = [...html.matchAll(/href="([^"?#]+)"/g)].map((m) => decodeURIComponent(m[1]));
+  const found = [];
+  for (const name of names) {
+    if (name.endsWith('/')) found.push(...await filesIn(`${folder}/${name.slice(0, -1)}`));
+    else if (/\.(js|css)$/.test(name)) found.push(`${folder}/${name}`);
+  }
+  return found;
+}
+
+try {
+  // ---------- On the Home Screen: name, icon, colors ----------
+  const manifest = await (await fetch('/manifest.webmanifest')).json();
+  check('the manifest: name, opens full screen from the app\'s own folder', manifest.name === 'Pocket Fandom' && manifest.display === 'standalone'
+    && manifest.start_url === './' && manifest.scope === './');
+  const icons = await Promise.all(manifest.icons.map(async (icon) => {
+    const img = new Image();
+    img.src = `/${icon.src}`;
+    await img.decode();
+    return `${img.naturalWidth}x${img.naturalHeight}` === icon.sizes;
+  }));
+  check('every icon in the manifest is there, at its size (192, 512, and one for round icons)', icons.length === 3 && icons.every(Boolean)
+    && manifest.icons.some((i) => i.purpose === 'maskable'));
+  const page = new DOMParser().parseFromString(await (await fetch('/index.html')).text(), 'text/html');
+  const touch = new Image();
+  touch.src = '/' + page.querySelector('link[rel="apple-touch-icon"]').getAttribute('href');
+  await touch.decode();
+  check('the page points to the manifest and the iPhone icon (180 × 180)', page.querySelector('link[rel="manifest"]')?.getAttribute('href') === 'manifest.webmanifest'
+    && touch.naturalWidth === 180 && page.querySelector('meta[name="apple-mobile-web-app-title"]')?.content === 'Pocket Fandom');
+
+  // ---------- Offline: every file of the app is saved ----------
+  const swText = await (await fetch('/sw.js')).text();
+  const listed = [...swText.match(/const FILES = \[([\s\S]*?)\];/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const everything = [...await filesIn('src'), 'index.html', 'manifest.webmanifest'];
+  const missing = everything.filter((file) => !listed.includes(file));
+  check('the offline helper lists every file of the app', missing.length === 0, missing.join(', '));
+  const gone = [];
+  for (const file of listed) if (!(await fetch(`/${file === './' ? '' : file}`, { cache: 'no-store' })).ok) gone.push(file);
+  check('…and every file it lists is there', gone.length === 0, gone.join(', '));
+  check('…with each icon too', listed.filter((f) => f.startsWith('icons/') && f.endsWith('.png')).length === 5);
+
+  const deploy = await (await fetch('/.github/workflows/deploy.yml')).text();
+  check('the website gets the app files too (manifest, offline helper, icons)', /cp -r[^\n]*\bmanifest\.webmanifest\b[^\n]*\bsw\.js\b[^\n]*\bicons\b/.test(deploy));
+
+  // The helper itself: it saves every file when it starts
+  const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+  await until(() => reg.active?.state === 'activated', 15000);
+  const cacheName = swText.match(/const CACHE = '([^']+)'/)[1];
+  const cache = await caches.open(cacheName);
+  const notSaved = [];
+  for (const file of listed) if (!(await cache.match(file === './' ? '/' : `/${file}`))) notSaved.push(file);
+  check('the offline helper saves every file when it starts', reg.active?.state === 'activated' && notSaved.length === 0, `${reg.active?.state} ${notSaved.join(', ')}`);
+  await reg.unregister();
+  await caches.delete(cacheName);
+
+  // ---------- QR code ----------
+  const site = 'https://hutianma.github.io/coding_with_ai_diana/';
+  const qr = makeQr(site);
+  const finder = (x0, y0) => [0, 1, 2, 3, 4, 5, 6].every((i) => qr.dark(x0 + i, y0) && qr.dark(x0, y0 + i) && qr.dark(x0 + 6, y0 + i) && qr.dark(x0 + i, y0 + 6))
+    && !qr.dark(x0 + 1, y0 + 1) && qr.dark(x0 + 3, y0 + 3);
+  check('the QR code for the app: 33 × 33 with its three corner squares', qr.size === 33 && finder(0, 0) && finder(qr.size - 7, 0) && finder(0, qr.size - 7), qr.size);
+  let tooLong = null;
+  try { makeQr('x'.repeat(400)); } catch (err) { tooLong = err; }
+  check('a link too long for a QR code says so', /too long/.test(tooLong?.message ?? ''));
+  if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) {
+    const { qrSvg } = await import('/src/app/qr.js');
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(qrSvg(site)));
+    await img.decode();
+    const c = document.createElement('canvas'); c.width = c.height = 400;
+    c.getContext('2d').drawImage(img, 0, 0, 400, 400);
+    const found = await new BarcodeDetector({ formats: ['qr_code'] }).detect(c);
+    check('the QR code scans as the app\'s link', found[0]?.rawValue === site, JSON.stringify(found.map((f) => f.rawValue)));
+  } else {
+    results.push('SKIP the QR code scans as the app\'s link (no QR reader in this browser; checked with macOS\'s reader instead)');
+  }
+
+  // ---------- The hint to add it to the Home Screen ----------
+  await load('/index.html?memory');
+  await until(() => doc.querySelector('[data-action="new"]') || doc.querySelector('.shelf'));
+  await wait(300);
+  check('no hint in tests (?memory) unless asked', !doc.querySelector('.install-hint'));
+  const install = await win.eval("import('/src/app/install.js')");
+  win.localStorage.removeItem('pocket-fandom:install-hint-hidden');
+  install.showInstallHint({ place: { ios: false, wechat: false, installed: false }, delay: 0 });
+  await wait(100);
+  check('a computer that can\'t install it: no hint', !doc.querySelector('.install-hint'));
+  install.showInstallHint({ place: { ios: true, wechat: false, installed: true }, delay: 0 });
+  await wait(100);
+  check('already on the Home Screen: no hint', !doc.querySelector('.install-hint'));
+  install.showInstallHint({ place: { ios: true, wechat: false, installed: false }, delay: 0 });
+  await until(() => doc.querySelector('.install-hint'));
+  const hint = doc.querySelector('.install-hint');
+  await wait(500); // (it slides in)
+  check('an iPhone in Safari: the hint to add it to the Home Screen, with How', /Add Pocket Fandom to your Home Screen/.test(hint.textContent)
+    && hint.querySelector('.install-hint__how').textContent === 'How' && hint.querySelector('.install-hint__icon').complete);
+  const hr = hint.getBoundingClientRect();
+  check('…at the bottom of the screen, inside it', hr.bottom <= win.innerHeight && hr.left >= 0 && hr.right <= win.innerWidth && hr.bottom > win.innerHeight - 40);
+  hint.querySelector('.install-hint__how').click();
+  await until(() => doc.querySelector('dialog.app-sheet[open]'));
+  const sheet = () => doc.querySelector('dialog.app-sheet[open]');
+  const steps = [...sheet().querySelectorAll('.app-sheet__steps li')].map((li) => li.textContent);
+  check('How: the three steps in Safari (Share, Add to Home Screen, Add)', steps.length === 3 && /Share/.test(steps[0]) && /Add to Home Screen/.test(steps[1]) && /Add/.test(steps[2])
+    && sheet().querySelectorAll('.app-sheet__icon').length === 2, steps.join(' | '));
+  check('…and a QR code with the link, to share it with a friend', !!sheet().querySelector('.app-sheet__qr svg path') && sheet().querySelector('.app-sheet__link').textContent === site);
+  // Send the link: the share sheet if there is one, else copied
+  let shared = null;
+  win.navigator.share = (data) => { shared = data; return Promise.resolve(); };
+  sheet().querySelector('.app-sheet__share').click();
+  await wait(50);
+  check('Send the link opens the phone\'s share sheet with the link', shared?.url === site);
+  sheet().querySelector('.workshop__primary').click();
+  await until(() => !sheet());
+  hint.querySelector('.install-hint__close').click();
+  check('✕ hides the hint', !doc.querySelector('.install-hint') && win.localStorage.getItem('pocket-fandom:install-hint-hidden') === '1');
+  install.showInstallHint({ place: { ios: true, wechat: false, installed: false }, delay: 0 });
+  await wait(100);
+  check('…for good', !doc.querySelector('.install-hint'));
+  win.localStorage.removeItem('pocket-fandom:install-hint-hidden');
+  install.showInstallHint({ place: { ios: true, wechat: true, installed: false }, delay: 0 });
+  await until(() => doc.querySelector('.install-hint'));
+  check('in WeChat: open it in Safari first', /Open Pocket Fandom in Safari/.test(doc.querySelector('.install-hint').textContent));
+  doc.querySelector('.install-hint__how').click();
+  await until(() => sheet());
+  check('…and the steps say how', /Open in Safari/.test(sheet().querySelector('.app-sheet__steps').textContent));
+  sheet().querySelector('.workshop__close').click();
+  doc.querySelector('.install-hint').remove();
+  win.localStorage.removeItem('pocket-fandom:install-hint-hidden');
+
+  // ---------- 📲 Get the app in the Theme menu ----------
+  doc.querySelector('.toolbar__shelf')?.click();
+  await until(() => doc.querySelector('.toolbar__theme'));
+  doc.querySelector('.toolbar__theme').click();
+  await until(() => doc.querySelector('[data-make="app"]'));
+  doc.querySelector('[data-make="app"]').click();
+  await until(() => sheet());
+  check('Theme → 📲 Get the app opens the sheet', !!sheet() && !!sheet().querySelector('.app-sheet__qr svg'));
+
+  // A narrow phone: the sheet fits
+  const frame = document.getElementById('f');
+  frame.style.width = '320px'; frame.style.height = '568px';
+  await wait(200);
+  const body = sheet().querySelector('.together-sheet__body');
+  const qrBox = sheet().querySelector('.app-sheet__qr').getBoundingClientRect();
+  check('320 × 568: the sheet fits (nothing sticks out sideways, Done on screen)', body.scrollWidth <= body.clientWidth + 1 && qrBox.right <= win.innerWidth
+    && sheet().querySelector('.workshop__primary').getBoundingClientRect().bottom <= win.innerHeight + 1);
+  sheet().querySelector('.workshop__primary').click();
+  frame.style.width = '390px'; frame.style.height = '844px';
+} catch (e) {
+  results.push('ERROR ' + e.stack);
+}
+out.textContent = results.join('\n');
+out.dataset.done = 1;
+</script>
