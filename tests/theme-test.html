@@ -235,7 +235,7 @@ try {
   // Inside a binder: the colors stay, the decorations don't
   // The Christmas stickers come first when decorating at Christmas
   doc.querySelector('.shelf__binder').click(); await wait(100); doc.querySelector('.shelf__binder').click();
-  await until(() => doc.querySelector('.book'), 3000);
+  await until(() => doc.querySelector('.book') && !doc.querySelector('.shelf-fly'), 3000); // (the binder has flown there)
   await wait(800);
   doc.querySelector('.toolbar__edit').click();
   await until(() => doc.querySelector('dialog.cover-editor[open] .sticker-palette'));

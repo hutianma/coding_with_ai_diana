@@ -46,13 +46,13 @@ async function makeCard(hue) {
 }
 
 const label = () => doc.querySelector('.page-nav__label')?.textContent;
-const shelf = () => doc.querySelector('.shelf-view');
+const shelf = () => doc.querySelector('.shelf-view:not(.shelf-fly *)'); // (not one going away behind a binder flying open)
 // Where each thing is: its shelf (--row), then how far along it (--x)
 const spotOf = (li) => Number(li.style.getPropertyValue('--row')) * 100000 + parseFloat(li.style.getPropertyValue('--x'));
-const arrangedSlots = () => [...doc.querySelectorAll('.shelf__slot:not(.shelf__slot--new)')].sort((x, y) => spotOf(x) - spotOf(y));
+const arrangedSlots = () => [...doc.querySelectorAll('.shelf__slot:not(.shelf__slot--new, .shelf-fly *)')].sort((x, y) => spotOf(x) - spotOf(y));
 const shelfNames = () => arrangedSlots().map((li) => li.querySelector('.shelf__label-name').textContent.trim());
 const binderNamed = (name) => arrangedSlots().find((li) => li.querySelector('.shelf__label-name').textContent === name)?.querySelector('.shelf__binder');
-const view = () => doc.querySelector('.shelf-view');
+const view = () => doc.querySelector('.shelf-view:not(.shelf-fly *)');
 const editor = () => doc.querySelector('dialog.cover-editor[open]');
 
 // Close the binder (if it's open), then put it back on the shelf
@@ -165,6 +165,15 @@ try {
   check('binders stand side by side, spine out, with the name and number on the spine', !!firstSlot().querySelector('.shelf__spine .shelf__label-name')
     && spotOf(nextSlot) > spotOf(firstSlot()) && nextSlot.style.getPropertyValue('--row') === '0' && !!firstSlot().querySelector('.shelf__ring'));
   check('the binder next to the gap falls over against its neighbour', nextSlot.classList.contains('is-leaning') && parseFloat(nextSlot.style.getPropertyValue('--lean')) < -3, nextSlot.style.getPropertyValue('--lean'));
+  // (Smooth on a phone: nothing fades a filter, the others go into the shade with a layer on top, and
+  // the noise textures are plain pictures, not SVG filters worked out again as things grow)
+  const nextBinder = nextSlot.querySelector('.shelf__binder');
+  const shaded = () => win.getComputedStyle(nextBinder, '::after').opacity === '1'
+    || nextBinder.getAnimations({ subtree: true }).some((a) => a.effect.pseudoElement === '::after' && a.transitionProperty === 'opacity'); // (still fading in)
+  check('the others step into the shade with a dark layer, not a filter (and no filter fades)', shaded()
+    && win.getComputedStyle(nextBinder).filter === 'none' && !/filter/.test(win.getComputedStyle(nextBinder).transitionProperty), win.getComputedStyle(nextBinder, '::after').opacity + ' ' + nextBinder.getAnimations({ subtree: true }).map((a) => `${a.effect.pseudoElement}:${a.transitionProperty}`) + ' ' + win.getComputedStyle(nextBinder).transitionProperty);
+  const noises = ['grain', 'sparkle', 'sparkle-tint', 'frost', 'blotch', 'fleck', 'thread'].map((n) => win.getComputedStyle(doc.documentElement).getPropertyValue(`--noise-${n}`));
+  check('the noise textures have been turned into plain pictures', noises.every((v) => /^url\("blob:/.test(v.trim())), noises.map((v) => v.trim().slice(0, 16)).join());
   doc.querySelector('.shelf').click();
   check('tapping beside it puts it back (and the other one stands up again)', !doc.querySelector('.shelf__slot.is-out') && binderNamed('My Photocards').getAttribute('aria-label').startsWith('Take out:') && doc.querySelector('.shelf__move').hidden
     && !doc.querySelector('.shelf__slot.is-leaning'));
@@ -207,6 +216,12 @@ try {
   await tapTwice(binderNamed('My Photocards'));
   await until(() => doc.querySelector('.book'), 3000);
   check('tapping the one that\'s out opens it', doc.querySelector('.toolbar__title').textContent === 'My Photocards');
+  // It flies there: a copy of it, over the warehouse fading away, while the open binder waits unseen
+  const flying = doc.querySelector('.shelf-fly');
+  check('…flying there, turning to show its cover, while the warehouse fades (the open binder waits unseen)', !!flying?.querySelector('.shelf__slot.is-out .shelf__binder--book .shelf__cover')
+    && !!flying.querySelector('.shelf-view') && doc.querySelector('.binder-view').style.opacity === '0' && win.getComputedStyle(flying).pointerEvents !== 'none');
+  await until(() => !doc.querySelector('.shelf-fly'), 3000);
+  check('…then it\'s there: the open binder shows', !doc.querySelector('.shelf-fly') && doc.querySelector('.binder-view').style.opacity === '' && !!doc.querySelector('.leaf--cover'));
 
   // ---------- Move a card ----------
   doc.querySelector('[data-action="list"]').click();

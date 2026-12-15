@@ -51,6 +51,7 @@ const FILES = [
   'src/decor/daily.js',
   'src/decor/editorTabs.js',
   'src/decor/ephemera.js',
+  'src/decor/noiseBitmaps.js',
   'src/decor/patterns.js',
   'src/decor/stickerPalette.js',
   'src/decor/stickers.js',

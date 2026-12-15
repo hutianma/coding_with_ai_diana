@@ -237,7 +237,7 @@ body:has(.shelf-view) {
   background: none;
   cursor: pointer;
   transform-origin: 50% 100%;
-  transition: transform 0.25s cubic-bezier(0.3, 0.7, 0.3, 1), filter 0.25s ease;
+  transition: transform 0.25s cubic-bezier(0.3, 0.7, 0.3, 1);
   touch-action: pan-y;
 }
 
@@ -247,7 +247,7 @@ body:has(.shelf-view) {
 .shelf__slot.is-out .shelf__binder { transform: translateY(-7%) scale(1.14); }
 .shelf__slot.is-out .shelf__binder--book {
   transform: translate3d(0, -30%, 60px);
-  transition: transform 0.4s cubic-bezier(0.3, 0.7, 0.3, 1), filter 0.25s ease;
+  transition: transform 0.4s cubic-bezier(0.3, 0.7, 0.3, 1);
 }
 
 /* Next to the gap: it falls over against its neighbour (Warehouse.js sets --lean), a moment
@@ -255,18 +255,33 @@ body:has(.shelf-view) {
 .shelf__slot.is-leaning .shelf__binder {
   transform: rotate(var(--lean));
   transform-origin: 0 100%;
-  transition: transform 0.42s cubic-bezier(0.55, 0, 0.6, 1.45) 0.15s, filter 0.25s ease;
+  transition: transform 0.42s cubic-bezier(0.55, 0, 0.6, 1.45) 0.15s;
 }
 
 .shelf__slot.is-leaning-forward .shelf__binder { transform-origin: 100% 100%; }
-.shelf-view.has-out .shelf__slot:not(.is-out) .shelf__binder { filter: brightness(0.82) saturate(0.85); }
+/* The others in the shade: a dark layer that fades in over each (fading a filter instead
+   made it stutter on a phone); its top and its tag get their own, cut to their shape */
+.shelf__binder::after,
+.shelf__top::after,
+.shelf__gift-tag::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(20, 12, 4, 0.2);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+.shelf__binder--book::after { transform: translateZ(1px); } /* (just in front of its spine) */
+.shelf-view.has-out .shelf__slot:not(.is-out) :is(.shelf__binder, .shelf__top, .shelf__gift-tag)::after { opacity: 1; }
 
 .shelf__slot.is-dragging .shelf__binder {
   transform: translateY(-4%) scale(1.16) rotate(-3deg);
   cursor: grabbing;
 }
 
-.shelf-view.is-arranging .shelf__slot:not(.is-dragging) .shelf__binder { filter: none; }
+.shelf-view.is-arranging .shelf__slot:not(.is-dragging) :is(.shelf__binder, .shelf__top, .shelf__gift-tag)::after { opacity: 0; }
 
 @media (hover: hover) {
   .shelf-view:not(.is-arranging) .shelf__slot:not(.is-out, .is-leaning) .shelf__binder:hover { transform: translateY(-2%); }
@@ -363,6 +378,23 @@ body:has(.shelf-view) {
 
 .shelf__slot.is-out .shelf__shadow,
 .shelf__slot.is-dragging .shelf__shadow { opacity: 0.4; }
+
+/* Opening a binder: it flies to the middle, in front of the warehouse fading away
+   (Warehouse.js flyOpen) */
+.shelf-fly {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow: hidden; /* (and nothing underneath can be tapped until it's there) */
+}
+
+/* …the open binder's background, coming over the warehouse */
+.shelf-fly__fade {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  opacity: 0;
+}
 
 /* ---------- A binder's spine ----------
    Its cover's color, rounded (lit in the middle, darker at the edges); a white label window
@@ -818,7 +850,10 @@ body:has(.shelf-view) {
   .shelf-view { animation: none; }
   .shelf__slot,
   .shelf__binder,
-  .shelf__new { transition: none; }
+  .shelf__new,
+  .shelf__binder::after,
+  .shelf__top::after,
+  .shelf__gift-tag::after { transition: none; }
   .shelf__slot.is-out .shelf__binder { transform: none; outline: 3px solid var(--accent); outline-offset: 4px; }
   .shelf__slot.is-leaning .shelf__binder,
   .shelf__slot.is-out .shelf__binder--book { transition: none; }
