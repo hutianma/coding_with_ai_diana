@@ -245,10 +245,17 @@ try {
   check('…then it\'s put down: the box shows, closed', !doc.querySelector('.box-view').inert && doc.querySelector('.box-view').style.opacity === '' && !doc.querySelector('.box-scene.is-open'));
   doc.querySelector('.toolbar__edit').click();
   await until(() => dialog('.box-editor'));
-  check('decorating the box again: it shows the saved settings, and can delete it', dialog('.box-editor').querySelector('input[name="tape"]:checked')?.value === 'fragile'
-    && !!dialog('.box-editor').querySelector('.box-editor__delete'));
-  dialog('.box-editor').querySelector('.box-editor__delete').click();
+  check('decorating the box again: it shows the saved settings (Delete is on the shelf, not here)', dialog('.box-editor').querySelector('input[name="tape"]:checked')?.value === 'fragile'
+    && !dialog('.box-editor').querySelector('.box-editor__delete') && !/Delete/.test(dialog('.box-editor').textContent));
+  dialog('.box-editor').querySelector('.box-editor__cancel').click(); await wait(300);
+  doc.querySelector('.toolbar__shelf').click();
+  await until(() => doc.querySelector('.shelf__binder--box'));
+  doc.querySelector('.shelf__binder--box').click(); await wait(400);
+  let asked = '';
+  win.confirm = (q) => { asked = q; return true; };
+  doc.querySelector('.shelf__delete').click();
   await until(() => doc.querySelector('.shelf-view') && !doc.querySelector('.shelf__binder--box'), 5000);
+  check('🗑 Delete under the box on the shelf asks (its things stay) and deletes it', /Delete the box “Tour <b>box<\/b>”\? The cards and things in it aren't deleted/.test(asked), asked);
   check('deleting the box: gone from the shelf, your cards stay', !doc.querySelector('.shelf__binder--box') && doc.querySelector('.shelf__label-count').textContent === '2');
 } catch (e) {
   results.push('ERROR ' + e.stack);
