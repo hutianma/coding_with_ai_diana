@@ -104,7 +104,7 @@ try {
   check('a magazine cover photo has no border over it', magBorder.classList.contains('cover-design--has-photo') && !!magBorder.querySelector('.cover-design__border'));
   const paperGrid = decorateCover(document.createElement('div'), { name: 'x', cover: { pattern: 'grid', color: '#f7f3ee', stickers: [] } });
   check('a paper pattern is drawn like the others', paperGrid.querySelector('.cover-design__pattern')?.style.background.includes('linear-gradient'));
-  check('13 scrapbook stickers (ticket, receipt, stamp, washi tapes…), each in the sticker set', Object.keys(EPHEMERA_STICKERS).length === 13
+  check('16 scrapbook stickers (ticket, receipt, stamp, shipping labels, washi tapes…), each in the sticker set', Object.keys(EPHEMERA_STICKERS).length === 16
     && ['ticket', 'receipt', 'stamp', 'tapePink', 'pressedFlower'].every((k) => BUILTIN_STICKERS[k] === EPHEMERA_STICKERS[k]));
   check('the scrapbook templates come first and each has a border, pattern or paper material', COVER_TEMPLATES[0].value === 'concertDiary'
     && COVER_TEMPLATES.slice(0, 8).every((t) => t.cover.border || t.cover.pattern !== 'plain' || ['kraft', 'linen'].includes(t.cover.material)));
@@ -428,7 +428,9 @@ try {
   await until(() => doc.querySelector('.shelf__new'));
   doc.querySelector('.shelf__new').click();
   await wait(300);
-  if (!editor()) doc.querySelector('.shelf__new').click(); // the first tap may only take it out of the stack
+  if (!doc.querySelector('[data-make="binder"]')) doc.querySelector('.shelf__new').click(); // the first tap may only take it out of the stack
+  await until(() => doc.querySelector('[data-make="binder"]'));
+  doc.querySelector('[data-make="binder"]').click(); // (a binder, not a box)
   await until(() => editor());
   check('making a new binder: the templates come first', editor().querySelector('.cover-editor__controls').firstElementChild.firstElementChild.classList.contains('cover-editor__templates'));
   editor().querySelector('[data-template="crayonTree"]').click();

@@ -101,6 +101,9 @@ try {
 
   // ---------- A new binder ----------
   await tapTwice(doc.querySelector('.shelf__new'));
+  await until(() => doc.querySelector('[data-make="box"]'));
+  check('＋ New asks: a binder or a box', !!doc.querySelector('[data-make="binder"]') && /anything/.test(doc.querySelector('[data-make="box"]').textContent));
+  doc.querySelector('[data-make="binder"]').click();
   await until(() => editor());
   check('＋ New binder opens the cover editor with a choice of pockets', doc.querySelector('#cover-editor-title').textContent === 'New binder'
     && !!editor().querySelector('input[name="layout"][value="3x3"]') && !editor().querySelector('.cover-editor__delete'));
