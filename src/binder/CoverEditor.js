@@ -1,8 +1,8 @@
 // Design your binder's cover: start from a template if you like, then name and font,
-// material, color and pattern, a window with one of your cards, and stickers. A live preview at the top; Save keeps it, Cancel doesn't.
+// material, color, pattern and border, a window with one of your cards, and stickers. A live preview at the top; Save keeps it, Cancel doesn't.
 import {
   decorateCover, coverOf, placeTitle, placeMagazine, magShiftOf, isMagazine, magazineLines,
-  MATERIALS, COVER_COLORS, COVER_PATTERNS, FONTS, WINDOW_SHAPES, TITLE_SIZE, TITLE_STYLES, MAGAZINE_STYLES, LINE_MAX,
+  MATERIALS, COVER_COLORS, COVER_PATTERNS, COVER_BORDERS, FONTS, WINDOW_SHAPES, TITLE_SIZE, TITLE_STYLES, MAGAZINE_STYLES, LINE_MAX,
 } from './CoverDesign.js';
 import { COVER_TEMPLATES, templateCover } from './coverTemplates.js';
 import { currentTheme } from '../decor/theme.js';
@@ -123,6 +123,11 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
             <legend>Pattern <small class="cover-editor__pattern-note">(not on fur)</small></legend>
             ${COVER_PATTERNS.map((p) => `
               <label class="pattern"><input type="radio" name="pattern" value="${p.value}"><span>${p.label}</span></label>`).join('')}
+          </fieldset>
+          <fieldset class="patterns cover-editor__borders">
+            <legend>Border</legend>
+            ${COVER_BORDERS.map((b) => `
+              <label class="pattern"><input type="radio" name="border" value="${b.value}"><span>${b.name}</span></label>`).join('')}
           </fieldset>
         </section>
         <section class="cover-editor__panel" data-tab="Window">
@@ -289,6 +294,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     check('material', draft.cover.material);
     check('color', draft.cover.color);
     check('pattern', draft.cover.pattern);
+    check('border', draft.cover.border);
     markPatternBox();
     $('input[name="title-size"]').value = draft.cover.title.size;
     $('input[name="custom-color"]').value = toHex(draft.cover.color);
@@ -320,6 +326,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false, onD
     if (name === 'font') draft.cover.font = value;
     if (name === 'material') { draft.cover.material = value; markPatternBox(); }
     if (name === 'pattern') draft.cover.pattern = value;
+    if (name === 'border') draft.cover.border = value;
     if (name === 'titleStyle') {
       draft.cover.titleStyle = value;
       delete draft.cover.magShift; // each magazine puts its name in its own spot: start there

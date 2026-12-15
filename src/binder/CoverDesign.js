@@ -1,11 +1,11 @@
 // A binder's cover: material, color and pattern, the title (its font and style: plain, on
 // washi tape, a sticker, torn paper… or a whole magazine cover), a window showing one of
-// your cards (on a magazine cover: the cover photo), and stickers. Saved as binder.cover (settings, not a picture), so it can always
+// your cards (on a magazine cover: the cover photo), a border, and stickers. Saved as binder.cover (settings, not a picture), so it can always
 // be edited again.
 import { imageUrl } from '../cards/imageUrls.js';
 import { createSticker } from '../decor/stickers.js';
 import { furTexture, FUR_TILE_CSS } from './furTexture.js';
-import { PATTERNS, patternBackground } from '../decor/patterns.js';
+import { PATTERNS, PAPER_PATTERNS, patternBackground } from '../decor/patterns.js';
 
 export const MATERIALS = [
   { value: 'pastel', name: 'Pastel' },
@@ -14,6 +14,8 @@ export const MATERIALS = [
   { value: 'furry', name: 'Furry' },
   { value: 'frosted', name: 'Frosted' },
   { value: 'pearl', name: 'Pearl' },
+  { value: 'kraft', name: 'Kraft paper' },
+  { value: 'linen', name: 'Linen' },
 ];
 
 // Materials that were renamed (covers saved before keep working)
@@ -35,6 +37,9 @@ export const COVER_COLORS = [
   { value: '#cfd2d8', name: 'Silver' },
   { value: '#7d4e6d', name: 'Plum' },
   { value: '#4a4650', name: 'Charcoal' },
+  // Scrapbook colors
+  { value: '#c8a27c', name: 'Kraft' },
+  { value: '#6b7fa8', name: 'Denim' },
 ];
 
 // Fonts already on phones and computers (nothing to download)
@@ -53,8 +58,9 @@ export const WINDOW_SHAPES = [
   { value: 'arch', name: 'Arch' },
 ];
 
-// Patterns over the cover (patterns.js). Not on fur (it would hide them).
-export const COVER_PATTERNS = PATTERNS;
+// Patterns over the cover (patterns.js), and paper patterns only covers have. Not on fur (it
+// would hide them).
+export const COVER_PATTERNS = [...PATTERNS, ...PAPER_PATTERNS];
 export const patternShows = (cover) => cover.pattern !== 'plain' && cover.material !== 'furry';
 
 // The pattern's color, judged by how the cover looks (frosted: the color is mostly white):
@@ -66,12 +72,21 @@ function patternInk(hex, pattern, material) {
   let rgb = [16, 8, 0].map((shift) => (n >> shift) & 255);
   if (material === 'frosted') rgb = rgb.map((c) => c * 0.3 + 255 * 0.7);
   const light = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
-  const bands = pattern === 'gingham' || pattern === 'stripes';
+  const bands = ['gingham', 'stripes', 'checker', 'plaid'].includes(pattern);
   if (light < 120) return 'rgba(255, 255, 255, 0.22)';
   if (bands && light < 220) return 'rgba(255, 255, 255, 0.42)';
   const deeper = rgb.map((c) => Math.round(c * 0.62));
   return `rgba(${deeper.join(', ')}, ${bands ? 0.22 : 0.38})`; // bands double where they cross
 }
+
+// A border around the cover, like on a decorated notebook
+export const COVER_BORDERS = [
+  { value: 'none', name: 'None' },
+  { value: 'washi', name: 'Washi tape' },
+  { value: 'stitch', name: 'Stitched' },
+  { value: 'lace', name: 'Lace' },
+  { value: 'corners', name: 'Gold corners' },
+];
 
 // How the title looks. Journal styles: the title on something (tape, a sticker, paper…),
 // placed and dragged like before. Magazine styles: the whole cover becomes a magazine (the
@@ -141,7 +156,7 @@ export const TITLE_SIZE = { min: 0.6, max: 1.8 };
 
 export function defaultCover(color = COVER_COLORS[0].value) {
   return {
-    material: 'pastel', color, pattern: 'plain', font: 'rounded', titleStyle: 'simple', issue: '', headline: '',
+    material: 'pastel', color, pattern: 'plain', border: 'none', font: 'rounded', titleStyle: 'simple', issue: '', headline: '',
     title: { ...DEFAULT_TITLE }, window: null, stickers: [],
   };
 }
@@ -151,7 +166,8 @@ export function coverOf(binder) {
   const cover = { ...defaultCover(binder.coverColor), ...(binder.cover ?? {}) };
   cover.material = RENAMED[cover.material] ?? cover.material;
   if (!MATERIALS.some((m) => m.value === cover.material)) cover.material = 'pastel';
-  if (!PATTERNS.some((p) => p.value === cover.pattern)) cover.pattern = 'plain';
+  if (!COVER_PATTERNS.some((p) => p.value === cover.pattern)) cover.pattern = 'plain';
+  if (!COVER_BORDERS.some((b) => b.value === cover.border)) cover.border = 'none';
   if (!TITLE_STYLES.some((t) => t.value === cover.titleStyle) && !isMagazine(cover)) cover.titleStyle = 'simple';
   // Covers saved before the title could move: above the window if there is one
   const startY = binder.cover?.window && !binder.cover?.title ? 0.1 : DEFAULT_TITLE.y;
@@ -195,6 +211,8 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
     pattern.style.background = patternBackground(cover.pattern, patternInk(cover.color, cover.pattern, cover.material), { scale: 0.22, unit: 'cqi' });
     parts.push(pattern);
   }
+  if (cover.border !== 'none') parts.push(coverBorder(cover.border));
+  el.classList.toggle('cover-design--stitched', cover.border === 'stitch'); // PU leather: one seam, not two
   parts.push(label);
   if (windowCard?.front) {
     const win = document.createElement('span');
@@ -214,6 +232,20 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
   parts.push(stickers);
 
   el.prepend(...parts);
+  return el;
+}
+
+// The border: washi tape along each side, stitching, a lace edge, or gold corners (drawn in CSS)
+function coverBorder(border) {
+  const el = document.createElement('span');
+  el.className = `cover-design__border cover-design__border--${border}`;
+  el.setAttribute('aria-hidden', 'true');
+  const pieces = { washi: ['top', 'right', 'bottom', 'left'], corners: ['tl', 'tr', 'br', 'bl'] }[border] ?? [];
+  el.append(...pieces.map((side) => {
+    const piece = document.createElement('span');
+    piece.className = `cover-design__border-piece cover-design__border-piece--${side}`;
+    return piece;
+  }));
   return el;
 }
 
