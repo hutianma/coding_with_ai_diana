@@ -101,6 +101,8 @@ Making things *with* and *for* a friend: a shared journal for the two of you, or
 | **M15: Together, part 2** | Changes appear by themselves: the binder you have open listens to the server (Supabase Realtime), and checks every 30 seconds where that doesn't work. What a friend added (cards, merch, journal pages) has a dot in their color, and picking it up says "Added by Mina". 🤝 → Who's in lists everyone with their color; change your name and color there. Under the toolbar: up to date, syncing, or offline (you can keep going offline: changes stay on the phone and go when you're back). | You see a friend's card appear | ✅ Done |
 | **M16: Home Screen app** | Pocket Fandom as an app on the Home Screen (a PWA, nothing to pay): its own icon (a little card sleeve), name and colors (manifest), works offline (sw.js keeps a copy of every file; online, the newest files come first), a hint to add it (the steps in Safari, Install on Android, "open in Safari" in WeChat), and 📲 Get the app (Theme menu) with a QR code to share it with friends. | Friends add it from a link or QR code and it opens like an app | ✅ Done |
 | **M17: Cover glow-up** | Scrapbook looks for covers, learned from journaling (다꾸, 手帐) and collect-book decorating: kraft paper and linen materials; grid, lined, checkerboard and plaid paper; borders (washi tape, stitched, lace, gold corners); 13 scrapbook stickers you can layer (ticket stub, receipt, stamp, postmark, kraft label, torn note, pressed flower, film strip, paper clip, 4 washi tapes, also on journal pages and sleeves); 8 new templates with one theme each (Concert Diary, Kraft Scrapbook, Clear Collect Book, Cloud Deco, Tape Collage, Pressed Flowers, Grid Notebook, Plaid School). All drawn for this app. | A cover that looks like a decorated journal | ✅ Done |
+| **M18: Cardboard box** | ＋ New asks: a binder or a box. A box is corrugated kraft cardboard with packing tape, a tear line and a shipping label (name and how many things are inside). Pull the tab along the tape (or tap) to tear it open; the flaps swing out. Inside, cards, merch and stickers lie on crinkle paper wherever you put them (✎ Arrange), and letters (journal pages) lie folded on top: tap one to unfold it. Decorate the outside: cardboard color, tape (kraft, clear, Fragile, hearts, stripes) and stickers, with new Fragile, This side up and Air mail labels. Cards made in a box also get a pocket in your first binder. Also: Chinese titles now have matching fonts (free OFL fonts, cut into small pieces so a phone downloads only the characters it shows). | Toss your things in a box and tear it open | ✅ Done |
+| **Next shapes** | A CD player (letters fold into an album booklet), a backpack with a zipper (letters clipped with a paperclip), a gacha machine (letters crumpled into a ball inside a capsule). One milestone each. | — | ⬜ |
 | ~~Photos shortcut~~ | Dropped (December 2026): the Home Screen app is enough. | — | — |
 | **Later** | Seeing each other's fingers move live · notes on a page · a WeChat mini program, if links aren't enough for friends in China | — | ⬜ |
 
@@ -192,9 +194,11 @@ Polaroid {                // M6, stored in "merch"
 Binder {
   id: string
   name: string
-  cover: CoverDesign       // M7
+  shape?: "box"            // M18: no shape = a book; a box has no pockets
+  cover: CoverDesign       // M7 (a box: { color, tape, stickers })
   layout: "2x2" | "3x3"
   pages: { id: string, slots: (CardId | null)[] }[]   // a journal page in a shared binder also has addedBy: userId
+                           // M18: a box's pages[0] is its bottom (a journal page with box: true, paper "crinkle"); its other pages are letters
   gift?: { from: string, to: string, message: string, wrap: { color, pattern, ribbon }, receivedAt: Date }  // M13: a binder you were given
   shared?: {               // M15: shared with friends
     id: uuid               // the binder on the server (each phone's copy keeps its own local id)
