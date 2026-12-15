@@ -13,6 +13,7 @@ import { createCard } from '../cards/Card.js';
 import { createJournalSurface, createPiece } from '../journal/JournalPage.js';
 import { countCards, plural } from '../binder/layout.js';
 import { releaseImage } from '../cards/imageUrls.js';
+import { inIPhoneSafari, homeScreenTip } from '../app/links.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -40,7 +41,8 @@ const WECHAT_NOTE = 'You\'re in WeChat. To keep this binder in your own Pocket F
 // Open a gift link: download the locked gift, unlock it with the key in the link, unwrap it.
 // link: from readGiftLink. onKeep(gift) must save it. A small sheet says what's happening
 // (and what's wrong, if something is).
-export async function openGiftFromLink(link, { onKeep, now = Date.now() }) {
+// href: the whole link (for Copy link, in Safari on iPhone)
+export async function openGiftFromLink(link, { onKeep, now = Date.now(), href = null }) {
   const sheet = document.createElement('dialog');
   sheet.className = 'unboxing unboxing--loading';
   sheet.setAttribute('aria-labelledby', 'gift-loading-title');
@@ -71,7 +73,7 @@ export async function openGiftFromLink(link, { onKeep, now = Date.now() }) {
     return null;
   }
   closeSheet();
-  return openUnboxing(gift, { onKeep, note: inWeChat() ? WECHAT_NOTE : '' });
+  return openUnboxing(gift, { onKeep, note: inWeChat() ? WECHAT_NOTE : '', homeTipFor: href && inIPhoneSafari() ? href : null });
 }
 
 // Let go of a gift's pictures (when it isn't kept)
@@ -119,7 +121,8 @@ function checkDraws({ binder, cards, merch }) {
   if (!binder.pages.length) throw new GiftError('This gift is empty.');
 }
 
-export function openUnboxing(gift, { onKeep, note: tip = '' }) {
+// homeTipFor: in Safari on iPhone, the link (to say how to get it in the Home Screen app)
+export function openUnboxing(gift, { onKeep, note: tip = '', homeTipFor = null }) {
   const { note, wrap, binder, cards } = gift;
   const dialog = document.createElement('dialog');
   dialog.className = 'unboxing';
@@ -150,6 +153,7 @@ export function openUnboxing(gift, { onKeep, note: tip = '' }) {
   $('.unboxing__what').textContent = `“${binder.name}” · ${isBox(binder) ? thingsLabel(binder) : plural(countCards(binder), 'card')}`;
   $('.unboxing__tip').textContent = tip;
   $('.unboxing__tip').hidden = !tip;
+  if (homeTipFor) $('.unboxing__tip').after(homeScreenTip('gift', homeTipFor));
 
   const box = createGiftBox(wrap);
   const cover = document.createElement('span');

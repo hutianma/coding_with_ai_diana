@@ -6,6 +6,7 @@ import * as api from './api.js';
 import { syncBinder, unshare } from './sync.js';
 import { randomId } from '../gift/giftCrypto.js';
 import { inWeChat } from '../gift/Unboxing.js';
+import { findLink, inIPhoneSafari, homeScreenTip } from '../app/links.js';
 import { saveNewBinder } from '../storage/collection.js';
 import { writeMany } from '../storage/db.js';
 import { makeId } from '../storage/ids.js';
@@ -241,7 +242,8 @@ export function openInviteSheet({ binder, share = null }) {
 const WECHAT_NOTE = 'You\'re in WeChat. To keep this binder in your own Pocket Fandom, first tap ··· (top right) → Open in Safari (在浏览器打开).';
 
 // A friend tapped an invite link. ctx: { binders, cards, merch }. onJoined(binder): open it.
-export async function openJoinSheet(code, { ctx, onJoined }) {
+// href: the whole link (for Copy link, in Safari on iPhone)
+export async function openJoinSheet(code, { ctx, onJoined, href = null }) {
   const ui = sheet('Join a binder', 'together-sheet--join');
   ui.primary.textContent = 'Join';
   ui.primary.hidden = true;
@@ -264,6 +266,7 @@ export async function openJoinSheet(code, { ctx, onJoined }) {
   const readMe = nameFields(ui, `${info.from_name} invited you to fill “${info.binder_name}” together. (${info.members} of ${MAX_PEOPLE} people so far.)`);
   if (inWeChat()) ui.body.insertAdjacentHTML('afterbegin', '<p class="unboxing__tip"></p>');
   ui.$('.unboxing__tip')?.append(WECHAT_NOTE);
+  if (href && inIPhoneSafari()) ui.body.prepend(homeScreenTip('join', href));
 
   ui.primary.addEventListener('click', async () => {
     if (ui.isBusy) return;
@@ -380,4 +383,32 @@ export function openMembersSheet({ binder, onSaved = () => {} }) {
     ui.close();
     onSaved(binder);
   });
+}
+
+// Paste a link a friend sent (an invite or a gift): on iPhone links open in Safari, which
+// keeps its own things, so this is how one gets into the Home Screen app.
+// onLink(hash): the "#join=…" or "#gift=…" found in it.
+export function openPasteSheet({ onLink }) {
+  const ui = sheet('Paste a link', 'paste-sheet');
+  ui.body.innerHTML = `
+    <p class="together-sheet__intro">An invite or a gift link a friend sent you. (On iPhone, links open in Safari, which keeps its own things: paste one here to get it in this app.)</p>
+    <label class="workshop__text">
+      <span>The link</span>
+      <input type="url" name="link" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…#join=…">
+    </label>`;
+  const input = ui.$('input[name="link"]');
+  ui.primary.textContent = 'Open';
+  const open = () => {
+    const link = findLink(input.value);
+    if (!link) {
+      ui.error('That isn\'t an invite or a gift link. Copy the whole link from the chat and paste it here.');
+      return;
+    }
+    ui.close();
+    onLink(link);
+  };
+  ui.primary.addEventListener('click', open);
+  input.addEventListener('keydown', (event) => { if (event.key === 'Enter') open(); });
+  input.focus();
+  return ui;
 }

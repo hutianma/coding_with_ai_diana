@@ -1,6 +1,7 @@
 // App entry point: load your cards and show the binder you last looked at (or the bookshelf).
 import { createSampleBinder } from './data/sampleBinder.js';
 import { mountBinder } from './binder/Binder.js';
+import { watchForUpdates } from './app/update.js';
 import { mountShelf } from './binder/Warehouse.js';
 import { loadCollection, newBinder, newBox, isBox, isBook, floorOf, lettersOf, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
 import { mountBox } from './box/Box.js';
@@ -22,7 +23,7 @@ import { openGiftFromFile, openGiftFromLink, inWeChat } from './gift/Unboxing.js
 import { readGiftLink } from './gift/giftCloud.js';
 import { cloudReady } from './cloud.js';
 import { watchShared } from './together/sync.js';
-import { openShareSheet, openInviteSheet, openJoinSheet, openMembersSheet, readJoinLink, leaveOrStop, showToast, MAX_PEOPLE } from './together/Together.js';
+import { openShareSheet, openInviteSheet, openJoinSheet, openMembersSheet, openPasteSheet, readJoinLink, leaveOrStop, showToast, MAX_PEOPLE } from './together/Together.js';
 import { myId } from './together/api.js';
 import { countCards } from './binder/layout.js';
 import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
@@ -50,6 +51,7 @@ if (params.has('demo')) {
 
 // On the Home Screen like an app: works offline, and a hint to add it (not in tests)
 startOfflineHelper();
+watchForUpdates(); // (only when deployed)
 if (!params.has('memory') && !params.has('demo')) showInstallHint();
 
 async function start() {
@@ -239,16 +241,21 @@ async function start() {
 
   // 🤝 Share on the shelf: share the binder in the middle, or invite, sync, leave
   function chooseTogether(middle) {
+    const paste = { value: 'paste', label: '🔗 Paste a link', note: 'an invite a friend sent you' };
     if (!middle) {
-      openChoiceMenu({ title: 'Together', options: [{ value: 'share', label: 'Share a binder with friends', note: 'choose a binder first', disabled: true }], onChoose: () => {} });
+      openChoiceMenu({
+        title: 'Together',
+        options: [{ value: 'share', label: 'Share a binder with friends', note: 'choose a binder first', disabled: true }, paste],
+        onChoose: () => pasteLink(),
+      });
       return;
     }
     const shared = middle.shared;
     if (!shared) {
       openChoiceMenu({
         title: 'Together',
-        options: [{ value: 'share', label: `Share “${middle.name}” with friends`, note: `fill it together, up to ${MAX_PEOPLE} people` }],
-        onChoose: () => openShareSheet({ binder: middle, ctx, onShared: () => showBookshelf() }),
+        options: [{ value: 'share', label: `Share “${middle.name}” with friends`, note: `fill it together, up to ${MAX_PEOPLE} people` }, paste],
+        onChoose: (choice) => (choice === 'paste' ? pasteLink() : openShareSheet({ binder: middle, ctx, onShared: () => showBookshelf() })),
       });
       return;
     }
@@ -263,9 +270,11 @@ async function start() {
         shared.owner
           ? { value: 'leave', label: 'Stop sharing', note: 'everyone keeps their own copy' }
           : { value: 'leave', label: 'Leave', note: 'you keep your own copy' },
+        paste,
       ],
       onChoose: async (choice) => {
-        if (choice === 'invite') openInviteSheet({ binder: middle });
+        if (choice === 'paste') pasteLink();
+        else if (choice === 'invite') openInviteSheet({ binder: middle });
         else if (choice === 'who') openMembersSheet({ binder: middle, onSaved: () => { showToast('Saved: your friends will see it.'); if (onShelf) showBookshelf(); } });
         else if (choice === 'sync') {
           showToast('Syncing…');
@@ -281,9 +290,10 @@ async function start() {
   }
 
   // An invite link (…#join=…): join the binder, then open it
-  function joinFromLink(code) {
+  function joinFromLink(code, href = null) {
     openJoinSheet(code, {
       ctx,
+      href,
       onJoined: (joined) => {
         openBinder(joined);
         showToast(`You joined “${joined.name}”!`);
@@ -325,9 +335,11 @@ async function start() {
           ? { value: 'send', label: `Send “${middle.name}” as a gift`, note: empty ? 'it\'s empty: add some cards first' : 'to a friend', disabled: empty }
           : { value: 'send', label: 'Send a binder as a gift', note: 'choose a binder first', disabled: true },
         { value: 'open', label: 'Open a gift', note: 'a gift file a friend sent you' },
+        { value: 'paste', label: '🔗 Paste a link', note: 'a gift link a friend sent you' },
       ],
       onChoose: (choice) => {
         if (choice === 'send') openGiftWorkshop({ binder: middle, cards, merch });
+        else if (choice === 'paste') pasteLink();
         else openGift();
       },
     });
@@ -349,12 +361,22 @@ async function start() {
   // Safari" takes the address as it is, and must still carry the gift.
   // An invite link (#join=…) works the same way.
   function openGiftInLink() {
-    const link = readGiftLink();
-    const code = link ? null : readJoinLink();
-    if (!link && code === null) return;
+    const { hash, href } = location;
+    if (!readGiftLink(hash) && readJoinLink(hash) === null) return;
     if (!inWeChat()) history.replaceState(null, '', location.pathname + location.search);
-    if (link) openGiftFromLink(link, { onKeep: keepGift });
-    else joinFromLink(code);
+    openLink(hash, href);
+  }
+
+  // Open a gift (#gift=…) or an invite (#join=…). href: the whole link, if it was tapped
+  function openLink(hash, href = null) {
+    const link = readGiftLink(hash);
+    if (link) openGiftFromLink(link, { onKeep: keepGift, href });
+    else if (readJoinLink(hash) !== null) joinFromLink(readJoinLink(hash), href);
+  }
+
+  // Paste a link a friend sent (how links get into the Home Screen app on iPhone)
+  function pasteLink() {
+    openPasteSheet({ onLink: (hash) => openLink(hash) });
   }
   addEventListener('hashchange', openGiftInLink); // a link tapped while the app is open
 

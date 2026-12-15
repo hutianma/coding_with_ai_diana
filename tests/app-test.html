@@ -14,6 +14,8 @@
 <pre id="out">running…</pre>
 <script type="module">
 import { makeQr } from '/src/app/qr.js';
+import { isNewer, watchForUpdates } from '/src/app/update.js';
+import { findLink } from '/src/app/links.js';
 
 const out = document.getElementById('out');
 const results = [];
@@ -79,6 +81,21 @@ try {
 
   const deploy = await (await fetch('/.github/workflows/deploy.yml')).text();
   check('the website gets the app files too (manifest, offline helper, icons)', /cp -r[^\n]*\bmanifest\.webmanifest\b[^\n]*\bsw\.js\b[^\n]*\bicons\b/.test(deploy));
+
+  // ---------- Updates ----------
+  check('the deploy writes which version it is (src/version.js and version.txt)', /echo "export const VERSION = '\$\{GITHUB_SHA\}';" > _site\/src\/version\.js/.test(deploy) && /> _site\/version\.txt/.test(deploy));
+  check('the offline helper asks the server for changed files every time (not the browser\'s 10-minute copy)', (swText.match(/cache: 'no-cache'/g) ?? []).length === 2);
+  check('a new version: only when this one is deployed and the server has a different one', isNewer('a1', 'b2') && !isNewer('a1', 'a1') && !isNewer('dev', 'b2') && !isNewer('a1', ''));
+  let told = 0;
+  let asked = 0;
+  watchForUpdates({ current: 'a1', fetchLatest: async () => { asked++; return 'b2\n'; }, onNewer: () => { told++; } });
+  watchForUpdates({ current: 'dev', fetchLatest: async () => { asked += 100; return 'b2'; }, onNewer: () => { told += 100; } });
+  await wait(50);
+  check('…the app checks when it starts and says so once; not when it isn\'t deployed', told === 1 && asked === 1, `${told} ${asked}`);
+
+  // ---------- Links pasted in the app ----------
+  check('a pasted link: the invite or gift in it, whole link or only its end', findLink('Join me! https://x.io/app/#join=AbC123xyz') === '#join=AbC123xyz'
+    && findLink('#gift=abc.def.k2') === '#gift=abc.def.k2' && findLink('https://x.io/app/') === null && findLink('') === null);
 
   // The helper itself: it saves every file when it starts
   const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
@@ -191,6 +208,39 @@ try {
     && sheet().querySelector('.workshop__primary').getBoundingClientRect().bottom <= win.innerHeight + 1);
   sheet().querySelector('.workshop__primary').click();
   frame.style.width = '390px'; frame.style.height = '844px';
+  await wait(200);
+
+  // ---------- The update bar, and links in the Home Screen app ----------
+  const upd = await win.eval("import('/src/app/update.js')");
+  upd.showUpdateBar();
+  check('a new version: a bar at the bottom with Update', /new version/.test(doc.querySelector('.update-bar')?.textContent ?? '') && !!doc.querySelector('.update-bar__go'));
+  doc.querySelector('.update-bar__later').click();
+  check('…✕ hides it', !doc.querySelector('.update-bar'));
+  const links = await win.eval("import('/src/app/links.js')");
+  const tip = links.homeScreenTip('join', 'https://x.io/#join=abc');
+  check('in Safari on iPhone, links say how to get them into the Home Screen app, with Copy link', /🤝 Share → Paste a link/.test(tip.textContent) && tip.querySelector('.home-tip__copy').textContent === 'Copy link');
+  check('…(not here: this isn\'t Safari on an iPhone)', links.inIPhoneSafari() === false);
+  if (!doc.querySelector('.shelf-view')) {
+    await wait(600);
+    const back = doc.querySelector('.toolbar__back');
+    if (back && !back.hidden) { back.click(); await wait(800); }
+    doc.querySelector('.toolbar__shelf').click();
+    await until(() => doc.querySelector('.shelf-view'));
+  }
+  doc.querySelector('.shelf-view__gift').click();
+  await until(() => doc.querySelector('dialog.make-menu[open] [data-make="paste"]'));
+  check('🎁 Gift → Paste a link', /Paste a link/.test(doc.querySelector('[data-make="paste"]').textContent));
+  doc.querySelector('[data-make="paste"]').click();
+  await until(() => doc.querySelector('dialog.paste-sheet[open]'));
+  const pasteIn = doc.querySelector('dialog.paste-sheet input[name="link"]');
+  pasteIn.value = 'hello there';
+  doc.querySelector('dialog.paste-sheet .workshop__primary').click();
+  check('pasting something that isn\'t a link says so', /isn't an invite or a gift link/.test(doc.querySelector('dialog.paste-sheet .workshop__error').textContent));
+  pasteIn.value = 'For you! https://x.io/app/#gift=abc.def';
+  doc.querySelector('dialog.paste-sheet .workshop__primary').click();
+  await until(() => /couldn't be opened/.test(doc.querySelector('dialog.unboxing[open] .unboxing__title')?.textContent ?? ''), 3000);
+  check('a pasted gift link opens the gift here (this one is incomplete, so it says so)', !doc.querySelector('dialog.paste-sheet') && /incomplete/.test(doc.querySelector('dialog.unboxing[open] .unboxing__hint').textContent));
+  doc.querySelector('dialog.unboxing[open] .unboxing__later').click();
 } catch (e) {
   results.push('ERROR ' + e.stack);
 }
