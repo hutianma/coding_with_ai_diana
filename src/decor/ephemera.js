@@ -14,10 +14,12 @@ function zigzag(x0, x1, y, teeth, depth) {
   return d;
 }
 
-// A strip of washi tape with torn ends, filled with `fill` (a color or a pattern), see-through
+// A strip of washi tape with torn ends, filled with `fill` (a color or a pattern), see-through,
+// with a soft streak of light across it
 function tape(fill, defs = '') {
   const strip = 'M7 40 L93 40 L91 43 L94 46 L91 49 L94 52 L91 55 L94 58 L92 60 L7 60 L9 57 L6 54 L9 51 L6 48 L9 45 L6 42Z';
-  return `${defs}<path d="${strip}" fill="${fill}" opacity=".82"/><path d="${strip}" fill="#fff" opacity=".12"/>`;
+  const sheen = '<linearGradient id="sheen" x1="0" y1="0" x2=".25" y2="1"><stop offset=".25" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#fff" stop-opacity=".45"/><stop offset=".65" stop-color="#fff" stop-opacity="0"/></linearGradient>';
+  return `${defs}<defs>${sheen}</defs><path d="${strip}" fill="${fill}" opacity=".82"/><path d="${strip}" fill="#fff" opacity=".12"/><path d="${strip}" fill="url(#sheen)"/>`;
 }
 
 // A torn top edge: wobbly, the same every time

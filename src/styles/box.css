@@ -74,6 +74,18 @@
   opacity: 0.92;
 }
 
+/* Every tape is a little shiny along its length, and crinkled here and there */
+.box-face__tape::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent 16%, rgba(255, 255, 255, 0.3) 30%, rgba(255, 255, 255, 0.08) 40%, transparent 48%),
+    linear-gradient(174deg, transparent 13%, rgba(255, 255, 255, 0.13) 13.4%, transparent 14.3%, transparent 36%, rgba(0, 0, 0, 0.05) 36.3%, transparent 36.9%),
+    linear-gradient(183deg, transparent 57%, rgba(255, 255, 255, 0.11) 57.5%, transparent 58.6%, transparent 81%, rgba(0, 0, 0, 0.045) 81.3%, transparent 82%);
+}
+
 /* The tear line down the tape, and the tab you pull */
 .box-face__tear {
   position: absolute;

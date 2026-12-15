@@ -347,11 +347,19 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 0.6cqi 0.8cqi rgba(0, 0, 0, 0.25));
+  /* Stuck down: a thin dark line right under its edge, and a soft shadow a little further out */
+  filter: drop-shadow(0 0.15cqi 0.15cqi rgba(0, 0, 0, 0.28)) drop-shadow(0 0.7cqi 1.1cqi rgba(0, 0, 0, 0.16));
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
   pointer-events: none;
+}
+
+/* Your own sticker images get a white die-cut edge too (the built-in ones have it drawn in) */
+.sticker--image > img {
+  filter:
+    drop-shadow(0.6cqi 0 0 #fff) drop-shadow(-0.6cqi 0 0 #fff) drop-shadow(0 0.6cqi 0 #fff) drop-shadow(0 -0.6cqi 0 #fff)
+    drop-shadow(0 0.15cqi 0.15cqi rgba(0, 0, 0, 0.28)) drop-shadow(0 0.7cqi 1.1cqi rgba(0, 0, 0, 0.16));
 }
 
 /* Editing: stickers can be grabbed; the selected one gets a dashed outline */

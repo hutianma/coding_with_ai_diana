@@ -14,7 +14,7 @@
 import { coverOf, defaultCover, COVER_COLORS } from '/src/binder/CoverDesign.js';
 import { COVER_TEMPLATES, templateCover } from '/src/binder/coverTemplates.js';
 import { EPHEMERA_STICKERS } from '/src/decor/ephemera.js';
-import { builtinUrl, BUILTIN_STICKERS } from '/src/decor/stickers.js';
+import { builtinUrl, BUILTIN_STICKERS, createSticker } from '/src/decor/stickers.js';
 import { furTexture } from '/src/binder/furTexture.js';
 import { decorateCover } from '/src/binder/CoverDesign.js';
 
@@ -56,6 +56,9 @@ try {
   check('furry covers get a strand-by-strand fur texture (made once per color)', fur.startsWith('url("data:image/png') && furTexture('#f7c6d9') === fur && furTexture('#c9b6ff') !== fur);
   const furryEl = decorateCover(document.createElement('div'), { name: 'x', cover: { material: 'furry', color: '#f7c6d9', stickers: [] } });
   check('…and the cover uses it', furryEl.classList.contains('cover-design--furry') && furryEl.style.getPropertyValue('--fur') === fur);
+  const own = createSticker({ id: 's1', kind: 'image', image: new Blob(['x'], { type: 'image/png' }), x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+  const builtin = createSticker({ id: 's2', kind: 'builtin', name: 'heart', x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+  check('your own sticker images get a white die-cut edge (the built-in ones have it drawn in)', own.classList.contains('sticker--image') && !builtin.classList.contains('sticker--image'));
   check('covers without a pattern (or an unknown one) are plain', coverOf({}).pattern === 'plain' && coverOf({ cover: { pattern: 'zigzag' } }).pattern === 'plain');
   const dotted = decorateCover(document.createElement('div'), { name: 'x', cover: { material: 'pastel', color: '#f2b8cc', pattern: 'dots', stickers: [] } });
   check('a pattern is drawn over the cover, sized to the cover', dotted.querySelector('.cover-design__pattern')?.style.background.includes('radial-gradient')

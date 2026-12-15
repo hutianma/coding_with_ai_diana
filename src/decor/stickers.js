@@ -54,7 +54,7 @@ export const STICKER_BASE_WIDTH = 0.24; // a sticker at scale 1 is 24% of the su
 // Draw one placed sticker (inside a surface that is position: relative)
 export function createSticker(sticker) {
   const el = document.createElement('div');
-  el.className = 'sticker';
+  el.className = sticker.kind === 'image' ? 'sticker sticker--image' : 'sticker';
   el.dataset.stickerId = sticker.id;
   el.dataset.name = sticker.kind === 'image' ? 'Your sticker' : `${BUILTIN_STICKERS[sticker.name]?.name ?? 'Heart'} sticker`;
   const img = document.createElement('img');
