@@ -1,6 +1,7 @@
 // An open box on the screen. It starts closed and taped up: pull the tab down the tear line
 // (or tap Open) to tear the tape, and the flaps swing open. Inside, your things lie on
-// crinkle paper: tap one to pick it up, tap a folded letter to unfold it. Close the box and
+// crinkle paper: tap one to pick it up. The letters are clipped inside the top flap, which
+// opens right back like a lid: tap one to unfold it. Close the box and
 // it's taped up again (tear it open next time). With Reduce Motion, it opens without moving.
 import { decorateBox, thingsLabel, boxOf } from './BoxDesign.js';
 import { floorOf, lettersOf } from '../storage/collection.js';
@@ -38,9 +39,8 @@ export function mountBox(root, box, { startOpen = false, toolbarEnd = null, noti
           <span class="box-wall box-wall--left" aria-hidden="true"></span>
           <span class="box-wall box-wall--right" aria-hidden="true"></span>
           <span class="box-wall box-wall--bottom" aria-hidden="true"></span>
-          <div class="box-letters"></div>
         </div>
-        ${['top', 'bottom', 'left', 'right'].map((side) => `<div class="box-flap box-flap--${side}" aria-hidden="true"><span class="box-flap__front"></span><span class="box-flap__back"></span><span class="box-flap__edge"></span></div>`).join('')}
+        ${['top', 'bottom', 'left', 'right'].map((side) => `<div class="box-flap box-flap--${side}"><span class="box-flap__front" aria-hidden="true"></span><span class="box-flap__back"></span><span class="box-flap__edge" aria-hidden="true"></span></div>`).join('')}
         <span class="box-tear" aria-hidden="true"></span>
         <button class="box-seal" type="button"></button>
       </div>
@@ -87,16 +87,24 @@ export function mountBox(root, box, { startOpen = false, toolbarEnd = null, noti
   }
   $('.box-floor').append(surface);
   const letters = lettersOf(box);
-  $('.box-letters').append(...letters.map((page, i) => {
+  const clipped = document.createElement('div');
+  clipped.className = 'box-letters';
+  $('.box-flap--top .box-flap__back').append(clipped);
+  clipped.append(...letters.map((page, i) => {
     const letter = document.createElement('button');
     letter.type = 'button';
     letter.className = 'box-letter';
     letter.tabIndex = -1;
     letter.setAttribute('aria-label', `Unfold letter ${i + 1}`);
-    // Lined up along the bottom, each turned a little differently
-    letter.style.left = `${8 + ((i * 22) % 66)}%`;
-    letter.style.bottom = `${6 + Math.floor(i / 3) * 9}%`;
-    letter.style.setProperty('--turn', `${[-8, 5, -3, 9, -6][i % 5]}deg`);
+    // Clipped in a row across the lid, three at a time; more go on top, a little lower down
+    const layer = Math.floor(i / 3);
+    letter.style.left = `${6 + (i % 3) * 31 + (layer % 3) * 3}%`;
+    letter.style.top = `${16 + (layer % 3) * 8}%`;
+    letter.style.setProperty('--turn', `${[-5, 3, -2, 6, -4][i % 5]}deg`);
+    const clip = document.createElement('span');
+    clip.className = 'box-letter__clip';
+    clip.setAttribute('aria-hidden', 'true');
+    letter.append(clip);
     const who = marks?.pages?.[page.id]; // a friend's letter has a dot in their color
     if (who) {
       letter.append(markDot(who));
@@ -135,6 +143,7 @@ export function mountBox(root, box, { startOpen = false, toolbarEnd = null, noti
     // Inside things can be reached only while it's open
     for (const el of view.querySelectorAll('.box-inside [role="button"], .box-letter')) el.tabIndex = open ? 0 : -1;
     $('.box-inside').inert = !open;
+    clipped.inert = !open;
     if (!open) setTear(0); // taped up again
   }
 

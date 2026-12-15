@@ -165,6 +165,9 @@ try {
   le.querySelector('.workshop__primary').click();
   await until(() => !dialog('.journal-editor') && doc.querySelector('.box-letter'), 5000);
   check('the letter lies folded in the box (2 things now)', doc.querySelectorAll('.box-letter').length === 1 && doc.querySelector('.box-flap .box-face__count').textContent === '2 things');
+  const lid = doc.querySelector('.box-flap--top');
+  check('…clipped inside the lid with a paperclip, and the lid lies back flat (so it\'s sharp, not tilted)', !!lid.querySelector('.box-flap__back .box-letter .box-letter__clip')
+    && !lid.hasAttribute('aria-hidden') && /matrix3d\(1, 0, 0, 0, 0, -1/.test(win.getComputedStyle(lid).transform));
   doc.querySelector('.box-letter').click();
   await until(() => dialog('.letter-view'));
   check('tapping it unfolds it', /See you at the concert/.test(dialog('.letter-view').querySelector('.letter-view__paper').textContent) && !!dialog('.letter-view').querySelector('.letter-view__edit'));
@@ -177,7 +180,7 @@ try {
 
   // Close, then pull the tab
   doc.querySelector('.box-actions__close').click();
-  check('Close box: closed and taped up again', !isOpen() && (scene().style.getPropertyValue('--tear') === '0.000') && doc.querySelector('.box-inside').inert);
+  check('Close box: closed and taped up again (the letters can\'t be reached either)', !isOpen() && (scene().style.getPropertyValue('--tear') === '0.000') && doc.querySelector('.box-inside').inert && doc.querySelector('.box-letters').inert);
   const r = scene().getBoundingClientRect();
   const pe = (type, y, x = r.left + r.width / 2) => scene().dispatchEvent(new win.PointerEvent(type, { bubbles: true, pointerId: 7, isPrimary: true, pointerType: 'touch', clientX: x, clientY: y }));
   pe('pointerdown', r.top + 10); pe('pointermove', r.top + 10 + r.height * 0.25);

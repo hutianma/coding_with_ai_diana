@@ -156,8 +156,9 @@
 /* ---------- The open box view (Box.js) ---------- */
 
 .box-view {
-  /* (its height is 1.45 × its width, plus room above and below for the open flaps: .box-stage) */
-  --box-w: min(62vw, 360px, (var(--screen-h) - var(--chrome-h) - var(--notice-h)) / 1.71);
+  /* (its height is 1.45 × its width, plus room above for the lid and below for the bottom
+     flap, open: .box-stage) */
+  --box-w: min(62vw, 360px, (var(--screen-h) - var(--chrome-h) - var(--notice-h)) / 2.02);
   display: grid;
   justify-items: center;
   gap: 12px;
@@ -178,11 +179,12 @@
   place-items: center;
   position: relative;
   z-index: 0;
-  /* Room for the short flaps: open, they stand up past the box's top and bottom edges
-     (a little over a tenth of its width), and mustn't cover the buttons */
-  padding: calc(var(--box-w) * 0.13) 0;
+  /* Room for the short flaps, open: the top one lies back flat like a lid (with the letters
+     clipped inside it), the bottom one stands up a little past the box's edge. Neither may
+     cover the buttons. */
+  padding: calc(var(--box-w) * 0.44) 0 calc(var(--box-w) * 0.13);
   perspective: 2600px;
-  perspective-origin: 50% 45%;
+  perspective-origin: 50% 54%;
 }
 
 .box-scene {
@@ -323,9 +325,8 @@
 }
 
 /* The inside of a flap: plain cardboard, darker near the fold, a little scuffed at the corners.
-   Open, each flap catches the light differently (--lit). */
+   Open, each flap catches the light differently (--shade). */
 .box-flap__back {
-  --lit: 1;
   transform: rotateY(180deg);
   background:
     radial-gradient(circle at 0 0, rgba(255, 248, 235, 0.35), transparent 7%),
@@ -338,13 +339,19 @@
     color-mix(in srgb, var(--box-color, #c69a6b) 80%, #fff3e0);
   background-blend-mode: normal, normal, normal, normal, normal, normal, soft-light, normal;
   box-shadow: inset 0 0 12px rgba(60, 35, 10, 0.2);
-  filter: brightness(var(--lit));
 }
 
-.box-flap--left .box-flap__back { --lit: 0.94; --fold: 270deg; }
-.box-flap--right .box-flap__back { --lit: 1.05; --fold: 90deg; }
-.box-flap--top .box-flap__back { --lit: 1.08; --fold: 0deg; }
-.box-flap--bottom .box-flap__back { --lit: 0.86; --fold: 180deg; }
+.box-flap__back::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--shade, transparent);
+}
+
+.box-flap--left .box-flap__back { --shade: rgba(40, 20, 0, 0.07); --fold: 270deg; }
+.box-flap--right .box-flap__back { --shade: rgba(255, 250, 240, 0.06); --fold: 90deg; }
+.box-flap--top .box-flap__back { --shade: rgba(255, 250, 240, 0.1); --fold: 0deg; }
+.box-flap--bottom .box-flap__back { --shade: rgba(40, 20, 0, 0.15); --fold: 180deg; }
 
 /* The cut edge along a flap's free side: corrugated cardboard, two liners with the wavy
    flute between them. It stands at right angles to the flap, so it shows once it's open. */
@@ -429,7 +436,7 @@
    the other way round. */
 .box-scene.is-open .box-flap--left { transform: translateZ(1px) rotateY(-118deg); }
 .box-scene.is-open .box-flap--right { transform: translateZ(1px) rotateY(118deg); }
-.box-scene.is-open .box-flap--top { transform: rotateX(104deg); transition-delay: 0.3s; }
+.box-scene.is-open .box-flap--top { transform: rotateX(180deg); transition-delay: 0.3s; }
 .box-scene.is-open .box-flap--bottom { transform: rotateX(-104deg); transition-delay: 0.3s; }
 .box-scene:not(.is-open) .box-flap--left,
 .box-scene:not(.is-open) .box-flap--right { transition-delay: 0.3s; }
@@ -465,10 +472,11 @@
 
 .box-seal:focus-visible { outline: 3px solid var(--accent, #e77ba6); outline-offset: 4px; }
 
-/* Folded letters lying on the bottom */
+/* Folded letters, clipped inside the lid */
 .box-letters {
   position: absolute;
   inset: 0;
+  z-index: 1;
   pointer-events: none;
 }
 
@@ -486,7 +494,7 @@
     radial-gradient(circle at 50% 50%, #e2554f 0 9%, #c9403b 9.5% 12%, transparent 12.5%),
     linear-gradient(180deg, transparent 32.5%, rgba(120, 90, 60, 0.18) 33%, transparent 34.5%, transparent 65.5%, rgba(120, 90, 60, 0.18) 66%, transparent 67.5%),
     linear-gradient(160deg, #fffdf6, #f3ead8);
-  box-shadow: 0 2px 6px rgba(40, 20, 0, 0.35);
+  box-shadow: 0 1px 1.5px rgba(40, 20, 0, 0.3), 0 3px 7px rgba(40, 20, 0, 0.25);
 }
 
 .box-letter::after {
@@ -497,6 +505,17 @@
   place-items: center;
   color: #fff;
   font-size: calc(var(--box-w) * 0.035);
+}
+
+/* The paperclip holding it to the lid: bent steel wire, shiny along its middle */
+.box-letter__clip {
+  position: absolute;
+  left: 18%;
+  top: -16%;
+  width: 11%;
+  aspect-ratio: 12 / 34;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 34'%3E%3Cdefs%3E%3ClinearGradient id='m' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%23858c95'/%3E%3Cstop offset='.4' stop-color='%23f6f8fb'/%3E%3Cstop offset='.6' stop-color='%23c9ced5'/%3E%3Cstop offset='1' stop-color='%236f767f'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M6 10V25a1.8 1.8 0 0 0 3.6 0V6a3.6 3.6 0 0 0-7.2 0V27a4.4 4.4 0 0 0 8.8 0V12' fill='none' stroke='url(%23m)' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+  filter: drop-shadow(0.5px 1px 0.6px rgba(30, 15, 0, 0.45));
 }
 
 .box-letter:focus-visible { outline: 3px solid var(--accent, #e77ba6); outline-offset: 2px; }
@@ -580,7 +599,7 @@
 @media (prefers-reduced-motion: reduce) {
   .box-view { animation: none; }
   .box-flap { transition: none; }
-  .box-scene.is-open .box-flap { visibility: hidden; }
+  .box-scene.is-open .box-flap:not(.box-flap--top) { visibility: hidden; }
   .letter-view__paper { animation: none; }
 }
 
