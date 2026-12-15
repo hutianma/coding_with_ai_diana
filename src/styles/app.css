@@ -86,7 +86,10 @@
   line-height: 1.45;
 }
 
-.app-sheet__steps[hidden] { display: none; }
+.app-sheet__steps[hidden],
+.app-sheet__note[hidden] { display: none; }
+
+.app-sheet__note { justify-self: stretch; }
 
 .app-sheet__icon {
   display: inline-block;

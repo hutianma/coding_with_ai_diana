@@ -8,11 +8,14 @@ export const APP_URL = 'https://hutianma.github.io/coding_with_ai_diana/';
 const HIDDEN_KEY = 'pocket-fandom:install-hint-hidden';
 
 // Where the app is running
+// ios: an iPhone or iPad. wechat: inside WeChat or another app's own browser (Instagram,
+// LINE…), which can't add it. otherBrowser: Chrome, Firefox… on an iPhone (not Safari).
 export function detectPlace() {
   const ua = navigator.userAgent;
   return {
     ios: /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1),
-    wechat: inWeChat(),
+    wechat: inWeChat() || /Instagram|FBAN|FBAV|Line\/|KAKAOTALK|Weibo|QQ\//i.test(ua),
+    otherBrowser: /CriOS|FxiOS|EdgiOS|OPiOS/.test(ua),
     installed: window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true,
   };
 }
@@ -21,7 +24,12 @@ export function detectPlace() {
 export function startOfflineHelper() {
   const params = new URLSearchParams(location.search);
   const local = ['localhost', '127.0.0.1'].includes(location.hostname);
-  if (!('serviceWorker' in navigator) || params.has('memory') || (local && !params.has('sw'))) return;
+  if (!('serviceWorker' in navigator)) return;
+  if (params.has('memory') || (local && !params.has('sw'))) {
+    // (one started here earlier, with ?sw, stops: tests and building always get the newest files)
+    if (local) navigator.serviceWorker.getRegistrations().then((all) => all.forEach((r) => r.unregister())).catch(() => {});
+    return;
+  }
   navigator.serviceWorker.register('./sw.js').catch(() => { /* the app still works online */ });
 }
 
@@ -54,16 +62,20 @@ export function showInstallHint({ place = detectPlace(), delay = 1500 } = {}) {
       <button type="button" class="install-hint__how"></button>
       <button type="button" class="install-hint__close" aria-label="Don't show this again">✕</button>`;
     hint.querySelector('.install-hint__text').textContent = place.wechat
-      ? 'Open Pocket Fandom in Safari to add it to your Home Screen'
+      ? `Open Pocket Fandom in ${place.ios ? 'Safari' : 'your browser'} to add it to your Home Screen`
       : 'Add Pocket Fandom to your Home Screen: it opens like an app, even offline';
     const how = hint.querySelector('.install-hint__how');
     how.textContent = installPrompt && !place.ios ? 'Install' : 'How';
     how.addEventListener('click', async () => {
       if (installPrompt && !place.ios) {
-        installPrompt.prompt();
-        const { outcome } = await installPrompt.userChoice.catch(() => ({}));
-        if (outcome === 'accepted') hint.remove();
-        installPrompt = null;
+        const prompt = installPrompt;
+        installPrompt = null; // (it can be shown once)
+        how.textContent = 'How';
+        try {
+          await prompt.prompt();
+          const { outcome } = await prompt.userChoice;
+          if (outcome === 'accepted') hint.remove();
+        } catch { /* the browser said no: How shows the steps instead */ }
         return;
       }
       openAppSheet({ place });
@@ -96,6 +108,9 @@ export function openAppSheet({ place = detectPlace() } = {}) {
       <section class="app-sheet__part app-sheet__install">
         <h3 class="app-sheet__heading"></h3>
         <ol class="app-sheet__steps"></ol>
+        <p class="workshop__hint app-sheet__note">On an iPhone or iPad, the app on your Home Screen keeps its own things,
+          apart from Safari's: what you made in Safari stays there. To move a binder, send it to yourself as a gift in Safari
+          (🎁 Gift → Send → Save as file instead), then open that file in the app (＋ New → Open a gift).</p>
       </section>
       <section class="app-sheet__part">
         <h3 class="app-sheet__heading">Share it with a friend</h3>
@@ -115,6 +130,7 @@ export function openAppSheet({ place = detectPlace() } = {}) {
     li.innerHTML = html; // (our own text and icons only)
     return li;
   }));
+  $('.app-sheet__note').hidden = !place.ios;
   if (place.installed) {
     $('.app-sheet__heading').textContent = 'It\'s on your Home Screen ✓';
     $('.app-sheet__steps').hidden = true;
@@ -122,13 +138,15 @@ export function openAppSheet({ place = detectPlace() } = {}) {
     $('.app-sheet__heading').textContent = 'Add it to your Home Screen';
     steps([
       `Tap <b>···</b> at the top right`,
-      `Choose <b>Open in Safari</b> (or your browser)`,
+      `Choose <b>Open in ${place.ios ? 'Safari' : 'browser'}</b>`,
       `Then follow the steps there`,
     ]);
   } else if (place.ios) {
     $('.app-sheet__heading').textContent = 'Add it to your Home Screen';
     steps([
-      `Tap ${SHARE_ICON} <b>Share</b> in Safari (at the bottom, or next to the address)`,
+      place.otherBrowser
+        ? `Tap ${SHARE_ICON} <b>Share</b> (next to the address; or open this page in Safari)`
+        : `Tap ${SHARE_ICON} <b>Share</b> in Safari (at the bottom, or next to the address)`,
       `Scroll down and tap <b>Add to Home Screen</b> ${ADD_ICON}`,
       `Tap <b>Add</b>. Pocket Fandom is now on your Home Screen, and opens like an app`,
     ]);
