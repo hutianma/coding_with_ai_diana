@@ -145,13 +145,13 @@ try {
     && win.getComputedStyle(doc.body).backgroundImage.includes('radial-gradient') && win.getComputedStyle(dailyDecor().querySelector('.daily-cord')).display !== 'none');
 
   // Plum: dark enough that the words on the shelf turn light
-  const nameColor = () => win.getComputedStyle(doc.querySelector('.shelf__name')).color;
+  const nameColor = () => win.getComputedStyle(doc.querySelector('.shelf-view__title')).color; // (on the wall; the caption is on the floor)
   const darkWords = nameColor();
   doc.querySelector('.toolbar__theme').click(); await until(() => menu());
   menu().querySelector('[data-make="background"]').click(); await until(() => bgEditor());
   tap('[data-color="plum"]');
   await wait(50);
-  check('on plum, the shelf\'s words turn light', nameColor() !== darkWords && nameColor() === 'rgb(251, 244, 248)', nameColor());
+  check('on plum, the words on the wall turn light', nameColor() !== darkWords && nameColor() === 'rgb(251, 244, 248)', nameColor());
 
   // Your photo (with little stars over it), kept with Save
   tap('[data-photo]');

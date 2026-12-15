@@ -15,7 +15,7 @@ import { remember, recall } from '../storage/db.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 export const PER_SHELF = 3;
-const MIN_SHELVES = 3; // (an empty warehouse still has shelves)
+const MIN_SHELVES = 2; // (an empty warehouse still has shelves; more if they fit the screen)
 const HOLD_MS = 450; // holding this long picks a thing up to move it
 
 // The order you arranged things in: binder ids, first to last. (Kept here too, for when the
@@ -61,7 +61,6 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
         <div class="rack__boards" aria-hidden="true"></div>
         <ul class="rack__things" aria-label="Your binders and boxes"></ul>
       </div>
-      <div class="warehouse__floor" aria-hidden="true"></div>
     </div>
     <div class="shelf__caption">
       <p class="shelf__name"></p>
@@ -168,7 +167,16 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
   // ---------- Where everything goes ----------
   // Spot i: shelf floor(i / 3), place i % 3. CSS turns --col and --row into a position.
   function layout() {
-    const shelves = Math.max(MIN_SHELVES, Math.ceil((binders.length + 1) / PER_SHELF));
+    // (The spots first: measuring below draws the page, and a thing drawn before it has its
+    // spot would slide into it)
+    [...binders.map((b) => slots.get(b)), newSlot].forEach((li, i) => {
+      li.style.setProperty('--col', i % PER_SHELF);
+      li.style.setProperty('--row', Math.floor(i / PER_SHELF));
+    });
+    // Enough shelves for everything, and at least as many as fit (so the rack reaches up the wall)
+    const rowH = newSlot.offsetHeight || 1;
+    const fit = Math.floor((scroller.clientHeight - 20) / rowH);
+    const shelves = Math.max(MIN_SHELVES, fit, Math.ceil((binders.length + 1) / PER_SHELF));
     rack.style.setProperty('--shelves', shelves);
     if (boards.children.length !== shelves) {
       boards.replaceChildren(...Array.from({ length: shelves }, () => {
@@ -177,10 +185,6 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
         return board;
       }));
     }
-    [...binders.map((b) => slots.get(b)), newSlot].forEach((li, i) => {
-      li.style.setProperty('--col', i % PER_SHELF);
-      li.style.setProperty('--row', Math.floor(i / PER_SHELF));
-    });
   }
 
   // ---------- Which one is chosen ----------
@@ -340,7 +344,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
   }
   // The thing follows the finger; the spot under the finger is where it goes
   function follow() {
-    const r = rack.getBoundingClientRect();
+    const r = list.getBoundingClientRect(); // (where the spots are measured from)
     const left = drag.x - drag.dx - r.left;
     const top = drag.y - drag.dy - r.top;
     drag.li.style.setProperty('--drag-x', `${left}px`);
@@ -409,6 +413,14 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
 
   root.replaceChildren(view);
   layout();
+  // A new screen size (e.g. turning the phone): maybe more or fewer shelves fit
+  let lastHeight = scroller.clientHeight;
+  const resized = new ResizeObserver(() => {
+    if (scroller.clientHeight === lastHeight) return;
+    lastHeight = scroller.clientHeight;
+    layout();
+  });
+  resized.observe(scroller);
   updateNav();
   bringIntoView(slotAt(centered), false);
 
@@ -421,6 +433,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     destroy() {
       cancelHold();
       cancelAnimationFrame(scrollFrame);
+      resized.disconnect();
       shutter?.remove();
       view.remove();
     },

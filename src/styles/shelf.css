@@ -16,11 +16,16 @@
   --row-h: calc(var(--item-h) + var(--item-w) * 0.24 + 16px + var(--beam-h));
   position: relative;
   width: 100%;
-  height: calc(var(--screen-h) - 32px - var(--safe-top) - var(--safe-bottom) - var(--decor-top, 0px));
+  /* Down to the bottom of the screen (the floor goes all the way); the room for a theme's
+     decorations at the top is inside this (their padding-top) */
+  height: calc(var(--screen-h) - 32px - var(--safe-top));
   min-height: 420px;
+  align-self: end;
+  margin-bottom: calc(-16px - var(--safe-bottom));
+  --foot-h: 14px; /* the rack's feet, under the bottom shelf */
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: 8px 0;
   animation: fade-in 0.35s ease;
 }
 
@@ -94,6 +99,9 @@ body:has(.shelf-view) {
   position: relative;
   width: 100vw;
   margin-inline: calc(50% - 50vw);
+  display: flex;
+  flex-direction: column;
+  margin-bottom: -8px; /* (the floor starts right under it) */
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -109,9 +117,11 @@ body:has(.shelf-view) {
 
 .rack {
   position: relative;
+  flex: none;
   width: var(--rack-w);
-  height: calc(var(--shelves, 3) * var(--row-h));
-  margin: 6px auto 0;
+  height: calc(var(--shelves, 2) * var(--row-h) + var(--foot-h));
+  margin: auto auto 0; /* at the bottom: standing on the floor */
+  padding-top: 6px;
 }
 
 /* The two posts: steel, holes all the way up, lit from the left; they go down to the floor */
@@ -120,14 +130,16 @@ body:has(.shelf-view) {
   content: "";
   position: absolute;
   z-index: 1;
-  top: -6px;
-  bottom: -46px;
+  top: 0;
+  bottom: 0;
   width: var(--post);
   border-radius: 2px;
   background:
     radial-gradient(circle at 50% 50%, #3b3f44 0 1.8px, rgba(59, 63, 68, 0.5) 2.3px, transparent 2.8px) 50% 4px / 100% 13px repeat-y,
     linear-gradient(90deg, #7d848b, #e4e8eb 30%, #c2c8cd 55%, #8a9197 85%, #6b7178);
   box-shadow: 3px 4px 8px rgba(0, 0, 0, 0.28);
+  /* a steel foot plate at the bottom */
+  border-bottom: 4px solid #5d6369;
 }
 
 .rack::before { left: 0; }
@@ -135,7 +147,7 @@ body:has(.shelf-view) {
 
 .rack__boards {
   position: absolute;
-  inset: 0 0 0 0;
+  inset: 6px 0 var(--foot-h) 0;
   display: grid;
   grid-auto-rows: var(--row-h);
 }
@@ -178,7 +190,7 @@ body:has(.shelf-view) {
 .rack__things {
   position: absolute;
   z-index: 2;
-  inset: 0;
+  inset: 6px 0 var(--foot-h) 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -388,32 +400,37 @@ body:has(.shelf-view) {
   font-size: 0.75rem;
 }
 
-/* The floor under the rack: smooth concrete, darker under it */
-.warehouse__floor {
+/* ---------- The floor, and on it what you chose ----------
+   Smooth grey concrete from the rack to the bottom of the screen: lighter far away, darker
+   near you, with the rack's shadow where it stands. */
+.shelf__caption {
   position: relative;
-  height: 70px;
-  margin-top: 0;
+  width: 100vw;
+  margin: 0 calc(50% - 50vw);
+  padding: 14px max(16px, (100vw - 380px) / 2) calc(14px + var(--safe-bottom));
+  min-height: 96px;
+  text-align: center;
+  color: #3a3437;
+  --muted: #6d6468;
   background:
-    radial-gradient(ellipse 50% 40% at 50% 0%, rgba(20, 10, 0, 0.28), transparent 70%),
-    linear-gradient(180deg, rgba(0, 0, 0, 0.18), transparent 8px),
-    linear-gradient(180deg, #bdb7ae, #d6d1c9);
+    radial-gradient(ellipse calc(var(--rack-w) * 0.62) 26px at 50% 0, rgba(20, 12, 4, 0.42), transparent 75%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.22), transparent 5px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.5' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .33 0 0 0 0 .3 0 0 0 .28 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, #cfcac2, #b4aea5);
 }
 
 @media (prefers-color-scheme: dark) {
-  .warehouse__floor {
+  .shelf__caption {
+    color: #ece6e8;
+    --muted: #b9b0b4;
     background:
-      radial-gradient(ellipse 50% 40% at 50% 0%, rgba(0, 0, 0, 0.45), transparent 70%),
-      linear-gradient(180deg, #3a3633, #2a2725);
+      radial-gradient(ellipse calc(var(--rack-w) * 0.62) 26px at 50% 0, rgba(0, 0, 0, 0.6), transparent 75%),
+      linear-gradient(180deg, rgba(0, 0, 0, 0.35), transparent 5px),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.5' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .8 0 0 0 0 .8 0 0 0 0 .8 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E"),
+      linear-gradient(180deg, #4a4542, #33302e);
   }
 }
 
-/* ---------- Under the rack: the one you chose ---------- */
-.shelf__caption {
-  max-width: min(92vw, 380px);
-  min-height: 74px;
-  justify-self: center;
-  text-align: center;
-}
 
 .shelf__name,
 .shelf__count,

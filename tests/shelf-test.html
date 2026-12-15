@@ -122,7 +122,7 @@ try {
   check('pushing it up further rolls it all the way up: you\'re in', !shutter.isConnected && !view().inert);
 
   check('the warehouse shows your binder on a shelf, with its label, and a space for something new', shelfNames().join() === 'My Photocards' && !!doc.querySelector('.shelf__new')
-    && doc.querySelector('.shelf__label-count').textContent === '0' && doc.querySelectorAll('.rack__board').length === 3, shelfNames().join());
+    && doc.querySelector('.shelf__label-count').textContent === '0' && doc.querySelectorAll('.rack__board').length >= 2, shelfNames().join());
 
   // ---------- A new binder ----------
   await tapTwice(doc.querySelector('.shelf__new'));
