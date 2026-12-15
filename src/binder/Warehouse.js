@@ -52,8 +52,10 @@ export function arranged(binders) {
 // current: the binder to start at (it's the one the caption is about). onOpen(binder): open it.
 // onNew(): make a new binder or box. fadeIn: fade in. onTheme(): choose the app's theme.
 // onGift(binder) / onTogether(binder): buttons at the top (binder: the one chosen, or null).
+// onPaste(): 🔗 Paste link at the top (the Home Screen app: a link a friend sent).
+// onDelete(binder): 🗑 Delete under the one that's out (it asks, deletes, draws this again).
 // onIdle(): a drag, or the shutter, has just finished (see isBusy()).
-export function mountShelf(root, { binders: all, cards, current = null, onOpen, onNew, onTheme = null, onGift = null, onTogether = null, fadeIn = true, door = false, onIdle = () => {} }) {
+export function mountShelf(root, { binders: all, cards, current = null, onOpen, onNew, onTheme = null, onGift = null, onTogether = null, onPaste = null, onDelete = null, fadeIn = true, door = false, onIdle = () => {} }) {
   let binders = arranged(all);
   for (const layer of document.querySelectorAll('.shelf-fly')) layer.remove(); // (back before a binder got there)
   const view = document.createElement('div');
@@ -79,6 +81,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
         <button type="button" class="shelf__open">Open</button>
         <button type="button" class="shelf__move-btn" data-move="1">Move ›</button>
       </div>
+      <button type="button" class="shelf__delete" hidden>🗑 Delete</button>
       <p class="shelf__said" aria-live="polite"></p>
     </div>
   `;
@@ -91,7 +94,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     themeBtn.addEventListener('click', onTheme);
     $('.shelf-view__end').append(themeBtn);
   }
-  for (const [on, cls, icon, text] of [[onGift, 'shelf-view__gift', '🎁', 'Gift'], [onTogether, 'shelf-view__gift shelf-view__together', '🤝', 'Share']]) {
+  for (const [on, cls, icon, text] of [[onGift, 'shelf-view__gift', '🎁', 'Gift'], [onTogether, 'shelf-view__gift shelf-view__together', '🤝', 'Share'], [onPaste, 'shelf-view__gift shelf-view__paste', '🔗', 'Paste link']]) {
     if (!on) continue;
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -266,6 +269,8 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     const chosenOut = out && !!binder;
     $('.shelf__hint').hidden = chosenOut;
     $('.shelf__move').hidden = !chosenOut;
+    $('.shelf__delete').hidden = !chosenOut || !onDelete;
+    if (chosenOut) $('.shelf__delete').setAttribute('aria-label', `Delete ${binder.name}`);
     if (chosenOut) {
       $('[data-move="-1"]').disabled = centered === 0;
       $('[data-move="1"]').disabled = centered === binders.length - 1;
@@ -537,6 +542,10 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
       bringIntoView(slots.get(binder));
     });
   }
+  // Delete the one that's out (main.js asks first, and draws the warehouse again)
+  $('.shelf__delete').addEventListener('click', () => {
+    if (binders[centered]) onDelete?.(binders[centered]);
+  });
   $('.shelf__open').addEventListener('click', () => {
     const binder = binders[centered];
     if (binder) pullOut(slots.get(binder).querySelector('button'), () => onOpen(binder));

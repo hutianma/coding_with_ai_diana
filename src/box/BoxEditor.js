@@ -10,8 +10,8 @@ import { releaseImage } from '../cards/imageUrls.js';
 const NAME_MAX = 40;
 
 // box: the box to decorate (not changed). onSave({ name, cover }) must save it (and may
-// throw). isNew: a box that's being made. onDelete(): delete the box (offered only if given).
-export function openBoxEditor({ box, onSave, isNew = false, onDelete = null }) {
+// throw). isNew: a box that's being made. (Deleting it: 🗑 Delete on the shelf.)
+export function openBoxEditor({ box, onSave, isNew = false }) {
   const start = boxOf(box);
   const draft = { name: box.name, cover: { ...start, stickers: start.stickers.map((s) => ({ ...s })) } };
   const startImages = new Set(stickerImages(start.stickers));
@@ -59,7 +59,6 @@ export function openBoxEditor({ box, onSave, isNew = false, onDelete = null }) {
     </div>
     <p class="workshop__error" role="alert" hidden></p>
     <footer class="workshop__footer">
-      ${onDelete ? '<button class="workshop__secondary box-editor__delete" type="button">Delete box</button>' : ''}
       <button class="workshop__secondary box-editor__cancel" type="button">Cancel</button>
       <button class="workshop__primary" type="button">${isNew ? 'Make box' : 'Save box'}</button>
     </footer>
@@ -135,21 +134,6 @@ export function openBoxEditor({ box, onSave, isNew = false, onDelete = null }) {
     }
   });
   $('.box-editor__cancel').addEventListener('click', () => { if (!busy) close(); });
-  $('.box-editor__delete')?.addEventListener('click', async () => {
-    if (busy) return;
-    // eslint-disable-next-line no-alert
-    if (!confirm(`Delete the box "${box.name}"? The cards and things in it aren't deleted: they stay in your binders and My stuff. Its letters are deleted.`)) return;
-    setBusy(true);
-    showError('');
-    try {
-      await onDelete();
-      close();
-    } catch (err) {
-      showError(`Couldn't delete the box. ${err.message ?? ''}`.trim());
-    } finally {
-      setBusy(false);
-    }
-  });
   $('.workshop__close').addEventListener('click', () => { if (!busy) close(); });
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();

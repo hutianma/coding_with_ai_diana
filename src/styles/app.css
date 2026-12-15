@@ -163,14 +163,23 @@
 }
 
 /* In Safari on iPhone: how to get a link into the Home Screen app (links.js) */
+.home-tip p { margin: 0 0 4px; }
+.home-tip__title { font-weight: 700; }
+
+.home-tip__steps {
+  margin: 6px 0 0;
+  padding-left: 1.4em;
+  display: grid;
+  gap: 6px;
+}
+
 .home-tip__copy {
-  margin-left: 4px;
   border: 0;
-  padding: 3px 10px;
+  padding: 6px 16px;
   border-radius: 999px;
   font: inherit;
   font-weight: 700;
-  color: var(--ink);
-  background: var(--chip-bg);
+  color: #fff;
+  background: var(--accent);
   cursor: pointer;
 }

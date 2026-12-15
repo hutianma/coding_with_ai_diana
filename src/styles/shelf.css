@@ -695,6 +695,23 @@ body:has(.shelf-view) {
 
 .shelf__move button:disabled { opacity: 0.4; cursor: default; }
 
+/* Delete the one that's out: on a line of its own, quieter (main.js asks first) */
+.shelf__delete {
+  display: block;
+  margin: 6px auto 0;
+  border: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--ink);
+  background: none;
+  opacity: 0.75;
+  cursor: pointer;
+}
+
+.shelf__delete[hidden] { display: none; }
+
 /* (For screen readers: where it was moved to) */
 .shelf__said {
   position: absolute;

@@ -266,7 +266,10 @@ export async function openJoinSheet(code, { ctx, onJoined, href = null }) {
   const readMe = nameFields(ui, `${info.from_name} invited you to fill “${info.binder_name}” together. (${info.members} of ${MAX_PEOPLE} people so far.)`);
   if (inWeChat()) ui.body.insertAdjacentHTML('afterbegin', '<p class="unboxing__tip"></p>');
   ui.$('.unboxing__tip')?.append(WECHAT_NOTE);
-  if (href && inIPhoneSafari()) ui.body.prepend(homeScreenTip('join', href));
+  if (href && inIPhoneSafari()) {
+    ui.body.prepend(homeScreenTip('join', href));
+    ui.primary.textContent = 'Join in Safari instead'; // (the app is the other way, above)
+  }
 
   ui.primary.addEventListener('click', async () => {
     if (ui.isBusy) return;
@@ -309,11 +312,12 @@ export async function openJoinSheet(code, { ctx, onJoined, href = null }) {
 // ---------- Leaving ----------
 
 // Leave a binder (a friend) or stop sharing it (its owner). Asks first. Resolves to true if done.
-export async function leaveOrStop(binder) {
+// ask: the question to ask first, instead of the usual one (e.g. when it's being deleted too)
+export async function leaveOrStop(binder, ask = null) {
   const owner = binder.shared?.owner;
-  const question = owner
+  const question = ask ?? (owner
     ? `Stop sharing “${binder.name}”? It and its photos are deleted from the server. Everyone keeps their own copy, but changes won't reach each other any more.`
-    : `Leave “${binder.name}”? You keep your own copy, but you won't see your friends' changes any more.`;
+    : `Leave “${binder.name}”? You keep your own copy, but you won't see your friends' changes any more.`);
   if (!confirm(question)) return false;
   try {
     if (owner) await api.stopSharing(binder.shared.id);

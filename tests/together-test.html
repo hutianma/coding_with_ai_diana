@@ -467,6 +467,26 @@ try {
   await until(() => /incomplete/.test(sheet(docB)?.textContent ?? ''), 5000);
   check('a broken invite link says so', /incomplete/.test(sheet(docB)?.textContent ?? ''));
   sheet(docB)?.querySelector('.together-sheet__cancel').click();
+  // 🗑 Delete on the shelf: your only binder can't go; a shared one stops being shared as well
+  await until(() => !sheet(docB));
+  open(docA, '.shelf__binder').click(); await wait(300);
+  open(docA, '.shelf__delete').click(); await wait(300);
+  check('deleting your only binder (shared or not) says why it can\'t', /only binder/.test(toast(docA)) && !!docA.querySelector('.shelf__shared-tag'), toast(docA));
+  docA.querySelector('.shelf__new').click(); await wait(300);
+  if (!docA.querySelector('[data-make="binder"]')) { docA.querySelector('.shelf__new').click(); await wait(300); }
+  docA.querySelector('[data-make="binder"]').click();
+  await until(() => docA.querySelector('dialog.cover-editor[open]'));
+  docA.querySelector('dialog.cover-editor[open] .workshop__primary').click();
+  await until(() => !docA.querySelector('dialog[open]') && docA.querySelector('.book'), 5000);
+  await toShelf(A);
+  let askedA = '';
+  A.confirm = (q) => { askedA = q; return true; };
+  [...docA.querySelectorAll('.shelf__binder')].find((b) => b.querySelector('.shelf__shared-tag')).click(); await wait(300);
+  open(docA, '.shelf__delete').click();
+  await until(() => !docA.querySelector('.shelf__shared-tag') && /Deleted/.test(toast(docA)), 5000);
+  check('deleting a binder you share: it asks once (saying it stops sharing), takes it off the server, and it\'s gone', /Delete “My Photocards” from this phone\? Stop sharing it/.test(askedA)
+    && !server.db.binders.has(sharedA.id) && docA.querySelectorAll('.shelf__binder').length === 1, askedA);
+  A.confirm = () => true;
   check('no test talked to the real server', server.realCalls.length === 0, server.realCalls.join(' '));
   check('nothing went wrong in the app', errs.length === 0, errs.join(' ;; '));
 } catch (e) {

@@ -240,25 +240,36 @@ try {
   await wait(1200);
   check('the card moved into this binder', doc.querySelectorAll('.leaf__face--front .page--2x2 .card').length === 1, label());
 
-  // ---------- Delete a binder ----------
+  // ---------- Delete a binder (from the shelf, not the editor) ----------
   await toShelf();
   await tapTwice(binderNamed('Seventeen'));
   await until(() => doc.querySelector('.toolbar__title')?.textContent === 'Seventeen', 3000);
   await wait(500);
   doc.querySelector('.toolbar__edit').click();
   await until(() => editor());
-  check('editing a binder (with another one left) offers Delete binder, not pockets', !!editor().querySelector('.cover-editor__delete') && !editor().querySelector('input[name="layout"]'));
-  editor().querySelector('.cover-editor__delete').click();
-  await until(() => shelf(), 3000);
-  check('deleting it goes back to the shelf with one binder left', shelfNames().join() === 'My Photocards', shelfNames().join());
-  check('its cards weren\'t deleted', doc.querySelector('.shelf__caption .shelf__count').textContent === '1 card');
-  await tapTwice(doc.querySelector('.shelf__binder'));
-  await until(() => doc.querySelector('.book'), 3000);
-  await wait(500);
-  doc.querySelector('.toolbar__edit').click();
-  await until(() => editor());
-  check('your only binder can\'t be deleted', !editor().querySelector('.cover-editor__delete'));
+  check('editing a binder doesn\'t offer Delete (that\'s on the shelf now), nor pockets', !editor().querySelector('.cover-editor__delete') && !/Delete/.test(editor().textContent) && !editor().querySelector('input[name="layout"]'));
   editor().querySelector('.cover-editor__cancel').click();
+  await toShelf();
+  check('on the shelf, 🗑 Delete shows only under the one that\'s out', doc.querySelector('.shelf__delete').hidden);
+  binderNamed('Seventeen').click(); await wait(300);
+  const del = doc.querySelector('.shelf__delete');
+  check('…taking one out shows 🗑 Delete under it', !del.hidden && del.getAttribute('aria-label') === 'Delete Seventeen');
+  let asked = '';
+  win.confirm = (q) => { asked = q; return false; };
+  del.click(); await wait(300);
+  check('it asks first (saying the cards move to another binder); saying no keeps it', /Delete the binder “Seventeen”\? Its photocards aren't deleted/.test(asked) && shelfNames().includes('Seventeen'), asked);
+  win.confirm = () => true;
+  del.click();
+  await until(() => shelf() && !shelfNames().includes('Seventeen'), 3000);
+  check('deleting it: the warehouse again, with one binder left', shelfNames().join() === 'My Photocards', shelfNames().join());
+  check('its cards weren\'t deleted', doc.querySelector('.shelf__caption .shelf__count').textContent === '1 card');
+  binderNamed('My Photocards').click(); await wait(300);
+  asked = '';
+  win.confirm = (q) => { asked = q; return true; };
+  doc.querySelector('.shelf__delete').click(); await wait(300);
+  check('your only binder can\'t be deleted (it says why, without asking)', shelfNames().join() === 'My Photocards' && asked === ''
+    && /only binder/.test(doc.querySelector('.together-toast')?.textContent ?? ''), doc.querySelector('.together-toast')?.textContent);
+  win.confirm = () => true;
 } catch (e) {
   results.push('ERROR ' + e.stack);
 }

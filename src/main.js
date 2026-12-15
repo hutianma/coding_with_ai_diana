@@ -28,6 +28,7 @@ import { myId } from './together/api.js';
 import { countCards } from './binder/layout.js';
 import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
 import { useNoiseBitmaps } from './decor/noiseBitmaps.js';
+import { findLink, inHomeScreenApp } from './app/links.js';
 import { lightsMessage, openLightsMessage } from './decor/christmas.js';
 import { loadBackground, openBackgroundEditor, describeBackground } from './decor/background.js';
 import { startOfflineHelper, showInstallHint, openAppSheet } from './app/install.js';
@@ -165,7 +166,6 @@ async function start() {
           await saveBinderDesign(binder, design);
           show(0);
         },
-        onDelete: binders.length > 1 ? removeBinder : null,
       }),
       onEditJournal: hasCards ? editJournal : null,
       onShelf: showBookshelf,
@@ -189,7 +189,7 @@ async function start() {
     view?.destroy();
     together.follow(null);
     shelfLater = false;
-    view = mountShelf(app, { binders, cards, current: binder, door: door === true, onIdle: () => { if (shelfLater && onShelf) showBookshelf(); }, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme, onGift: chooseGift, onTogether: cloudReady() ? chooseTogether : null });
+    view = mountShelf(app, { binders, cards, current: binder, door: door === true, onIdle: () => { if (shelfLater && onShelf) showBookshelf(); }, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme, onGift: chooseGift, onTogether: cloudReady() ? chooseTogether : null, onPaste: inHomeScreenApp() ? pasteFromClipboard : null, onDelete: deleteFromShelf });
     onShelf = true;
   }
 
@@ -390,6 +390,16 @@ async function start() {
   function pasteLink() {
     openPasteSheet({ onLink: (hash) => openLink(hash) });
   }
+  // 🔗 Paste link at the top of the warehouse: straight from what you copied (iPhone asks
+  // "Paste?" first), or else the sheet to paste it in
+  async function pasteFromClipboard() {
+    let copied = '';
+    try {
+      copied = await navigator.clipboard.readText();
+    } catch { /* (not allowed, or nothing there) */ }
+    const link = findLink(copied);
+    if (!link || !openLink(link)) pasteLink();
+  }
   addEventListener('hashchange', openGiftInLink); // a link tapped while the app is open
 
   // Something new on the shelf: a binder (pockets for photocards) or a box (anything goes in)
@@ -440,7 +450,6 @@ async function start() {
         await saveBinderDesign(binder, design);
         show(0);
       },
-      onDelete: removeBinder,
     });
   }
 
@@ -493,6 +502,42 @@ async function start() {
     });
   }
 
+  // 🗑 Delete under a binder or box on the shelf: ask first (one shared with friends: leave it,
+  // or stop sharing it, as well), then delete it and draw the warehouse again
+  let deleting = false; // (one at a time: tapping 🗑 again meanwhile does nothing)
+  async function deleteFromShelf(chosen) {
+    if (deleting) return;
+    const box = isBox(chosen);
+    // (its cards go into another binder: there has to be one)
+    if (!binders.some((b) => b !== chosen && isBook(b))) {
+      showToast(box ? 'Make a binder first: the cards in this box need a binder to go to.' : 'It\'s your only binder, and your cards live in binders: make another binder first.');
+      return;
+    }
+    const what = box
+      ? 'The cards and things in it aren\'t deleted: they stay in your binders and My stuff. Its letters are deleted.'
+      : 'Its photocards aren\'t deleted: they move to another binder. Its journal pages are deleted.';
+    deleting = true;
+    const wasShared = !!chosen.shared;
+    const before = binder;
+    try {
+      /* eslint-disable no-alert */
+      if (chosen.shared) {
+        const how = chosen.shared.owner ? 'Stop sharing it with your friends (they keep their own copy)' : 'Leave it (your friends keep it)';
+        if (!(await leaveOrStop(chosen, `Delete “${chosen.name}” from this phone? ${how}. ${what}`))) return;
+      } else if (!confirm(`Delete the ${box ? 'box' : 'binder'} “${chosen.name}”? ${what}`)) return;
+      /* eslint-enable no-alert */
+      binder = chosen;
+      await removeBinder();
+      showToast(`Deleted “${chosen.name}”.`);
+    } catch (err) {
+      binder = before;
+      showToast(`${wasShared ? 'It isn\'t shared any more, but it couldn\'t be deleted' : 'Couldn\'t delete it'}. ${err.message ?? ''}`.trim());
+      if (onShelf) showBookshelf();
+    } finally {
+      deleting = false;
+    }
+  }
+
   // Delete the open binder or box: its cards move to another binder (the first one left)
   async function removeBinder() {
     if (binder.shared) throw new Error('It\'s shared with friends: leave it or stop sharing first (🤝 Share on the shelf).');
@@ -504,7 +549,8 @@ async function start() {
     // Let go of the images on its cover and journal pages (they went with it)
     const journalItems = binder.pages.filter(isJournal).flatMap((page) => page.items);
     stickerImages([...(binder.cover?.stickers ?? []), ...journalItems]).forEach(releaseImage);
-    binders.splice(binders.indexOf(binder), 1);
+    const at = binders.indexOf(binder);
+    if (at !== -1) binders.splice(at, 1); // (-1 would take the last one off instead)
     binder = keepIn;
     remember('binder', binder.id);
     showBookshelf();
