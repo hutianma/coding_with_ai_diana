@@ -98,6 +98,10 @@ try {
     && !!bordered('lace').querySelector('.cover-design__border--lace') && !bordered('none').querySelector('.cover-design__border'));
   check('the border is under the title (drawn before it, hidden from screen readers)', bordered('lace').querySelector('.cover-design__border + .cover-design__label') !== null
     && bordered('lace').querySelector('.cover-design__border').getAttribute('aria-hidden') === 'true');
+  const puStitched = decorateCover(document.createElement('div'), { name: 'x', cover: { material: 'pu', border: 'stitch', stickers: [] } });
+  check('PU leather with a stitched border has one seam, not two', puStitched.classList.contains('cover-design--stitched'));
+  const magBorder = decorateCover(document.createElement('div'), { name: 'x', cover: { titleStyle: 'magBold', border: 'washi', window: { cardId: 'c' }, stickers: [] } }, { c: { front: photoBlob } });
+  check('a magazine cover photo has no border over it', magBorder.classList.contains('cover-design--has-photo') && !!magBorder.querySelector('.cover-design__border'));
   const paperGrid = decorateCover(document.createElement('div'), { name: 'x', cover: { pattern: 'grid', color: '#f7f3ee', stickers: [] } });
   check('a paper pattern is drawn like the others', paperGrid.querySelector('.cover-design__pattern')?.style.background.includes('linear-gradient'));
   check('13 scrapbook stickers (ticket, receipt, stamp, washi tapes…), each in the sticker set', Object.keys(EPHEMERA_STICKERS).length === 13

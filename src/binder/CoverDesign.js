@@ -212,6 +212,7 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
     parts.push(pattern);
   }
   if (cover.border !== 'none') parts.push(coverBorder(cover.border));
+  el.classList.toggle('cover-design--stitched', cover.border === 'stitch'); // PU leather: one seam, not two
   parts.push(label);
   if (windowCard?.front) {
     const win = document.createElement('span');
