@@ -1,25 +1,71 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Pocket Fandom app icon: a photocard in a little card sleeve (toploader), drawn simply,
-       on gray-pink color blocks (the gray one with polka dots) -->
+  <!-- Pocket Fandom app icon: a photocard of our own little bunny, in colored pencil, in a
+       card sleeve (toploader) drawn simply, on gray polka dots -->
   <defs>
     <pattern id="dots" width="44" height="44" patternUnits="userSpaceOnUse">
       <circle cx="11" cy="11" r="6" fill="#f6f3f4"/>
       <circle cx="33" cy="33" r="6" fill="#f6f3f4"/>
     </pattern>
+    <!-- Colored pencil: strokes laid side by side at a slant, a little uneven -->
+    <pattern id="pink-pencil" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <rect width="9" height="9" fill="#efd9df"/>
+      <path d="M0 2 H9" stroke="#d48da1" stroke-width="2.8" opacity="0.9"/>
+      <path d="M0 6.5 H9" stroke="#e2adbb" stroke-width="1.8" opacity="0.7"/>
+    </pattern>
+    <pattern id="cheek-pencil" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-28)">
+      <path d="M0 1.5 H5" stroke="#e48aa2" stroke-width="2"/>
+      <path d="M0 4 H5" stroke="#ef9fb4" stroke-width="1.2" opacity="0.8"/>
+    </pattern>
+    <pattern id="white-pencil" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)">
+      <rect width="7" height="7" fill="#fffdfd"/>
+      <path d="M0 2 H7" stroke="#ece4e7" stroke-width="1.4"/>
+    </pattern>
+    <!-- Pencil lines wobble a little, and the paper's grain shows through -->
+    <filter id="pencil" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" result="wobble"/>
+      <feDisplacementMap in="SourceGraphic" in2="wobble" scale="4" result="drawn"/>
+      <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="1" seed="9" result="grain"/>
+      <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.6 1.45" result="paper"/>
+      <feComposite in="drawn" in2="paper" operator="in"/>
+    </filter>
+    <clipPath id="card">
+      <rect x="188" y="168" width="136" height="214" rx="12"/>
+    </clipPath>
   </defs>
   <rect width="512" height="512" fill="#d9d3d6"/>
   <rect width="512" height="512" fill="url(#dots)"/>
-  <path d="M0 0 H512 V188 L0 372 Z" fill="#e8c4cc"/>
-  <g transform="translate(0 -16) rotate(-8 256 270)" fill="none" stroke="#6b5a62" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(0 -16) rotate(-8 256 270)" stroke-linecap="round" stroke-linejoin="round">
     <!-- the sleeve's back (so the dots don't show through) -->
-    <path d="M188 128 H224 A32 30 0 0 0 288 128 H324 a22 22 0 0 1 22 22 V398 a22 22 0 0 1 -22 22 H188 a22 22 0 0 1 -22 -22 V150 a22 22 0 0 1 22 -22 z" fill="#fbf8f9" stroke="none"/>
-    <!-- the photocard, with a heart -->
-    <rect x="188" y="168" width="136" height="214" rx="12" fill="#c99aa6" stroke-width="9"/>
-    <path d="M256 314 c-26 -17 -38 -32 -38 -48 c0 -12 9 -20 19 -20 c9 0 15 5 19 12 c4 -7 10 -12 19 -12 c10 0 19 8 19 20 c0 16 -12 31 -38 48 z" fill="#f6eff1" stroke-width="8"/>
+    <path d="M188 128 H224 A32 30 0 0 0 288 128 H324 a22 22 0 0 1 22 22 V398 a22 22 0 0 1 -22 22 H188 a22 22 0 0 1 -22 -22 V150 a22 22 0 0 1 22 -22 z" fill="#fbf8f9"/>
+    <!-- the photocard: our own bunny, in colored pencil -->
+    <g clip-path="url(#card)">
+      <g filter="url(#pencil)">
+        <rect x="188" y="168" width="136" height="214" fill="url(#pink-pencil)"/>
+        <g stroke="#6a5660" stroke-width="4" fill="url(#white-pencil)">
+          <!-- ears (one bends over) -->
+          <path d="M236 268 C226 238 224 204 236 196 C248 190 254 226 252 266"/>
+          <path d="M262 266 C262 238 268 214 282 208 C296 204 300 220 286 232 C280 238 276 252 276 268"/>
+          <!-- body and head -->
+          <ellipse cx="256" cy="372" rx="50" ry="34"/>
+          <ellipse cx="256" cy="304" rx="44" ry="38"/>
+        </g>
+        <g fill="url(#cheek-pencil)" stroke="none">
+          <path d="M240 212 C236 228 238 248 244 262 C248 244 246 222 240 212 Z"/>
+          <ellipse cx="231" cy="317" rx="9" ry="6"/>
+          <ellipse cx="281" cy="317" rx="9" ry="6"/>
+        </g>
+        <g fill="#5d4d55" stroke="none">
+          <ellipse cx="242" cy="303" rx="4" ry="5"/>
+          <ellipse cx="270" cy="303" rx="4" ry="5"/>
+        </g>
+        <path d="M250 316 q3 4 6 0 q3 4 6 0" fill="none" stroke="#6a5660" stroke-width="2.8"/>
+      </g>
+    </g>
+    <rect x="188" y="168" width="136" height="214" rx="12" fill="none" stroke="#6b5a62" stroke-width="7" opacity="0.55"/>
     <!-- the clear sleeve around it, a thumb notch dipping into its top edge -->
     <path d="M188 128 H224 A32 30 0 0 0 288 128 H324 a22 22 0 0 1 22 22 V398 a22 22 0 0 1 -22 22 H188 a22 22 0 0 1 -22 -22 V150 a22 22 0 0 1 22 -22 z"
-      fill="#ffffff" fill-opacity="0.3" stroke-width="13"/>
+      fill="#ffffff" fill-opacity="0.18" stroke="#6b5a62" stroke-width="13"/>
     <!-- a shine on the sleeve -->
-    <path d="M326 170 V228 M326 252 V268" stroke="#ffffff" stroke-width="10"/>
+    <path d="M326 170 V228 M326 252 V268" fill="none" stroke="#ffffff" stroke-width="10"/>
   </g>
 </svg>
