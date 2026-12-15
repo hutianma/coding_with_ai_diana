@@ -130,6 +130,7 @@ self.addEventListener('activate', (event) => {
 // Each page uses one version of the app: if the page itself came from the copy (slow or no
 // network), its files come from the copy too, so new and old files are never mixed
 const fromCopy = new Set(); // pages (client ids) that came from the copy
+const freshClients = new Set(); // pages (client ids) opened right after an update (?fresh)
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
@@ -137,6 +138,8 @@ self.addEventListener('fetch', (event) => {
   // Only the app's own files (not the server for gifts and Together, not other sites here)
   const scope = new URL(self.registration.scope);
   if (request.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+  // Which version is out (update.js): always the server's answer, never a copy
+  if (url.pathname === `${scope.pathname}version.txt`) return;
   event.respondWith(request.mode === 'navigate' ? openPage(event, url, scope) : getFile(event));
 });
 
@@ -145,12 +148,17 @@ const isAppPage = (url, scope) => url.pathname === scope.pathname || url.pathnam
 
 async function openPage(event, url, scope) {
   const key = isAppPage(url, scope) ? 'index.html' : event.request;
-  const response = await networkFirst(event, key, { ignoreSearch: true });
+  // Just updated (?fresh): wait for the new files, however slow the network (the copy only
+  // if there's no network at all)
+  const fresh = url.searchParams.has('fresh');
+  if (fresh && event.resultingClientId) freshClients.add(event.resultingClientId);
+  const response = await networkFirst(event, key, { ignoreSearch: true, wait: fresh });
   if (response.fromCopy && event.resultingClientId) fromCopy.add(event.resultingClientId);
   return response.response;
 }
 
 async function getFile(event) {
+  if (freshClients.has(event.clientId)) return (await networkFirst(event, event.request, { wait: true })).response;
   if (fromCopy.has(event.clientId)) {
     const copy = await (await caches.open(CACHE)).match(event.request);
     if (copy) return copy;
@@ -159,7 +167,7 @@ async function getFile(event) {
 }
 
 // Online: the newest file (and keep a copy). Offline or slow: the copy.
-async function networkFirst(event, key, { ignoreSearch = false } = {}) {
+async function networkFirst(event, key, { ignoreSearch = false, wait = false } = {}) {
   const cache = await caches.open(CACHE);
   // Ask the server every time whether a file changed (not the browser's own copy, which
   // GitHub lets it keep for 10 minutes): an update shows as soon as it's out. (A file that
@@ -176,7 +184,7 @@ async function networkFirst(event, key, { ignoreSearch = false } = {}) {
   });
   fromNetwork.catch(() => {}); // (when the copy was used, a network failure afterwards is fine)
   const saved = () => cache.match(key, { ignoreSearch });
-  const slow = new Promise((resolve) => setTimeout(resolve, SLOW_MS, 'slow'));
+  const slow = wait ? new Promise(() => {}) : new Promise((resolve) => setTimeout(resolve, SLOW_MS, 'slow'));
   try {
     const first = await Promise.race([fromNetwork, slow]);
     if (first !== 'slow') return { response: first, fromCopy: false };

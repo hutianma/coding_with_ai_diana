@@ -52,6 +52,12 @@ if (params.has('demo')) {
 // On the Home Screen like an app: works offline, and a hint to add it (not in tests)
 startOfflineHelper();
 watchForUpdates(); // (only when deployed)
+// (?fresh: just updated, see update.js. Not kept in the address.)
+if (params.has('fresh')) {
+  const clean = new URLSearchParams(location.search);
+  clean.delete('fresh');
+  history.replaceState(null, '', location.pathname + (clean.size ? `?${clean}` : '') + location.hash);
+}
 if (!params.has('memory') && !params.has('demo')) showInstallHint();
 
 async function start() {
@@ -367,11 +373,15 @@ async function start() {
     openLink(hash, href);
   }
 
-  // Open a gift (#gift=…) or an invite (#join=…). href: the whole link, if it was tapped
+  // Open a gift (#gift=…) or an invite (#join=…). href: the whole link, if it was tapped.
+  // False: it's neither.
   function openLink(hash, href = null) {
     const link = readGiftLink(hash);
+    const code = link ? null : readJoinLink(hash);
     if (link) openGiftFromLink(link, { onKeep: keepGift, href });
-    else if (readJoinLink(hash) !== null) joinFromLink(readJoinLink(hash), href);
+    else if (code !== null) joinFromLink(code, href);
+    else return false;
+    return true;
   }
 
   // Paste a link a friend sent (how links get into the Home Screen app on iPhone)

@@ -85,17 +85,21 @@ try {
   // ---------- Updates ----------
   check('the deploy writes which version it is (src/version.js and version.txt)', /echo "export const VERSION = '\$\{GITHUB_SHA\}';" > _site\/src\/version\.js/.test(deploy) && /> _site\/version\.txt/.test(deploy));
   check('the offline helper asks the server for changed files every time (not the browser\'s 10-minute copy)', (swText.match(/cache: 'no-cache'/g) ?? []).length === 2);
-  check('a new version: only when this one is deployed and the server has a different one', isNewer('a1', 'b2') && !isNewer('a1', 'a1') && !isNewer('dev', 'b2') && !isNewer('a1', ''));
+  const A = 'aaaaaaa1111', B = 'bbbbbbb2222';
+  check('a new version: only when this one is deployed and the server has a different one', isNewer(A, B) && !isNewer(A, A) && !isNewer('dev', B) && !isNewer(A, ''));
+  check('…and only a real version (an error page from the server isn\'t one)', !isNewer(A, '<!DOCTYPE html><title>404</title>'));
   let told = 0;
   let asked = 0;
-  watchForUpdates({ current: 'a1', fetchLatest: async () => { asked++; return 'b2\n'; }, onNewer: () => { told++; } });
-  watchForUpdates({ current: 'dev', fetchLatest: async () => { asked += 100; return 'b2'; }, onNewer: () => { told += 100; } });
+  watchForUpdates({ current: A, fetchLatest: async () => { asked++; return B; }, onNewer: () => { told++; } });
+  watchForUpdates({ current: 'dev', fetchLatest: async () => { asked += 100; return B; }, onNewer: () => { told += 100; } });
   await wait(50);
   check('…the app checks when it starts and says so once; not when it isn\'t deployed', told === 1 && asked === 1, `${told} ${asked}`);
 
   // ---------- Links pasted in the app ----------
   check('a pasted link: the invite or gift in it, whole link or only its end', findLink('Join me! https://x.io/app/#join=AbC123xyz') === '#join=AbC123xyz'
-    && findLink('#gift=abc.def.k2') === '#gift=abc.def.k2' && findLink('https://x.io/app/') === null && findLink('') === null);
+    && findLink('#gift=abc.def.k2') === '#gift=abc.def.k2' && findLink('https://x.io/app/') === null && findLink('') === null
+    && findLink('For you (https://x.io/#gift=abc.def.k2)。') === '#gift=abc.def.k2');
+  check('the offline helper never keeps a copy of version.txt, and waits for new files right after an update (?fresh)', /version\.txt`\) return;/.test(swText) && /wait: fresh/.test(swText));
 
   // The helper itself: it saves every file when it starts
   const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
@@ -236,6 +240,10 @@ try {
   pasteIn.value = 'hello there';
   doc.querySelector('dialog.paste-sheet .workshop__primary').click();
   check('pasting something that isn\'t a link says so', /isn't an invite or a gift link/.test(doc.querySelector('dialog.paste-sheet .workshop__error').textContent));
+  pasteIn.value = 'https://x.io/app/#gift=a.b.c.d';
+  doc.querySelector('dialog.paste-sheet .workshop__primary').click();
+  await wait(100);
+  check('…and a link that looks like one but can\'t be opened (the sheet stays, and says so)', !!doc.querySelector('dialog.paste-sheet[open]') && /isn't an invite or a gift link/.test(doc.querySelector('dialog.paste-sheet .workshop__error').textContent) && !doc.querySelector('dialog.unboxing'));
   pasteIn.value = 'For you! https://x.io/app/#gift=abc.def';
   doc.querySelector('dialog.paste-sheet .workshop__primary').click();
   await until(() => /couldn't be opened/.test(doc.querySelector('dialog.unboxing[open] .unboxing__title')?.textContent ?? ''), 3000);

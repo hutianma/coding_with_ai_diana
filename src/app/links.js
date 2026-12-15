@@ -3,9 +3,10 @@
 // Screen, and the Home Screen app keeps its own things (Safari's binders aren't in it). So:
 // you can paste a link in the app (🤝 Share or 🎁 Gift → Paste a link), and Safari says how.
 
-// The "#join=…" or "#gift=…" in what was pasted (a whole link, or only its end), or null
+// The "#join=…" or "#gift=…" in what was pasted (a whole link, or only its end), or null.
+// (Only the letters a link's codes are made of: a bracket or "。" after it isn't part of it.)
 export function findLink(text) {
-  const match = /#(?:join|gift)=[^\s#]+/.exec(text ?? '');
+  const match = /#(?:join|gift)=[A-Za-z0-9_.-]+/.exec(text ?? '');
   return match ? match[0] : null;
 }
 
@@ -14,7 +15,8 @@ export function inIPhoneSafari() {
   const ua = navigator.userAgent;
   const apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  return apple && !installed && !/MicroMessenger/i.test(ua);
+  const otherBrowser = /MicroMessenger|CriOS|FxiOS|EdgiOS|OPiOS|Instagram|FBAN|FBAV|KAKAOTALK|Line\//i.test(ua);
+  return apple && !installed && !otherBrowser;
 }
 
 // The note for Safari: how to get this into the Home Screen app instead, with Copy link.

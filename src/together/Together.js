@@ -387,7 +387,7 @@ export function openMembersSheet({ binder, onSaved = () => {} }) {
 
 // Paste a link a friend sent (an invite or a gift): on iPhone links open in Safari, which
 // keeps its own things, so this is how one gets into the Home Screen app.
-// onLink(hash): the "#join=…" or "#gift=…" found in it.
+// onLink(hash): the "#join=…" or "#gift=…" found in it; false if it can't be opened.
 export function openPasteSheet({ onLink }) {
   const ui = sheet('Paste a link', 'paste-sheet');
   ui.body.innerHTML = `
@@ -400,12 +400,12 @@ export function openPasteSheet({ onLink }) {
   ui.primary.textContent = 'Open';
   const open = () => {
     const link = findLink(input.value);
-    if (!link) {
+    // (Closed first: the invite or gift opens a sheet of its own)
+    if (link) ui.close();
+    if (!link || onLink(link) === false) {
+      if (link) { document.body.append(ui.dialog); ui.dialog.showModal(); }
       ui.error('That isn\'t an invite or a gift link. Copy the whole link from the chat and paste it here.');
-      return;
     }
-    ui.close();
-    onLink(link);
   };
   ui.primary.addEventListener('click', open);
   input.addEventListener('keydown', (event) => { if (event.key === 'Enter') open(); });
