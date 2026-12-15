@@ -100,13 +100,13 @@ Making things *with* and *for* a friend: a shared journal for the two of you, or
 | **M15: Together, part 1** | 🤝 Share on the shelf shares a binder with up to 5 friends: your name and color (no email or password: each phone signs in by itself), then Invite sends a link (works for 7 days) your friend taps to join. Everyone's changes (cards, journal pages, cover, stickers) reach the others when they open the binder, come back to the app or tap Sync now, and a moment after their own changes. If two people change the same thing, the last one to sync wins; pages are merged one by one. Photos are uploaded privately: only the binder's members can see them. Leave (a friend) or Stop sharing (the owner: the binder and its photos are deleted from the server); everyone keeps their own copy. | Two phones decorate one binder | ✅ Done |
 | **M15: Together, part 2** | Changes appear by themselves: the binder you have open listens to the server (Supabase Realtime), and checks every 30 seconds where that doesn't work. What a friend added (cards, merch, journal pages) has a dot in their color, and picking it up says "Added by Mina". 🤝 → Who's in lists everyone with their color; change your name and color there. Under the toolbar: up to date, syncing, or offline (you can keep going offline: changes stay on the phone and go when you're back). | You see a friend's card appear | ✅ Done |
 | **M16: Home Screen app** | Pocket Fandom as an app on the Home Screen (a PWA, nothing to pay): its own icon (a little card sleeve), name and colors (manifest), works offline (sw.js keeps a copy of every file; online, the newest files come first), a hint to add it (the steps in Safari, Install on Android, "open in Safari" in WeChat), and 📲 Get the app (Theme menu) with a QR code to share it with friends. | Friends add it from a link or QR code and it opens like an app | ✅ Done |
-| **M17: Photos shortcut** | A free iOS Shortcut, "Make a photocard": in Photos, Share → Make a photocard crops the photo to 55:85, rounds the corners, adds a border and saves it back to Photos. Shared with an iCloud link (no App Store, nothing to pay). | Make a card from Photos without opening the app | ⬜ |
+| **M17: Cover glow-up** | Scrapbook looks for covers, learned from journaling (다꾸, 手帐) and collect-book decorating: kraft paper and linen materials; grid, lined, checkerboard and plaid paper; borders (washi tape, stitched, lace, gold corners); 13 scrapbook stickers you can layer (ticket stub, receipt, stamp, postmark, kraft label, torn note, pressed flower, film strip, paper clip, 4 washi tapes, also on journal pages and sleeves); 8 new templates with one theme each (Concert Diary, Kraft Scrapbook, Clear Collect Book, Cloud Deco, Tape Collage, Pressed Flowers, Grid Notebook, Plaid School). All drawn for this app. | A cover that looks like a decorated journal | ✅ Done |
+| ~~Photos shortcut~~ | Dropped (December 2026): the Home Screen app is enough. | — | — |
 | **Later** | Seeing each other's fingers move live · notes on a page · a WeChat mini program, if links aren't enough for friends in China | — | ⬜ |
 
 ### What form it takes
 Decided with Diana in December 2026:
 - **The home is the web app** (a PWA: open it in Safari and "Add to Home Screen"). The binders, ita bags and gifts live here. It works on iPhone, Android and computers, costs nothing, and updates the moment we merge.
-- **The way in from Photos is a free iOS Shortcut** (M17): pick a photo, Share → Make a photocard. A Shortcut can only do simple things to a photo (crop, frame, save), so it's a way in, not the whole app.
 - **No native iPhone app for now:** sharing one with friends or on the App Store costs $99 a year (and the China App Store needs a filing). Not a WeChat mini program either (it would mean rewriting the app).
 - **Friends in mainland China and abroad:** the github.io link can be slow or blocked in mainland China. If that becomes a problem, we'll move to an address that works well there.
 - **Gifts are links** (M14), so a friend just taps them in a chat; a gift file still works as a backup. (A WeChat mini program would mean rewriting the app and registering it in China, so not for now.)
@@ -225,10 +225,13 @@ Shared binder on the server (M15, supabase/together.sql)
   pictures:         { $photo: "<binder id>/<sha-256>" } in the private "together" bucket
 
 CoverDesign {
-  material: "leather" | "glitter" | "clear" | "pastel"
+  material: "pastel" | "pu" | "glitter" | "furry" | "frosted" | "pearl" | "kraft" | "linen"
   color: string
-  windowCardId?: string
-  stickers: { image: string, x: number, y: number, scale: number, rotation: number }[]
+  pattern: "plain" | "dots" | "gingham" | "stripes" | "hearts" | "stars" | "grid" | "lined" | "checker" | "plaid"
+  border: "none" | "washi" | "stitch" | "lace" | "corners"     // M17
+  titleStyle, font, title: { x, y, size }, issue, headline     // the title (or a magazine cover)
+  window: { cardId, shape } | null
+  stickers: { id, kind: "builtin" | "image", name | image, x, y, scale, rotation }[]
 }
 ```
 
