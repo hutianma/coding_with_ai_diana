@@ -75,6 +75,7 @@ const FILES = [
   'src/styles/binder.css',
   'src/styles/cardsleeve.css',
   'src/styles/decor.css',
+  'src/styles/fonts.css',
   'src/styles/gift.css',
   'src/styles/itabag.css',
   'src/styles/journal.css',

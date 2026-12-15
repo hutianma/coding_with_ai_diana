@@ -42,13 +42,14 @@ export const COVER_COLORS = [
   { value: '#6b7fa8', name: 'Denim' },
 ];
 
-// Fonts already on phones and computers (nothing to download)
+// Fonts: for letters, ones already on phones and computers; for Chinese (phones have only one
+// Chinese font), a matching free font of ours, downloaded a piece at a time (styles/fonts.css)
 export const FONTS = [
   { value: 'rounded', name: 'Rounded', css: "ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', 'Nunito', system-ui, sans-serif" },
-  { value: 'cute', name: 'Cute', css: "'Chalkboard SE', 'Comic Sans MS', 'Marker Felt', ui-rounded, sans-serif" },
-  { value: 'handwritten', name: 'Handwritten', css: "'Noteworthy', 'Bradley Hand', 'Segoe Print', 'Segoe Script', cursive" },
-  { value: 'elegant', name: 'Elegant', css: "'Snell Roundhand', 'Brush Script MT', 'Segoe Script', cursive" },
-  { value: 'classic', name: 'Classic', css: "Georgia, 'Times New Roman', serif" },
+  { value: 'cute', name: 'Cute', css: "'Chalkboard SE', 'Comic Sans MS', 'Marker Felt', 'PF KuaiLe', ui-rounded, sans-serif" },
+  { value: 'handwritten', name: 'Handwritten', css: "'Noteworthy', 'Bradley Hand', 'Segoe Print', 'Segoe Script', 'PF MaShanZheng', cursive" },
+  { value: 'elegant', name: 'Elegant', css: "'Snell Roundhand', 'Brush Script MT', 'Segoe Script', 'PF XiaoWei', cursive" },
+  { value: 'classic', name: 'Classic', css: "Georgia, 'Times New Roman', 'PF XiaoWei', serif" },
 ];
 
 export const WINDOW_SHAPES = [
