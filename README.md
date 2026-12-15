@@ -99,13 +99,14 @@ Making things *with* and *for* a friend: a shared journal for the two of you, or
 | **M14: Gift links** | Send a gift as a link instead of a file: Wrap gift locks the gift on your phone (a new key for every gift) and uploads only the locked bytes; Send link / Copy link shares a link your friend just taps, even in WeChat, to unwrap the gift. The key is only in the link (after the "#", never sent to any server), so nobody else, us included, can see the photos. Links work for 30 days, then the gift is deleted. "Save as file instead" still works. | A friend taps a link in WeChat and unwraps the gift | ✅ Done |
 | **M15: Together, part 1** | 🤝 Share on the shelf shares a binder with up to 5 friends: your name and color (no email or password: each phone signs in by itself), then Invite sends a link (works for 7 days) your friend taps to join. Everyone's changes (cards, journal pages, cover, stickers) reach the others when they open the binder, come back to the app or tap Sync now, and a moment after their own changes. If two people change the same thing, the last one to sync wins; pages are merged one by one. Photos are uploaded privately: only the binder's members can see them. Leave (a friend) or Stop sharing (the owner: the binder and its photos are deleted from the server); everyone keeps their own copy. | Two phones decorate one binder | ✅ Done |
 | **M15: Together, part 2** | Changes appear by themselves: the binder you have open listens to the server (Supabase Realtime), and checks every 30 seconds where that doesn't work. What a friend added (cards, merch, journal pages) has a dot in their color, and picking it up says "Added by Mina". 🤝 → Who's in lists everyone with their color; change your name and color there. Under the toolbar: up to date, syncing, or offline (you can keep going offline: changes stay on the phone and go when you're back). | You see a friend's card appear | ✅ Done |
-| **M16: Photos shortcut** | A free iOS Shortcut, "Make a photocard": in Photos, Share → Make a photocard crops the photo to 55:85, rounds the corners, adds a border and saves it back to Photos. Shared with an iCloud link (no App Store, nothing to pay). | Make a card from Photos without opening the app | ⬜ |
+| **M16: Home Screen app** | Pocket Fandom as an app on the Home Screen (a PWA, nothing to pay): its own icon (a little card sleeve), name and colors (manifest), works offline (sw.js keeps a copy of every file; online, the newest files come first), a hint to add it (the steps in Safari, Install on Android, "open in Safari" in WeChat), and 📲 Get the app (Theme menu) with a QR code to share it with friends. | Friends add it from a link or QR code and it opens like an app | ✅ Done |
+| **M17: Photos shortcut** | A free iOS Shortcut, "Make a photocard": in Photos, Share → Make a photocard crops the photo to 55:85, rounds the corners, adds a border and saves it back to Photos. Shared with an iCloud link (no App Store, nothing to pay). | Make a card from Photos without opening the app | ⬜ |
 | **Later** | Seeing each other's fingers move live · notes on a page · a WeChat mini program, if links aren't enough for friends in China | — | ⬜ |
 
 ### What form it takes
 Decided with Diana in December 2026:
 - **The home is the web app** (a PWA: open it in Safari and "Add to Home Screen"). The binders, ita bags and gifts live here. It works on iPhone, Android and computers, costs nothing, and updates the moment we merge.
-- **The way in from Photos is a free iOS Shortcut** (M16): pick a photo, Share → Make a photocard. A Shortcut can only do simple things to a photo (crop, frame, save), so it's a way in, not the whole app.
+- **The way in from Photos is a free iOS Shortcut** (M17): pick a photo, Share → Make a photocard. A Shortcut can only do simple things to a photo (crop, frame, save), so it's a way in, not the whole app.
 - **No native iPhone app for now:** sharing one with friends or on the App Store costs $99 a year (and the China App Store needs a filing). Not a WeChat mini program either (it would mean rewriting the app).
 - **Friends in mainland China and abroad:** the github.io link can be slow or blocked in mainland China. If that becomes a problem, we'll move to an address that works well there.
 - **Gifts are links** (M14), so a friend just taps them in a chat; a gift file still works as a backup. (A WeChat mini program would mean rewriting the app and registering it in China, so not for now.)
@@ -241,6 +242,9 @@ coding_with_ai_diana/
 ├── WORKFLOW.md             # how each milestone is built
 ├── CLAUDE.md               # rules for Claude Code
 ├── index.html
+├── manifest.webmanifest    # the app's name, icon and colors on the Home Screen
+├── sw.js                   # keeps a copy of every file, so the app opens offline
+├── icons/                  # the app icon (a little card sleeve)
 ├── .github/workflows/
 │   └── deploy.yml          # publishes main to GitHub Pages
 ├── tests/                  # automated browser tests (open in a browser)
@@ -266,7 +270,7 @@ Only if Phase 1 shows people want it, and one step at a time:
 | **Online fan event** | Creators' booths with free limited items (无料): numbered copies ("No. 023 / 100"), creator notes, time-limited. |
 | **Fan creations** | Fan artists turn their own artwork into collectible cards, with permissions they choose (collect, download, remix). |
 | **Acrylic stands** | Cut the person out of a photo on the device and stand it on a clear acrylic base. |
-| **Native iOS app** | Real haptics, a Photos share-sheet "Add to Pocket Fandom", depth data from Portrait photos. (Not now: it costs $99 a year to share; the free Shortcut comes first, M16.) |
+| **Native iOS app** | Real haptics, a Photos share-sheet "Add to Pocket Fandom", depth data from Portrait photos. (Not now: it costs $99 a year to share; the Home Screen app (M16) and the free Shortcut (M17) come first.) |
 
 These need accounts, a backend and content moderation, so they're deliberately out of Phase 1. Phase 2 starts with the private, friends-only part (M13–M15); anything public still waits.
 
