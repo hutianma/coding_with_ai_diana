@@ -233,6 +233,14 @@ try {
   doc.querySelector('dialog.make-menu[open]')?.close();
   doc.querySelectorAll('.shelf__slot')[boxSlot].querySelector('button').click();
   await until(() => doc.querySelector('.box-view'), 5000);
+  // It's lifted off the shelf and put down where the box will be: a copy flies, drawn at the size it
+  // ends up (sharp all the way), without its label; the box waits unseen and untouchable
+  const boxCopy = doc.querySelector('.shelf-fly .shelf-fly__thing > .shelf__slot');
+  check('opening it: the box flies there, drawn big (sharp), its label left behind, the open box unseen until then', !!boxCopy?.querySelector('.shelf__binder--box .box-face')
+    && parseFloat(boxCopy.style.zoom) > 1.2 && !boxCopy.querySelector('.shelf__label') && doc.querySelector('.box-view').inert && doc.querySelector('.box-view').style.opacity === '0',
+    `zoom ${boxCopy?.style.zoom}`);
+  await until(() => !doc.querySelector('.shelf-fly'), 3000);
+  check('…then it\'s put down: the box shows, closed', !doc.querySelector('.box-view').inert && doc.querySelector('.box-view').style.opacity === '' && !doc.querySelector('.box-scene.is-open'));
   doc.querySelector('.toolbar__edit').click();
   await until(() => dialog('.box-editor'));
   check('decorating the box again: it shows the saved settings, and can delete it', dialog('.box-editor').querySelector('input[name="tape"]:checked')?.value === 'fragile'
