@@ -45,7 +45,8 @@ export function arranged(binders) {
 // current: the binder to start at (it's the one the caption is about). onOpen(binder): open it.
 // onNew(): make a new binder or box. fadeIn: fade in. onTheme(): choose the app's theme.
 // onGift(binder) / onTogether(binder): buttons at the top (binder: the one chosen, or null).
-export function mountShelf(root, { binders: all, cards, current = null, onOpen, onNew, onTheme = null, onGift = null, onTogether = null, fadeIn = true, door = false }) {
+// onIdle(): a drag, or the shutter, has just finished (see isBusy()).
+export function mountShelf(root, { binders: all, cards, current = null, onOpen, onNew, onTheme = null, onGift = null, onTogether = null, fadeIn = true, door = false, onIdle = () => {} }) {
   let binders = arranged(all);
   const view = document.createElement('div');
   view.className = fadeIn ? 'shelf-view' : 'shelf-view shelf-view--still';
@@ -233,7 +234,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
 
   // Scroll just enough to see its whole shelf
   function bringIntoView(li, smooth = true) {
-    const top = li.offsetTop;
+    const top = li.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
     const bottom = top + li.offsetHeight;
     let to = scroller.scrollTop;
     if (bottom > to + scroller.clientHeight) to = bottom - scroller.clientHeight;
@@ -330,7 +331,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     centered = binders.indexOf(binder);
     out = false;
     updateNav();
-    li.classList.add('is-dragging');
+    li.classList.add('is-dragging'); // (its CSS also stops the browser panning)
     view.classList.add('is-arranging');
     try { list.setPointerCapture(pointerId); } catch { /* the finger's already gone */ }
     navigator.vibrate?.(12);
@@ -344,9 +345,10 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     const top = drag.y - drag.dy - r.top;
     drag.li.style.setProperty('--drag-x', `${left}px`);
     drag.li.style.setProperty('--drag-y', `${top}px`);
-    const cellW = r.width / PER_SHELF;
+    const post = parseFloat(getComputedStyle(view).getPropertyValue('--post')) || 0; // (the cells start after the post)
+    const cellW = (r.width - 2 * post) / PER_SHELF;
     const cellH = drag.li.offsetHeight;
-    const col = Math.max(0, Math.min(PER_SHELF - 1, Math.floor((drag.x - r.left) / cellW)));
+    const col = Math.max(0, Math.min(PER_SHELF - 1, Math.floor((drag.x - r.left - post) / cellW)));
     const row = Math.max(0, Math.floor((drag.y - r.top) / cellH));
     moveTo(drag.binder, row * PER_SHELF + col);
   }
@@ -363,7 +365,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     scrollFrame = requestAnimationFrame(edgeScroll);
   }
   list.addEventListener('pointermove', (event) => {
-    if (hold && event.pointerId === hold.id && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 8) cancelHold();
+    if (hold && event.pointerId === hold.id && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 10) cancelHold(); // (a little wobble is fine)
     if (!drag || event.pointerId !== drag.id) return;
     drag.x = event.clientX;
     drag.y = event.clientY;
@@ -381,7 +383,9 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     li.style.removeProperty('--drag-y');
     placed(binder);
     updateNav();
-    setTimeout(() => { swallowClick = false; }, 0); // only the click that comes right after
+    // Only the click that comes with letting go (iPhone sends it a little later)
+    setTimeout(() => { swallowClick = false; }, 400);
+    if (view.isConnected) onIdle();
   };
   list.addEventListener('pointerup', endDrag);
   list.addEventListener('pointercancel', endDrag);
@@ -408,9 +412,12 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
   updateNav();
   bringIntoView(slotAt(centered), false);
 
-  const shutter = door && !reducedMotion.matches ? rollerShutter(view) : null;
+  const shutter = door && !reducedMotion.matches ? rollerShutter(view, () => { if (view.isConnected) onIdle(); }) : null;
 
   return {
+    // Busy: something's being dragged, or the shutter is still down (drawing the warehouse
+    // again now would drop it)
+    isBusy: () => !!drag || !!shutter?.isConnected,
     destroy() {
       cancelHold();
       cancelAnimationFrame(scrollFrame);
@@ -423,7 +430,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
 // ---------- The roller shutter ----------
 // In front of the warehouse when the app opens. Push it up (or tap it, or press Enter) and it
 // rolls up into its drum at the top; let go before a quarter of the way and it drops back.
-function rollerShutter(view) {
+function rollerShutter(view, onGone) {
   const el = document.createElement('div');
   el.className = 'shutter';
   el.innerHTML = `
@@ -453,14 +460,22 @@ function rollerShutter(view) {
     done = true;
     view.inert = false;
     el.classList.add('is-gone');
-    setTimeout(() => el.remove(), 350);
+    setTimeout(() => {
+      el.remove();
+      onGone();
+    }, 350);
   }
   // Roll to 1 (open) or back to 0
+  let rolling = 0; // which roll is going (a new one stops the last)
+  let rollingTo = null;
   function roll(to) {
+    const me = ++rolling;
+    rollingTo = to;
     const from = up;
     const start = performance.now();
     const ms = 650 * Math.abs(to - from) + 120;
     const step = (now) => {
+      if (me !== rolling) return;
       const t = Math.min(1, (now - start) / ms);
       const eased = to > from ? 1 - (1 - t) ** 3 : t * t * (3 - 2 * t);
       set(from + (to - from) * eased);
@@ -468,10 +483,11 @@ function rollerShutter(view) {
       else if (to === 1) finish();
     };
     requestAnimationFrame(step);
-    setTimeout(() => { if (to === 1) { set(1); finish(); } }, ms + 400); // (a background tab)
+    setTimeout(() => { if (to === 1 && me === rolling) { set(1); finish(); } }, ms + 400); // (a background tab)
   }
   el.addEventListener('pointerdown', (event) => {
-    if (done) return;
+    if (done || rollingTo === 1) return; // (already on its way up)
+    rolling++; // (catching it as it drops back: it stops there)
     press = { id: event.pointerId, y: event.clientY, from: up, t: performance.now(), moved: false };
     try { el.setPointerCapture(event.pointerId); } catch { /* fine */ }
   });
@@ -492,7 +508,7 @@ function rollerShutter(view) {
   el.addEventListener('pointerup', release);
   el.addEventListener('pointercancel', release);
   pull.addEventListener('click', (event) => {
-    if (event.detail === 0) roll(1); // Enter or Space (a tap is handled by pointerup)
+    if (event.detail === 0 && rollingTo !== 1) roll(1); // Enter or Space (a tap is handled by pointerup)
   });
   return el;
 }

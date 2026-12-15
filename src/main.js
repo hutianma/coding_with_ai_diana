@@ -166,11 +166,20 @@ async function start() {
 
   // ---------- The bookshelf ----------
 
+  // Draw the warehouse again (e.g. a friend's changes came in), but not in the middle of
+  // dragging something or before the shutter is up: then once that's done
+  let shelfLater = false;
+  function refreshShelf() {
+    if (view?.isBusy?.()) shelfLater = true;
+    else showBookshelf();
+  }
+
   // door: behind the roller shutter (when the app opens)
   function showBookshelf(door = false) {
     view?.destroy();
     together.follow(null);
-    view = mountShelf(app, { binders, cards, current: binder, door: door === true, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme, onGift: chooseGift, onTogether: cloudReady() ? chooseTogether : null });
+    shelfLater = false;
+    view = mountShelf(app, { binders, cards, current: binder, door: door === true, onIdle: () => { if (shelfLater && onShelf) showBookshelf(); }, onOpen: (chosen) => openBinder(chosen), onNew: makeBinder, onTheme: chooseTheme, onGift: chooseGift, onTogether: cloudReady() ? chooseTogether : null });
     onShelf = true;
   }
 
@@ -216,14 +225,14 @@ async function start() {
       else if (state === 'error') showToast(`Couldn't sync “${which.name}”. ${err?.message ?? ''} It tries again later.`.trim());
     },
     onChanged: (changed) => {
-      if (onShelf) showBookshelf();
+      if (onShelf) refreshShelf();
       else if (changed === binder) show(view?.page ?? 0);
     },
     onEnded: (ended, why) => {
       showToast(why === 'signed-out'
         ? `This phone had to sign in again, so “${ended.name}” isn't shared with you here any more. Your copy stays; ask your friend for a new invite.`
         : `“${ended.name}” isn't shared any more. Your copy stays here.`);
-      if (onShelf) showBookshelf();
+      if (onShelf) refreshShelf();
       else if (ended === binder) show(view?.page ?? 0); // (no status line or dots any more)
     },
   });
@@ -625,7 +634,10 @@ async function start() {
   // The app opens in the warehouse, behind its roller shutter (?page, ?open or ?binder: in
   // the binder you had open)
   if (params.has('page') || params.has('open') || params.has('binder')) openBinder(binder, startPage);
-  else showBookshelf(true);
+  else {
+    showBookshelf(true);
+    for (const b of binders.filter((x) => x.shared)) together.syncNow(b); // see what friends added
+  }
   openGiftInLink();
 }
 

@@ -197,6 +197,7 @@ body:has(.shelf-view) {
 /* Picked up and following your finger */
 .shelf__slot.is-dragging {
   z-index: 50;
+  touch-action: none;
   left: var(--drag-x);
   top: var(--drag-y);
   transition: none;
