@@ -14,11 +14,11 @@
 //      otherwise go round again).
 import { giftContents, isSafe, renumber, bytesToImage } from '../gift/giftFile.js';
 import { writeMany, onWrite, get } from '../storage/db.js';
-import { isJournal, placeInNextPocket } from '../storage/collection.js';
+import { isJournal, isBox, placeInNextPocket } from '../storage/collection.js';
 import * as api from './api.js';
 import { followBinder } from './live.js';
 
-const DOC_FIELDS = ['name', 'coverColor', 'layout', 'pages', 'cover'];
+const DOC_FIELDS = ['name', 'shape', 'coverColor', 'layout', 'pages', 'cover'];
 const EMPTY_DOC = '{}';
 
 // ---------- Fingerprints ----------
@@ -290,7 +290,9 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
     const shown = new Set(tidy.binder.pages.flatMap((page) => (isJournal(page) ? page.items.map((item) => item.cardId) : page.slots)));
     shown.add(tidy.binder.cover?.window?.cardId);
     Object.values(tidy.merch).forEach((m) => m.kind === 'sleeve' && shown.add(m.cardId));
-    Object.keys(tidy.cards).filter((id) => !shown.has(id)).forEach((id) => placeInNextPocket(tidy.binder, id));
+    // (Not in a box: it has no pockets. A card in it that has none here gets one in your first
+    // binder the next time the app starts.)
+    if (!isBox(tidy.binder)) Object.keys(tidy.cards).filter((id) => !shown.has(id)).forEach((id) => placeInNextPocket(tidy.binder, id));
 
     // Save it here: the design, what came from friends, and what they took out
     const arrived = [...take].filter(([id, side]) => side === 'theirs' && (tidy.cards[id] || tidy.merch[id])).map(([id]) => id);
