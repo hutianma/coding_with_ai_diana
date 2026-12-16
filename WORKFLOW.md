@@ -133,6 +133,16 @@ A milestone is finished only when **all** of these are true:
 1. A bag with a clear window; arrange badges and cards inside.
 2. ✅ **Check:** a bag you'd carry to a concert.
 
+### M20: Realistic look
+1. The open box: cardboard thickness (the corrugated cut edge on each flap), sloping inner walls each lit differently, scuffed corners, a softer shadow.
+2. The top flap opens flat like a lid, with the letters clipped inside it by a paperclip (Diana's reference: an open mailer box).
+3. A choice in the box's ✎ Edit for what the bottom is lined with: crinkle paper, bubble wrap or nothing.
+4. Tape with a streak of light and crinkles; stickers with a white die-cut edge and a stuck-down shadow; a shiny metal paperclip.
+5. Photocards: rounded corners, a little thickness, a faint gloss, a contact shadow.
+6. Binders: spine depth, lit edges, finer materials (leather grain, linen threads, paper fibers), as plain pictures so a phone doesn't work them out again every frame.
+7. Not slower: count repaints and raster time when opening a binder or a box, before and after.
+8. ✅ **Check:** phone and computer, light and dark, Reduce Motion; all tests pass.
+
 ### Later
 DIY card backs · share / export · unboxing mini-game · how all your things are shown in the app (e.g. a "my room" home screen) — to be designed with Diana.
 
