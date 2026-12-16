@@ -10,6 +10,7 @@ import { createStickerPalette } from '../decor/stickerPalette.js';
 import { addEditorTabs } from '../decor/editorTabs.js';
 import { stickerImages } from '../decor/stickers.js';
 import { releaseImage } from '../cards/imageUrls.js';
+import { colorWheel, showColor, onColorWheel } from '../decor/colorWheel.js';
 
 const NAME_MAX = 40;
 
@@ -48,6 +49,7 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
                 <input type="radio" name="color" value="${c.value}">
                 <span class="visually-hidden">${c.name}</span>
               </label>`).join('')}
+            ${colorWheel('color')}
           </fieldset>` : `<fieldset class="swatches">
             <legend>Cardboard</legend>
             ${BOX_COLORS.map((c) => `
@@ -55,6 +57,7 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
                 <input type="radio" name="color" value="${c.value}">
                 <span class="visually-hidden">${c.name}</span>
               </label>`).join('')}
+            ${colorWheel('color')}
           </fieldset>
           <fieldset class="patterns">
             <legend>Tape</legend>
@@ -108,7 +111,11 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
     const input = dialog.querySelector(`input[name="${name}"][value="${value}"]`);
     if (input) input.checked = true;
   };
-  check('color', draft.cover.color);
+  showColor(dialog, 'color', draft.cover.color);
+  onColorWheel(dialog, 'color', (color) => {
+    draft.cover.color = color;
+    drawDesign();
+  });
   check('tape', draft.cover.tape);
   check('fill', draft.cover.fill);
   dialog.addEventListener('change', (event) => {

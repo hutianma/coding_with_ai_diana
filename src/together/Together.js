@@ -11,6 +11,7 @@ import { saveNewBinder } from '../storage/collection.js';
 import { writeMany } from '../storage/db.js';
 import { makeId } from '../storage/ids.js';
 import { emptySlots } from '../binder/layout.js';
+import { colorWheel, showColor, onColorWheel } from '../decor/colorWheel.js';
 
 export const MAX_PEOPLE = 6;
 const INVITE_DAYS = 7;
@@ -109,12 +110,17 @@ function nameFields(ui, intro) {
     <fieldset class="swatches">
       <legend>Your color</legend>
       ${swatches()}
+      ${colorWheel('color')}
     </fieldset>`);
   ui.$('.together-sheet__intro').textContent = intro;
   const input = ui.$('[name="name"]');
   input.value = you.name;
-  const color = ui.dialog.querySelector(`input[name="color"][value="${you.color}"]`);
-  if (color) color.checked = true;
+  let chosen = you.color;
+  showColor(ui.dialog, 'color', chosen);
+  onColorWheel(ui.dialog, 'color', (color) => { chosen = color; });
+  ui.dialog.querySelectorAll('input[name="color"]').forEach((radio) => {
+    radio.addEventListener('change', () => { chosen = radio.value; });
+  });
   return () => {
     const name = api.cleanName(input.value);
     if (!name) {
@@ -122,7 +128,6 @@ function nameFields(ui, intro) {
       input.focus();
       return null;
     }
-    const chosen = ui.dialog.querySelector('input[name="color"]:checked')?.value;
     api.setMe({ name, color: chosen });
     return api.me();
   };

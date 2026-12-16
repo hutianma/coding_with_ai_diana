@@ -19,6 +19,7 @@ import { PATTERNS } from '../decor/patterns.js';
 import { TEXT_MAX as JOURNAL_TEXT_MAX } from '../journal/JournalPage.js';
 import { BACK_TEXT_MAX } from '../cards/CardBack.js';
 import { LINE_MAX } from '../binder/CoverDesign.js';
+import { anyColor } from '../decor/colorWheel.js';
 
 const BINDER_NAME_MAX = 40; // as in the cover editor
 
@@ -52,13 +53,13 @@ export function defaultWrap() {
   return { color: WRAP_COLORS[0].value, pattern: 'dots', ribbon: RIBBON_COLORS[0].value };
 }
 
-// The wrapping, with anything unknown replaced by the default
+// The wrapping (paper and ribbon: any #rrggbb), with anything unknown replaced by the default
 export function wrapOf(wrap = {}) {
   const fallback = defaultWrap();
   return {
-    color: WRAP_COLORS.some((c) => c.value === wrap?.color) ? wrap.color : fallback.color,
+    color: anyColor(wrap?.color, fallback.color),
     pattern: WRAP_PATTERNS.some((p) => p.value === wrap?.pattern) ? wrap.pattern : fallback.pattern,
-    ribbon: RIBBON_COLORS.some((c) => c.value === wrap?.ribbon) ? wrap.ribbon : fallback.ribbon,
+    ribbon: anyColor(wrap?.ribbon, fallback.ribbon),
   };
 }
 

@@ -17,6 +17,7 @@ import { patternBackground, PATTERNS } from '../decor/patterns.js';
 import { COVER_COLORS, isDark } from '../binder/CoverDesign.js';
 import { charmSvg, CHARMS, sleeveRatio, sleeveWidthPerCard } from './CardSleeve.js';
 import { polaroidRatio } from './Polaroid.js';
+import { anyColor, isLight } from '../decor/colorWheel.js';
 
 export const BAG_STYLES = [
   { value: 'tote', name: 'Tote' },
@@ -137,8 +138,8 @@ export function itaBagOf(item) {
     name: String(item.name ?? '').slice(0, NAME_MAX),
     style: pick(BAG_STYLES, item.style),
     material: pick(MATERIALS, item.material),
-    color: /^#[0-9a-f]{6}$/i.test(item.color ?? '') ? item.color : BAG_COLORS[0].value,
-    insert: { color: pick(INSERT_COLORS, insert.color), pattern: pick(INSERT_PATTERNS, insert.pattern) },
+    color: anyColor(item.color, BAG_COLORS[0].value),
+    insert: { color: anyColor(insert.color, INSERT_COLORS[0].value), pattern: pick(INSERT_PATTERNS, insert.pattern) },
     items: item.items ?? [],
     charms: (item.charms ?? []).filter((c) => BAG_CHARMS.some((x) => x.value === c)).slice(0, MAX_CHARMS),
     stickers: item.stickers ?? [],
@@ -264,7 +265,7 @@ const pct = (v, of) => `${(v / of) * 100}%`;
 // The fabric behind the window: a color with a pattern on it
 function insertBackground({ color, pattern }) {
   const ink = isDark(color) ? 'rgba(255, 255, 255, 0.3)'
-    : color === '#ffffff' ? '#f7c6d9' : 'rgba(255, 255, 255, 0.85)';
+    : isLight(color, 245) ? '#f7c6d9' : 'rgba(255, 255, 255, 0.85)'; // white, or nearly
   return patternBackground(pattern, ink, { scale: 0.22, unit: 'cqw', under: color });
 }
 

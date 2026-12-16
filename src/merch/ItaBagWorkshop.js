@@ -13,6 +13,7 @@ import { createStickerPalette } from '../decor/stickerPalette.js';
 import { stickerImages } from '../decor/stickers.js';
 import { imageUrl, releaseImage } from '../cards/imageUrls.js';
 import { makeId } from '../storage/ids.js';
+import { colorWheel, showColor, onColorWheel, oncePerFrame } from '../decor/colorWheel.js';
 
 const radios = (name, list) => list.map((x) => `
   <label class="pattern"><input type="radio" name="${name}" value="${x.value}"><span>${x.name ?? x.label}</span></label>`).join('');
@@ -74,6 +75,7 @@ export function openItaBagWorkshop({ existing = null, cards = {}, merch = {}, on
         <fieldset class="swatches">
           <legend>Color</legend>
           ${swatches('color', BAG_COLORS)}
+          ${colorWheel('color')}
         </fieldset>
         <fieldset>
           <legend>Your photocards <small>(tap to put one in the window)</small></legend>
@@ -91,6 +93,7 @@ export function openItaBagWorkshop({ existing = null, cards = {}, merch = {}, on
         <fieldset class="swatches">
           <legend>Inside the window</legend>
           ${swatches('insert-color', INSERT_COLORS)}
+          ${colorWheel('insert-color', 'Any insert color')}
         </fieldset>
         <fieldset class="patterns">
           <legend>Fabric pattern</legend>
@@ -174,8 +177,18 @@ export function openItaBagWorkshop({ existing = null, cards = {}, merch = {}, on
   };
   check('style', draft.style);
   check('material', draft.material);
-  check('color', draft.color);
-  check('insert-color', draft.insert.color);
+  showColor(dialog, 'color', draft.color);
+  showColor(dialog, 'insert-color', draft.insert.color);
+  // Dragging through a color wheel sends many colors: redraw the bag at most once a frame
+  const drawSoon = oncePerFrame(() => draw());
+  onColorWheel(dialog, 'color', (color) => {
+    draft.color = color;
+    drawSoon();
+  });
+  onColorWheel(dialog, 'insert-color', (color) => {
+    draft.insert.color = color;
+    drawSoon();
+  });
   check('insert-pattern', draft.insert.pattern);
   const nameInput = $('input[name="name"]');
   nameInput.value = draft.name;

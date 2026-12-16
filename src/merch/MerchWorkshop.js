@@ -4,6 +4,7 @@ import { createCropper } from '../workshop/Cropper.js';
 import { loadImage, unloadImage, shrinkSource, renderCrop, drawCrop, canvasToBlob } from '../workshop/imageTools.js';
 import { createSignaturePad } from '../workshop/SignaturePad.js';
 import { makeId } from '../storage/ids.js';
+import { colorWheel, showColor, onColorWheel } from '../decor/colorWheel.js';
 import { pickPhotos } from '../workshop/pickPhotos.js';
 import { createBadge, BADGE_SIZE, RIM_COLORS } from './Badge.js';
 import { FILLS } from './shaker.js';
@@ -87,6 +88,7 @@ function swatches(name, legend, colors, varName) {
           <input type="radio" name="${name}" value="${c.value}">
           <span class="visually-hidden">${c.name}</span>
         </label>`).join('')}
+      ${colorWheel(name, `Any ${legend.toLowerCase()} color`)}
     </fieldset>`;
 }
 
@@ -175,7 +177,7 @@ export async function openBadgeWorkshop({ existing = null, onSave }) {
       sheet.secondary.textContent = 'Back';
       sheet.primary.textContent = 'Save badge';
       check(sheet.body, 'fill', style.fill);
-      check(sheet.body, 'rim', style.rim);
+      showColor(sheet.body, 'rim', style.rim);
       const key = JSON.stringify(cropper.crop);
       if (key !== previewKey) {
         const token = ++previewToken;
@@ -206,6 +208,10 @@ export async function openBadgeWorkshop({ existing = null, onSave }) {
       style.rim = event.target.value;
       previewBadge?.style.setProperty('--rim', style.rim);
     }
+  });
+  onColorWheel(sheet.body, 'rim', (color) => {
+    style.rim = color;
+    previewBadge?.style.setProperty('--rim', style.rim);
   });
   $('.badge-preview__shake').addEventListener('click', () => previewBadge?.shaker?.shake());
 
@@ -415,7 +421,7 @@ export async function openPolaroidWorkshop({ existing = null, onSave }) {
       sheet.secondary.textContent = 'Cancel';
       sheet.primary.textContent = 'Next: photos';
       check(sheet.body, 'layout', layoutName);
-      check(sheet.body, 'frame', frame);
+      showColor(sheet.body, 'frame', frame);
     } else if (name === 'photos') {
       sheet.setTitle(LAYOUTS[layoutName].cells.length > 1 ? 'Photos (合拍)' : 'Photo');
       sheet.secondary.textContent = 'Back';
@@ -435,7 +441,7 @@ export async function openPolaroidWorkshop({ existing = null, onSave }) {
       if (fresh) buildCaption();
       else drawPhotos($('.polaroid-caption__photo'));
       $('.polaroid-caption').style.setProperty('--frame', frame);
-      check(sheet.body, 'pen', pad.color);
+      showColor(sheet.body, 'pen', pad.color);
       // Show the saved caption to add to (same layout only: the strip size depends on it)
       if (fresh && existing?.caption && existing.layout === layoutName) await pad.reset(existing.caption);
     }
@@ -446,6 +452,8 @@ export async function openPolaroidWorkshop({ existing = null, onSave }) {
     if (event.target.name === 'frame') frame = event.target.value;
     if (event.target.name === 'pen') pad?.setColor(event.target.value);
   });
+  onColorWheel(sheet.body, 'frame', (color) => { frame = color; });
+  onColorWheel(sheet.body, 'pen', (color) => pad?.setColor(color));
   $('.caption__clear').addEventListener('click', () => pad?.clear());
 
   async function save() {

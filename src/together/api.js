@@ -5,6 +5,7 @@
 // sign-in is kept on this phone. Your name and color are what your friends see.
 import { cloud, cloudReady } from '../cloud.js';
 import { remember, recall } from '../storage/db.js';
+import { anyColor } from '../decor/colorWheel.js';
 
 const BUCKET = 'together';
 const TIMEOUT_MS = 30000;
@@ -42,13 +43,13 @@ let myColor = null;
 export function me() {
   const name = myName ?? recall('togetherName') ?? '';
   const saved = myColor ?? recall('togetherColor');
-  const color = MEMBER_COLORS.some((c) => c.value === saved) ? saved : MEMBER_COLORS[0].value;
+  const color = anyColor(saved, MEMBER_COLORS[0].value);
   return { name, color, id: session?.user?.id ?? null };
 }
 
 export function setMe({ name, color }) {
   myName = cleanName(name);
-  myColor = MEMBER_COLORS.some((c) => c.value === color) ? color : MEMBER_COLORS[0].value;
+  myColor = anyColor(color, MEMBER_COLORS[0].value); // any #rrggbb (lowercase, as the server wants)
   remember('togetherName', myName);
   remember('togetherColor', myColor);
 }

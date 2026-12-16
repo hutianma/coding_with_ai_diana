@@ -8,6 +8,7 @@ import { stickerImages } from '../decor/stickers.js';
 import { imageUrl, releaseImage } from '../cards/imageUrls.js';
 import { cardName } from '../cards/Card.js';
 import { makeId } from '../storage/ids.js';
+import { colorWheel, showColor, onColorWheel, oncePerFrame } from '../decor/colorWheel.js';
 
 const radios = (name, list) => list.map((x) => `
   <label class="pattern"><input type="radio" name="${name}" value="${x.value}"><span>${x.name}</span></label>`).join('');
@@ -65,9 +66,7 @@ export function openSleeveWorkshop({ existing = null, cards = {}, cardId = null,
                 <input type="radio" name="color" value="${c.value}">
                 <span class="visually-hidden">${c.name}</span>
               </label>`).join('')}
-            <label class="swatch swatch--custom" title="Any color">
-              <input type="color" name="custom-color" aria-label="Any color">
-            </label>
+            ${colorWheel('color')}
           </fieldset>
         </section>
         <section class="cover-editor__panel" data-tab="Charm">
@@ -120,10 +119,7 @@ export function openSleeveWorkshop({ existing = null, cards = {}, cardId = null,
     const input = dialog.querySelector(`input[name="${name}"][value="${value}"]`);
     if (input) input.checked = true;
   };
-  const checkColor = () => {
-    dialog.querySelectorAll('input[name="color"]').forEach((i) => { i.checked = i.value === draft.color; });
-    $('input[name="custom-color"]').value = draft.color;
-  };
+  const checkColor = () => showColor(dialog, 'color', draft.color);
   for (const name of ['style', 'animal', 'pattern', 'charm']) check(name, draft[name]);
   checkColor();
 
@@ -145,15 +141,11 @@ export function openSleeveWorkshop({ existing = null, cards = {}, cardId = null,
     draw();
   });
   // Dragging through the color picker sends many colors: draw at most once a frame
-  let colorFrame = 0;
-  $('input[name="custom-color"]').addEventListener('input', (event) => {
-    draft.color = event.target.value;
+  const drawSoon = oncePerFrame(() => draw());
+  onColorWheel(dialog, 'color', (color) => {
+    draft.color = color;
     colorChosen = true;
-    dialog.querySelectorAll('input[name="color"]').forEach((i) => { i.checked = false; });
-    colorFrame ||= requestAnimationFrame(() => {
-      colorFrame = 0;
-      draw();
-    });
+    drawSoon();
   });
 
   // ---------- Your photocards ----------

@@ -12,6 +12,7 @@ import { isBox } from '../storage/collection.js';
 import { countCards, plural } from '../binder/layout.js';
 import { remember, recall } from '../storage/db.js';
 import { lockGift } from './giftCrypto.js';
+import { colorWheel, showColor, onColorWheel } from '../decor/colorWheel.js';
 import { cloudReady, uploadGift, giftLink, LINK_DAYS, LINK_MAX_BYTES } from './giftCloud.js';
 
 const swatches = (name, list) => list.map((c) => `
@@ -65,6 +66,7 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
         <fieldset class="swatches">
           <legend>Wrapping paper</legend>
           ${swatches('color', WRAP_COLORS)}
+          ${colorWheel('color')}
         </fieldset>
         <fieldset class="patterns">
           <legend>Pattern</legend>
@@ -73,6 +75,7 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
         <fieldset class="swatches">
           <legend>Ribbon</legend>
           ${swatches('ribbon', RIBBON_COLORS)}
+          ${colorWheel('ribbon', 'Any ribbon color')}
         </fieldset>
         <p class="workshop__hint gift-editor__how">${byLink
           ? `Your friend taps the link to unwrap it and gets their own copy to keep and edit. The link works for ${LINK_DAYS} days.
@@ -142,9 +145,9 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
     const input = dialog.querySelector(`input[name="${name}"][value="${value}"]`);
     if (input) input.checked = true;
   };
-  pick('color', draft.wrap.color);
+  showColor(dialog, 'color', draft.wrap.color);
   pick('pattern', draft.wrap.pattern);
-  pick('ribbon', draft.wrap.ribbon);
+  showColor(dialog, 'ribbon', draft.wrap.ribbon);
   dialog.addEventListener('change', (event) => {
     const { name, value } = event.target;
     if (!['color', 'pattern', 'ribbon'].includes(name)) return;
@@ -152,6 +155,13 @@ export function openGiftWorkshop({ binder, cards = {}, merch = {}, share = null 
     setWrap(box, draft.wrap);
     unwrap();
   });
+  for (const name of ['color', 'ribbon']) {
+    onColorWheel(dialog, name, (color) => {
+      draft.wrap = wrapOf({ ...draft.wrap, [name]: color });
+      setWrap(box, draft.wrap);
+      unwrap();
+    });
+  }
 
   const showError = (text) => {
     errorEl.textContent = text;
