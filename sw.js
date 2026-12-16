@@ -46,6 +46,7 @@ const FILES = [
   'src/decor/StickerLayer.js',
   'src/decor/background.js',
   'src/decor/christmas.js',
+  'src/decor/colorWheel.js',
   'src/decor/crayon.js',
   'src/decor/crumple.js',
   'src/decor/daily.js',
