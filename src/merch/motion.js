@@ -122,8 +122,10 @@ export function turnBetween(prev, now, angle = screenAngle()) {
   const d = (i, j) => prev[0][i] * now[0][j] + prev[1][i] * now[1][j] + prev[2][i] * now[2][j];
   let x = (d(2, 1) - d(1, 2)) / 2;
   let y = (d(0, 2) - d(2, 0)) / 2;
+  // The screen turned with the phone (angle: counter-clockwise; at 90° the phone's top is on
+  // the left, so the screen's right is the phone's bottom and its top the phone's right)
   const a = (angle * Math.PI) / 180;
-  [x, y] = [x * Math.cos(a) + y * Math.sin(a), -x * Math.sin(a) + y * Math.cos(a)];
+  [x, y] = [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
   const deg = 180 / Math.PI;
   return { x: Math.asin(Math.max(-1, Math.min(1, x))) * deg, y: Math.asin(Math.max(-1, Math.min(1, y))) * deg };
 }

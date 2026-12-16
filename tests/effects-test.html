@@ -91,6 +91,9 @@ try {
     mxTurned > mxFlat + 10 && Math.abs(mxRested - 50) < 8, `${mxFlat} → ${mxTurned} → ${mxRested}`);
 
   // The orientation sensor (smooth, with the gyroscope): the card goes along with each turn
+  // (the card drifts back by time: here time is the real clock, as on a phone)
+  const realStart = Date.now();
+  win.performance.now = () => Date.now() - realStart;
   const orient = (alpha, beta, gamma) => win.dispatchEvent(new win.DeviceOrientationEvent('deviceorientation', { alpha, beta, gamma }));
   const mxNow = () => parseFloat(viewerCard().style.getPropertyValue('--mx'));
   const myNow = () => parseFloat(viewerCard().style.getPropertyValue('--my'));
@@ -106,8 +109,8 @@ try {
   for (let b = 79; b >= 72; b--) { orient(0, b, 8); await wait(16); } // top tipped away
   await wait(300);
   check('top tipped away → up (and not sideways)', myNow() < 30 && Math.abs(mxNow() - 50) < 10, `${mxNow()} / ${myNow()}`);
-  for (let i = 0; i < 250; i++) { orient(0, 72, 8); await wait(16); }
-  await wait(1500);
+  await wait(5000); // …and no more readings come (some phones only send them on a change)
+  check('even when the readings stop, it settles back to straight', Math.abs(mxNow() - 50) < 6 && Math.abs(myNow() - 50) < 6, `${mxNow()} / ${myNow()}`);
 
   // Tilt with the mouse (computers)
   doc.querySelector('.viewer__stage').dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: r.right - 5, clientY: r.top + 5 }));

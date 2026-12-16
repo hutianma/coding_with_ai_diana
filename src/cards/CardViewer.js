@@ -203,9 +203,19 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
   // a turn around the screen's axes. (Only if there's none: from the motion sensor.)
   const SETTLE_SECONDS = 1.6; // how slowly it drifts back to straight
   const TURN_GAIN = 1.3; // how much the card turns for each degree the phone turns
-  let lastTurn = null; // the last orientation reading: { m: its matrix, t: when }
+  let lastTurn = null; // the last orientation reading: { m: its matrix, alpha }
   let turned = { x: 0, y: 0 }; // how far the phone has turned lately (degrees, fading)
-  let tiltFromOrientation = false;
+  let orientationAt = -Infinity; // when the last orientation reading came (performance.now)
+  // (the motion sensor steers it only while the orientation sensor isn't sending readings)
+  const orientationLive = () => performance.now() - orientationAt < 500;
+  const tiltTarget = () => ({ x: clamp((turned.y * TURN_GAIN) / MAX_TILT), y: clamp((turned.x * TURN_GAIN) / MAX_TILT) });
+  // The screen turning (portrait ↔ landscape) changes which way is which: start again
+  const onScreenTurn = () => {
+    lastTurn = null;
+    turned = { x: 0, y: 0 };
+  };
+  screen.orientation?.addEventListener('change', onScreenTurn);
+  addEventListener('orientationchange', onScreenTurn);
   const RECENTER_SECONDS = 0.8; // how quickly the resting position catches up (about 2 s to settle)
   // How far to move towards the new position, for a reading `ms` after the last one
   // (by time, so phones that send readings faster or slower feel the same)
@@ -220,29 +230,29 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
       sendGravity(clamp(Math.sin(event.gamma * rad)), clamp(Math.sin(event.beta * rad)));
     }
     if (usingMouse) return;
-    const m = orientationMatrix(event.alpha ?? 0, event.beta, event.gamma);
-    const t = event.timeStamp;
+    // (no compass direction in this reading: keep the last one, so it isn't a sudden turn)
+    const alpha = event.alpha ?? lastTurn?.alpha ?? 0;
+    const m = orientationMatrix(alpha, event.beta, event.gamma);
     if (lastTurn) {
       const d = turnBetween(lastTurn.m, m);
-      // (a jump this big between two readings isn't a turn of the hand: e.g. the screen rotated)
+      // (a jump this big between two readings isn't a turn of the hand: a glitchy reading)
       if (Math.abs(d.x) < 25 && Math.abs(d.y) < 25) {
         turned.x += d.x;
         turned.y += d.y;
       }
-      const keep = Math.exp(-Math.min(Math.max(t - lastTurn.t, 0), 200) / 1000 / SETTLE_SECONDS);
-      turned.x *= keep;
-      turned.y *= keep;
     }
-    lastTurn = { m, t };
-    tiltFromOrientation = true;
-    // Right side away: the card turns that way too (x > 0); top away: y < 0
-    target = { x: clamp((turned.y * TURN_GAIN) / MAX_TILT), y: clamp((turned.x * TURN_GAIN) / MAX_TILT) };
+    lastTurn = { m, alpha };
+    orientationAt = performance.now();
+    // Right side away: the card turns that way too (x > 0); top away: y < 0.
+    // (It fades back to straight in step(), by time, even if readings stop coming.)
+    target = tiltTarget();
     startLoop();
   }
 
   let lastMotionAt = 0;
   function tiltFromGravity(event) {
-    if (usingMouse || tiltFromOrientation) return; // (a mouse, or the smoother sensor, is steering it)
+    // (a mouse, or the smoother sensor, is steering it, or its last turn is still fading)
+    if (usingMouse || orientationLive() || turned.x || turned.y) return;
     const reading = deviceGravity(event.accelerationIncludingGravity);
     if (!reading) return;
     // While the phone is being shaken, the reading isn't just gravity: don't let the
@@ -322,15 +332,27 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
     frame = requestAnimationFrame(step);
   }
 
+  let lastStep = null;
   function step() {
     frame = 0;
+    // The phone's turn fades away by time: the card drifts back to straight when you keep still
+    const now = performance.now();
+    if (!usingMouse && (turned.x || turned.y)) {
+      const keep = Math.exp(-Math.min(Math.max(now - (lastStep ?? now), 0), 200) / 1000 / SETTLE_SECONDS);
+      turned.x *= keep;
+      turned.y *= keep;
+      if (Math.abs(turned.x) + Math.abs(turned.y) < 0.05) turned = { x: 0, y: 0 };
+      target = tiltTarget();
+    }
+    lastStep = now;
     // (phone sensor readings are already smooth: follow them closely; a mouse more softly)
     const ease = usingMouse ? 0.15 : 0.3;
     tilt.x += (target.x - tilt.x) * ease;
     tilt.y += (target.y - tilt.y) * ease;
     if (usingMouse) onGravity?.(tilt.x * 0.8, 1); // a computer: down is down, nudged by the mouse
     draw();
-    if (Math.abs(target.x - tilt.x) > 0.002 || Math.abs(target.y - tilt.y) > 0.002) startLoop();
+    if (Math.abs(target.x - tilt.x) > 0.002 || Math.abs(target.y - tilt.y) > 0.002 || turned.x || turned.y) startLoop();
+    else lastStep = null; // (resting: the next frame starts fresh)
   }
 
   function draw() {
@@ -361,6 +383,8 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
     cancelAnimationFrame(frame);
     onClose?.();
     removeEventListener('deviceorientation', onOrientation);
+    screen.orientation?.removeEventListener('change', onScreenTurn);
+    removeEventListener('orientationchange', onScreenTurn);
     removeEventListener('devicemotion', onMotion);
     let done = false;
     const finish = () => {
