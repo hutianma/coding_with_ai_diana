@@ -63,6 +63,7 @@ try {
     && createPiece({ kind: 'card', cardId: 'gone', x: 0.5, y: 0.5, scale: 1, rotation: 0 }, things) === null);
   check('empty text is not shown', !canShow({ kind: 'text', text: '  ' }));
   const text = createPiece({ id: 't', kind: 'text', text: '<b>hi</b>', x: 0.5, y: 0.5, scale: 1.5, rotation: 0 });
+  check('a text written before you could choose stays centered, with a normal pen', text.querySelector('.piece__text').style.textAlign === 'center' && text.querySelector('.piece__text').classList.contains('piece__text--normal'));
   check('text is plain text and sized with --scale', text.textContent === '<b>hi</b>' && !text.querySelector('b') && text.style.getPropertyValue('--scale') === '1.5' && !text.style.width);
   const tape = createPiece({ id: 'w', kind: 'tape', pattern: 'dots', x: 0.5, y: 0.5, scale: 2, rotation: 0 });
   check('washi tape is wider than a sticker and grows with its scale', !!tape.querySelector('.tape--dots') && tape.style.width === '92%', tape.style.width);
@@ -130,6 +131,27 @@ try {
   box.value = 'Concert day!! ♡'; box.dispatchEvent(new win.Event('input'));
   doc.querySelector('dialog.journal-editor input[name="font"][value="handwritten"]').click();
   check('with a text selected, typing and fonts change it', textPiece().textContent === 'Concert day!! ♡' && /Noteworthy/.test(textPiece().querySelector('.piece__text').style.fontFamily) && pieces().length === 5);
+  const textEl = () => textPiece().querySelector('.piece__text');
+  check('a new text lines up on the left, written with a pen', textEl().style.textAlign === 'left' && textEl().classList.contains('piece__text--normal')
+    && doc.querySelector('dialog.journal-editor input[name="text-align"][value="left"]').checked && doc.querySelector('dialog.journal-editor input[name="pen"][value="normal"]').checked);
+  doc.querySelector('dialog.journal-editor input[name="text-align"][value="right"]').click();
+  doc.querySelector('dialog.journal-editor input[name="pen"][value="crayon"]').click();
+  check('…lining it up and the pen (crayon) change it', textEl().style.textAlign === 'right' && textEl().classList.contains('piece__text--crayon')
+    && /^url\(/.test(doc.documentElement.style.getPropertyValue('--pen-crayon')));
+  doc.querySelector('dialog.journal-editor input[name="pen"][value="pencil"]').click();
+  check('…or a colored pencil', textEl().classList.contains('piece__text--pencil'));
+  // A long sentence goes onto more lines and stays on the paper, even made big
+  box.value = 'This is a really long sentence that should never run off the edge of the paper!!';
+  box.dispatchEvent(new win.Event('input'));
+  for (let i = 0; i < 8; i++) doc.querySelector('.journal-editor .sticker-tools [data-tool="bigger"]').click();
+  const paperBox = doc.querySelector('.journal-editor__preview .journal-surface').getBoundingClientRect();
+  const longBox = textPiece().getBoundingClientRect();
+  const lineHeight = parseFloat(win.getComputedStyle(textEl()).lineHeight);
+  check('a long text wraps and stays on the paper (even made big)', longBox.height > lineHeight * 1.8
+    && longBox.left >= paperBox.left - 1 && longBox.right <= paperBox.right + 1 && longBox.top >= paperBox.top - 1 && longBox.bottom <= paperBox.bottom + 1,
+    JSON.stringify({ longBox, paperBox }));
+  for (let i = 0; i < 8; i++) doc.querySelector('.journal-editor .sticker-tools [data-tool="smaller"]').click();
+  box.value = 'Concert day!! ♡'; box.dispatchEvent(new win.Event('input'));
 
   // Selecting another thing, then the text again, fills the box with that text
   const layer = doc.querySelector('.journal-editor__preview .sticker-layer');
