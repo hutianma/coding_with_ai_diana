@@ -430,9 +430,13 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     // Where its front is and ends up (turned, before flying), and where it needs to go
     const front = () => copy.querySelector('.shelf__cover').getBoundingClientRect();
     // Where everything on its front is, as parts of the front (to check it's drawn the same big)
+    // (only things with a size, as it is first measured, turned to face you: a hidden one has
+    // none, wherever it is)
+    let shown = null;
     const layout = () => {
       const f = front();
-      return [...copy.querySelectorAll('.shelf__cover *')].map((el) => {
+      shown ??= [...copy.querySelectorAll('.shelf__cover *')].filter((el) => el.getClientRects().length && el.getBoundingClientRect().width > 0);
+      return shown.map((el) => {
         const r = el.getBoundingClientRect();
         return [(r.left - f.left) / f.width, (r.top - f.top) / f.height, r.width / f.width, r.height / f.height];
       });
@@ -476,7 +480,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     const big = front();
     const near = (a, b) => Math.abs(a - b) < 4;
     const right = near(big.left + big.width / 2, toX) && near(big.top + big.height / 2, toY) && near(big.height, to.height)
-      && layout().every((box, i) => box.every((v, j) => !(Math.abs(v - layoutAt[i][j]) > 0.03)));
+      && layout().every((box, i) => box.every((v, j) => !(Math.abs(v - layoutAt[i][j]) > 0.05)));
     if (!right) place(1);
     // Where it starts: just where it is on the shelf (measured, so nothing jumps)
     let away = { x: at.left + at.width / 2 - toX, y: at.top + at.height / 2 - toY };
