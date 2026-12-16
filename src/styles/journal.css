@@ -157,7 +157,18 @@
 }
 
 /* Text: sized with the page, and with --scale (pinch / the − + buttons) */
+/* A text: as wide as its longest line, but never wider than the page (less a margin), so a
+   long sentence goes onto the next line instead of off the paper. (The editor also keeps it
+   from being dragged off an edge: StickerLayer.) A text from before this stays one line, as it
+   was, until it's next edited. */
 .piece--text { white-space: pre; }
+
+.piece--wrap {
+  width: max-content;
+  max-width: 90cqi;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 .piece__text {
   display: block;
@@ -167,6 +178,25 @@
   font-weight: 700;
   line-height: 1.15;
   text-align: center;
+}
+
+/* Crayon and colored pencil: the letters with a see-through pattern over them (pens.js), so
+   the paper shows through. Sized by the letters, so it looks the same big or small. */
+.piece__text--crayon {
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  -webkit-mask-image: var(--pen-crayon, none);
+  mask-image: var(--pen-crayon, none);
+  -webkit-mask-size: 2.6em 2.6em;
+  mask-size: 2.6em 2.6em;
+}
+
+.piece__text--pencil {
+  font-weight: 600;
+  -webkit-mask-image: var(--pen-pencil, none);
+  mask-image: var(--pen-pencil, none);
+  -webkit-mask-size: 1.8em 1.8em;
+  mask-size: 1.8em 1.8em;
 }
 
 /* ---------- The ✎ button on a journal page in the binder ---------- */

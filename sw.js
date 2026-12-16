@@ -54,6 +54,7 @@ const FILES = [
   'src/decor/ephemera.js',
   'src/decor/noiseBitmaps.js',
   'src/decor/patterns.js',
+  'src/decor/pens.js',
   'src/decor/stickerPalette.js',
   'src/decor/stickers.js',
   'src/decor/theme.js',

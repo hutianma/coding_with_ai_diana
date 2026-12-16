@@ -59,12 +59,54 @@ export function createStickerLayer(surface, stickers, { render = createSticker, 
     if (changed) onSelect?.(byId(id) ?? null);
   }
 
-  function update(sticker) {
+  // resized: the size was changed on purpose (pinch, wheel, − / +), so that's the size wanted
+  function update(sticker, { resized = false } = {}) {
     sticker.scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, sticker.scale));
+    if (resized) wanted.set(sticker.id, sticker.scale);
     sticker.x = Math.min(1, Math.max(0, sticker.x));
     sticker.y = Math.min(1, Math.max(0, sticker.y));
     const el = layer.querySelector(`[data-sticker-id="${sticker.id}"]`);
     if (el) placeSticker(el, sticker);
+    keepInside(el, sticker);
+  }
+
+  // A text stays on the paper: not bigger than the page, and not pushed past an edge (it's
+  // moved back in). Measured, as how big a text is depends on its words, font and size.
+  // Made smaller only for now: the size you chose is remembered (wanted), so when it fits
+  // again (fewer words, turned back straight) it grows back.
+  const wanted = new Map(); // sticker id → the size chosen
+  function keepInside(el, sticker) {
+    if (!el || el.dataset.width !== 'auto') return;
+    const W = surface.clientWidth;
+    const H = surface.clientHeight;
+    if (!W || !H) return; // (not on screen yet)
+    if (!wanted.has(sticker.id)) wanted.set(sticker.id, sticker.scale);
+    if (sticker.scale !== wanted.get(sticker.id)) {
+      sticker.scale = wanted.get(sticker.id);
+      placeSticker(el, sticker);
+    }
+    const turn = (sticker.rotation * Math.PI) / 180;
+    const [cos, sin] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))];
+    const half = () => {
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      return [(w * cos + h * sin) / 2, (w * sin + h * cos) / 2];
+    };
+    let [hw, hh] = half();
+    const fits = Math.min(W / (2 * hw), H / (2 * hh));
+    if (fits < 1) {
+      sticker.scale = Math.max(MIN_SCALE, sticker.scale * fits * 0.98);
+      placeSticker(el, sticker);
+      [hw, hh] = half();
+    }
+    const within = (v, h, size) => (2 * h >= size ? 0.5 : Math.min(1 - h / size, Math.max(h / size, v)));
+    sticker.x = within(sticker.x, hw, W);
+    sticker.y = within(sticker.y, hh, H);
+    placeSticker(el, sticker);
+    // A font still on its way (e.g. a Chinese one) can make it bigger: measure again then
+    if (document.fonts?.status === 'loading') {
+      document.fonts.ready.then(() => { if (el.isConnected) keepInside(el, sticker); });
+    }
   }
 
   // ---------- Fingers and mouse ----------
@@ -108,7 +150,7 @@ export function createStickerLayer(surface, stickers, { render = createSticker, 
       }
     }
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    update(grabbed);
+    update(grabbed, { resized: pointers.size === 2 });
   });
 
   const release = (event) => {
@@ -124,7 +166,7 @@ export function createStickerLayer(surface, stickers, { render = createSticker, 
     if (!sticker || !event.target.closest('.sticker')) return;
     event.preventDefault();
     sticker.scale *= Math.exp(-event.deltaY * 0.002);
-    update(sticker);
+    update(sticker, { resized: true });
   }, { passive: false });
 
   // ---------- Buttons (and keyboard) ----------
@@ -143,7 +185,7 @@ export function createStickerLayer(surface, stickers, { render = createSticker, 
       draw({ focus: true });
       return;
     }
-    update(sticker);
+    update(sticker, { resized: tool === 'smaller' || tool === 'bigger' });
   });
 
   layer.addEventListener('focusin', (event) => {
@@ -194,11 +236,12 @@ export function createStickerLayer(surface, stickers, { render = createSticker, 
         ...(kind === 'image' ? { image: value } : kind === 'builtin' ? { name: value } : value),
         ...where,
         scale: 1,
-        rotation: Math.round((Math.random() - 0.5) * 24),
+        rotation: Math.round((Math.random() - 0.5) * (kind === 'text' ? 8 : 24)), // (words: only a little, to stay easy to read)
       };
       stickers.push(sticker);
       draw();
       select(sticker.id);
+      update(sticker); // (a long text: kept on the page)
       return sticker;
     },
 
@@ -209,11 +252,19 @@ export function createStickerLayer(surface, stickers, { render = createSticker, 
       draw();
     },
 
+    // Keep every text on the paper (e.g. when the editor opens: older texts weren't)
+    fitAll() {
+      for (const sticker of stickers) keepInside(layer.querySelector(`[data-sticker-id="${sticker.id}"]`), sticker);
+    },
+
     // Draw one sticker again after its look changed (e.g. a text was edited)
     redraw(sticker) {
       const old = layer.querySelector(`[data-sticker-id="${sticker.id}"]`);
       const el = makeEl(sticker);
-      if (old && el) old.replaceWith(el);
+      if (old && el) {
+        old.replaceWith(el);
+        keepInside(el, sticker); // (a text that got longer: kept on the page)
+      }
     },
   };
 }

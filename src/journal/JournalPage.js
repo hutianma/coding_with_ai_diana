@@ -7,7 +7,8 @@
 //   { kind: 'card', cardId } / { kind: 'merch', merchId }  one of your things (a merch item
 //                                                          is a badge, polaroid or card sleeve)
 //   { kind: 'tape', pattern }                              a strip of washi tape
-//   { kind: 'text', text, font, color }
+//   { kind: 'text', text, font, color, align, pen }        align: 'left' | 'center' | 'right'
+//                                                          (older texts: centered); pen: pens.js
 import { createSticker, placeSticker } from '../decor/stickers.js';
 import { createCard, cardName } from '../cards/Card.js';
 import { createBadge, badgeName } from '../merch/Badge.js';
@@ -15,6 +16,7 @@ import { createPolaroid, polaroidName, polaroidRatio } from '../merch/Polaroid.j
 import { createCardSleeve, sleeveName, sleeveRatio, sleeveWidthPerCard } from '../merch/CardSleeve.js';
 import { fontCss, FONTS } from '../binder/CoverDesign.js';
 import { makeId } from '../storage/ids.js';
+import { penOf, preparePens } from '../decor/pens.js';
 
 export const PAPERS = [
   { value: 'plain', name: 'Plain' },
@@ -46,6 +48,14 @@ export const TEXT_COLORS = [
 ];
 
 export const TEXT_MAX = 80;
+
+export const TEXT_ALIGNS = [
+  { value: 'left', name: 'Left', icon: '⇤' },
+  { value: 'center', name: 'Center', icon: '↔' },
+  { value: 'right', name: 'Right', icon: '⇥' },
+];
+// (texts written before you could choose were centered)
+export const alignOf = (item) => (TEXT_ALIGNS.some((a) => a.value === item.align) ? item.align : 'center');
 
 // How wide things are at scale 1, as a fraction of the page's width
 const WIDTH = { card: 0.34, badge: 0.3, polaroid: 0.36, polaroidWide: 0.62, tape: 0.46 };
@@ -112,11 +122,16 @@ export function createPiece(item, things = {}) {
     el.dataset.name = `${tape.name} washi tape`;
   } else if (item.kind === 'text') {
     const text = document.createElement('span');
-    text.className = 'piece__text';
+    const pen = penOf(item);
+    if (pen !== 'normal') preparePens();
+    text.className = `piece__text piece__text--${pen}`;
     text.textContent = item.text; // plain text, never HTML
+    text.style.textAlign = alignOf(item);
     text.style.fontFamily = fontCss(item.font ?? FONTS[0].value);
     text.style.color = item.color ?? TEXT_COLORS[0].value;
     el.append(text);
+    // (one written before texts wrapped stays one line, as it was, till it's next edited)
+    el.classList.toggle('piece--wrap', 'align' in item);
     el.dataset.width = 'auto';
     el.dataset.name = `Text “${item.text}”`;
   }

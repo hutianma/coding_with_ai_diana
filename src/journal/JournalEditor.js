@@ -1,7 +1,8 @@
 // Decorate a journal page: choose the paper, then add your cards, badges, polaroids,
 // stickers, washi tape and text, and move, resize and turn them on the page.
 // A live preview at the top; Save keeps it, Cancel doesn't.
-import { createJournalSurface, createPiece, canShow, paperOf, PAPERS, TAPES, TEXT_COLORS, TEXT_MAX } from './JournalPage.js';
+import { createJournalSurface, createPiece, canShow, paperOf, alignOf, PAPERS, TAPES, TEXT_COLORS, TEXT_MAX, TEXT_ALIGNS } from './JournalPage.js';
+import { PENS, penOf } from '../decor/pens.js';
 import { createStickerLayer } from '../decor/StickerLayer.js';
 import { createStickerPalette } from '../decor/stickerPalette.js';
 import { addEditorTabs } from '../decor/editorTabs.js';
@@ -25,13 +26,15 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   const draft = {
     ...page,
     paper: paperOf(page),
-    items: page.items.filter((item) => canShow(item, things)).map((item) => ({ ...item })),
+    // (a text from before you could line it up was centered: it's that, and now wraps)
+    items: page.items.filter((item) => canShow(item, things))
+      .map((item) => (item.kind === 'text' ? { align: alignOf(item), ...item } : { ...item })),
   };
   const keptAside = page.items.filter((item) => !canShow(item, things) && (item.kind === 'card' || item.kind === 'merch'));
   const startImages = new Set(stickerImages(page.items));
   const cardList = Object.values(cards).filter((c) => c.front).sort((a, b) => a.createdAt - b.createdAt);
   const merchList = Object.values(merch).filter((m) => m.image || m.kind === 'sleeve').sort((a, b) => a.createdAt - b.createdAt);
-  const textStyle = { font: FONTS[0].value, color: TEXT_COLORS[0].value };
+  const textStyle = { font: FONTS[0].value, color: TEXT_COLORS[0].value, align: 'left', pen: 'normal' };
 
   const dialog = document.createElement('dialog');
   dialog.className = 'workshop cover-editor journal-editor';
@@ -86,6 +89,14 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
             <div class="patterns fonts">
               ${FONTS.map((f) => `
                 <label class="pattern"><input type="radio" name="font" value="${f.value}"><span style="font-family:${f.css.replace(/"/g, '&quot;')}">${f.name}</span></label>`).join('')}
+            </div>
+            <div class="patterns journal-editor__aligns" role="radiogroup" aria-label="Line up the text">
+              ${TEXT_ALIGNS.map((a) => `
+                <label class="pattern"><input type="radio" name="text-align" value="${a.value}"><span><span aria-hidden="true">${a.icon}</span> ${a.name}</span></label>`).join('')}
+            </div>
+            <div class="patterns journal-editor__pens" role="radiogroup" aria-label="Write with">
+              ${PENS.map((p) => `
+                <label class="pattern"><input type="radio" name="pen" value="${p.value}"><span>${p.name}</span></label>`).join('')}
             </div>
             <div class="swatches">
               ${TEXT_COLORS.map((c) => `
@@ -152,8 +163,9 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
       draft.paper = value;
       drawPaper();
     }
-    if (name === 'font' || name === 'text-color') {
-      textStyle[name === 'font' ? 'font' : 'color'] = value;
+    const styleKey = { font: 'font', 'text-color': 'color', 'text-align': 'align', pen: 'pen' }[name];
+    if (styleKey) {
+      textStyle[styleKey] = value;
       const selected = layer.selected;
       if (selected?.kind === 'text') {
         Object.assign(selected, textStyle);
@@ -224,6 +236,8 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
       textInput.value = item.text;
       textStyle.font = item.font ?? FONTS[0].value;
       textStyle.color = item.color ?? TEXT_COLORS[0].value;
+      textStyle.align = alignOf(item);
+      textStyle.pen = penOf(item);
     } else if (textWasSelected) {
       textInput.value = ''; // ready for a new text (not a copy of the one you just left)
     }
@@ -237,6 +251,8 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
     const color = dialog.querySelector(`input[name="text-color"][value="${textStyle.color}"]`);
     if (font) font.checked = true;
     if (color) color.checked = true;
+    dialog.querySelector(`input[name="text-align"][value="${textStyle.align}"]`).checked = true;
+    dialog.querySelector(`input[name="pen"][value="${textStyle.pen}"]`).checked = true;
   }
   checkTextStyle();
 
@@ -324,5 +340,6 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
 
   document.body.append(dialog);
   dialog.showModal();
+  layer.fitAll(); // (texts saved before they were kept on the paper)
   return dialog;
 }
