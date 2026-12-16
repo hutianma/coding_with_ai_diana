@@ -551,3 +551,11 @@
   .gacha-open__half,
   .paper-ball { animation: none !important; }
 }
+
+/* In the editor: just the machine, on a soft floor (no lined page or frame behind it) */
+.box-editor--gacha .cover-editor__preview {
+  overflow: visible;
+  border-radius: 0;
+  box-shadow: none;
+  background: radial-gradient(ellipse 60% 6% at 50% 99%, rgba(0, 0, 0, 0.18), transparent 70%);
+}

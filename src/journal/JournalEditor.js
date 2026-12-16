@@ -15,8 +15,10 @@ import { createCardSleeve, sleeveName } from '../merch/CardSleeve.js';
 // onSave(page) must save it (and may throw if saving fails).
 // onDelete(): delete the page (only offered for a page that's already in the binder).
 // box: it's the bottom of a box (no paper to choose: it's crinkle paper), or a letter in one.
+// box 'machine': the inside of a gacha machine (only cards and merch: each is a capsule).
 export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false, onSave, onDelete = null, box = null }) {
   const things = { cards, merch };
+  const bottom = box === 'bottom' || box === 'machine'; // (no paper to choose)
   // Work on a copy; nothing changes until Save. Things whose card / badge / polaroid can't
   // be found (e.g. they didn't load this time) are kept aside and saved again unchanged:
   // deleting a card or badge already takes it off every page.
@@ -36,7 +38,7 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   dialog.setAttribute('aria-labelledby', 'journal-editor-title');
   dialog.innerHTML = `
     <header class="workshop__header">
-      <h2 id="journal-editor-title" class="workshop__title">${{ bottom: 'Fill the box', letter: isNew ? 'New letter' : 'Edit letter' }[box] ?? (isNew ? 'New journal page' : 'Edit journal page')}</h2>
+      <h2 id="journal-editor-title" class="workshop__title">${{ bottom: 'Fill the box', machine: 'Fill the gacha machine', letter: isNew ? 'New letter' : 'Edit letter' }[box] ?? (isNew ? 'New journal page' : 'Edit journal page')}</h2>
       <button class="workshop__close" type="button" aria-label="Close">✕</button>
     </header>
     <div class="cover-editor__body">
@@ -45,7 +47,7 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
         <div class="cover-editor__sticker-tools"></div>
       </div>
       <div class="cover-editor__controls">
-        ${box === 'bottom' ? '' : `<section class="cover-editor__panel" data-tab="Paper">
+        ${bottom ? '' : `<section class="cover-editor__panel" data-tab="Paper">
           <fieldset class="patterns">
             <legend>Paper</legend>
             ${PAPERS.filter((p) => !p.hidden).map((p) => `
@@ -100,7 +102,7 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
     <footer class="workshop__footer">
       ${onDelete ? `<button class="workshop__secondary journal-editor__delete" type="button">${box === 'letter' ? 'Delete letter' : 'Delete page'}</button>` : ''}
       <button class="workshop__secondary journal-editor__cancel" type="button">Cancel</button>
-      <button class="workshop__primary" type="button">${{ bottom: 'Save box', letter: 'Save letter' }[box] ?? 'Save page'}</button>
+      <button class="workshop__primary" type="button">${{ bottom: 'Save box', machine: 'Save machine', letter: 'Save letter' }[box] ?? 'Save page'}</button>
     </footer>
   `;
   const $ = (sel) => dialog.querySelector(sel);
@@ -108,9 +110,16 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   const errorEl = $('.workshop__error');
   const textInput = $('textarea[name="text"]');
   let busy = false;
+  // A gacha machine holds only cards and merch: no stickers or text to add (kept out of sight)
+  if (box === 'machine') {
+    const unused = document.createElement('div');
+    unused.hidden = true;
+    unused.append(...dialog.querySelectorAll('[data-tab="Stickers"], [data-tab="Text"]'));
+    dialog.append(unused);
+  }
   // On phones: the page stays at the top, the settings are tabs (Paper, My stuff, Stickers, Text)
   const tabs = addEditorTabs(dialog, { label: 'Journal page settings' });
-  const TEXT_TAB = box === 'bottom' ? 2 : 3;
+  const TEXT_TAB = bottom ? 2 : 3;
   // A text tapped on the page (not dragged): its settings come into view
   let tapStart = null;
   preview.addEventListener('pointerdown', (event) => { tapStart = { x: event.clientX, y: event.clientY }; }, { capture: true });

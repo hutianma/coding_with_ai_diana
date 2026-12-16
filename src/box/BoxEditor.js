@@ -23,7 +23,7 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
   const startImages = new Set(stickerImages(start.stickers));
 
   const dialog = document.createElement('dialog');
-  dialog.className = 'workshop cover-editor box-editor';
+  dialog.className = gacha ? 'workshop cover-editor box-editor box-editor--gacha' : 'workshop cover-editor box-editor';
   dialog.setAttribute('aria-labelledby', 'box-editor-title');
   dialog.innerHTML = `
     <header class="workshop__header">

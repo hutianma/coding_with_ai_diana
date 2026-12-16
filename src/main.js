@@ -472,11 +472,12 @@ async function start() {
     });
   }
 
-  // Put things in the box and move them around (the bottom of the box is a journal page)
+  // Put things in the box and move them around (the bottom of the box is a journal page;
+  // in a gacha machine, each thing on it is a capsule)
   function arrangeBox() {
     openJournalEditor({
       page: floorToShow(binder),
-      box: 'bottom',
+      box: isGacha(binder) ? 'machine' : 'bottom',
       cards,
       merch,
       onSave: async (page) => {
