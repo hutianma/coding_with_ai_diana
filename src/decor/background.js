@@ -1,4 +1,5 @@
-// Your own background behind the shelf (in the Daily theme): a color (or your photo), a
+// Your own background behind the shelf (in the Daily theme): a color (one of these, any color
+// from the color wheel, or your photo), a
 // pattern over it, and whether the earphone cord and the twinkling stars are there.
 // Set as CSS variables and data-shelf-* on <html>; themes.css draws it.
 // Kept on this device: the choices with the small settings, your photo in the database.
@@ -7,6 +8,7 @@ import { imageUrl, releaseImage } from '../cards/imageUrls.js';
 import { loadImage, unloadImage, shrinkSource } from '../workshop/imageTools.js';
 import { pickPhotos } from '../workshop/pickPhotos.js';
 import { PATTERNS, patternLayers, patternBackground } from './patterns.js';
+import { isHex, isLight, mixColor, colorWheel, showColor, onColorWheel } from './colorWheel.js';
 
 // Each color: its top and bottom (a soft fade) in light and in dark mode, and the color the
 // pattern is drawn in. lightText: dark enough that the shelf's words turn light.
@@ -36,7 +38,23 @@ function mix(a, b) {
   return `#${[0, 1, 2].map((i) => Math.round((part(a, i) + part(b, i)) / 2).toString(16).padStart(2, '0')).join('')}`;
 }
 
-const colorOf = (value) => BACKGROUND_COLORS.find((c) => c.value === value) ?? BACKGROUND_COLORS[0];
+// A color from the color wheel (#rrggbb), made into one like those above: a soft fade into
+// it (light mode), a very dark version of it (dark mode), the pattern in a darker shade
+function wheelColor(hex) {
+  const light = isLight(mixColor(hex, '#ffffff', 0.15));
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(mixColor(hex, '#000000', 0.45).slice(i, i + 2), 16));
+  return {
+    value: hex,
+    label: 'Your color',
+    light: [mixColor(hex, '#ffffff', 0.3), hex],
+    dark: [mixColor(hex, '#000000', 0.85), mixColor(hex, '#000000', 0.72)],
+    ink: light ? `rgba(${r}, ${g}, ${b}, 0.18)` : 'rgba(255, 255, 255, 0.12)',
+    lightText: !light && !isLight(mixColor(hex, '#ffffff', 0.5)),
+  };
+}
+
+const colorOf = (value) => BACKGROUND_COLORS.find((c) => c.value === value)
+  ?? (isHex(value) ? wheelColor(value.toLowerCase()) : BACKGROUND_COLORS[0]);
 
 // Show these choices (and this photo, or none) behind the shelf
 export function showBackground(choice, photo) {
@@ -124,6 +142,7 @@ export async function openBackgroundEditor({ onSave = () => {} } = {}) {
     <p class="background-editor__label" id="bg-color">Color</p>
     <div class="background-editor__row" role="group" aria-labelledby="bg-color">
       ${BACKGROUND_COLORS.map((c) => `<button type="button" class="background-editor__swatch" data-color="${c.value}" aria-label="${c.label}" style="background:${swatch(c)}"></button>`).join('')}
+      ${colorWheel('bg-color')}
       <button type="button" class="background-editor__swatch background-editor__photo" data-photo aria-label="Your photo">📷</button>
     </div>
     <p class="background-editor__label" id="bg-pattern">Pattern</p>
@@ -147,6 +166,7 @@ export async function openBackgroundEditor({ onSave = () => {} } = {}) {
   const refresh = () => {
     showBackground(draft, photo);
     for (const b of dialog.querySelectorAll('[data-color]')) b.setAttribute('aria-pressed', String(!photo && b.dataset.color === draft.color));
+    showColor(dialog, 'bg-color', !photo && isHex(draft.color) ? draft.color : null);
     photoButton.setAttribute('aria-pressed', String(!!photo));
     photoButton.style.backgroundImage = photo ? `url("${imageUrl(photo)}")` : '';
     photoButton.textContent = photo ? '' : '📷';
@@ -193,7 +213,14 @@ export async function openBackgroundEditor({ onSave = () => {} } = {}) {
     if (dialog.open) refresh();
   });
   dialog.addEventListener('change', (event) => {
+    if (event.target.type !== 'checkbox') return;
     draft[event.target.name] = event.target.checked;
+    refresh();
+  });
+  onColorWheel(dialog, 'bg-color', (color) => {
+    choices += 1;
+    draft.color = color;
+    photo = null; // a color instead of your photo
     refresh();
   });
 
