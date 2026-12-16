@@ -120,7 +120,8 @@ export async function snapshot(binder, cards, merch, folder) {
     if (Array.isArray(value)) return Promise.all(value.map(swap));
     if (value && typeof value === 'object') {
       const out = {};
-      for (const [k, v] of Object.entries(value)) if (v !== undefined) out[k] = await swap(v);
+      // (a CD track's sound stays on each phone: it isn't shared, cd/sound.js)
+      for (const [k, v] of Object.entries(value)) if (v !== undefined && k !== 'sound') out[k] = await swap(v);
       return out;
     }
     return value;
