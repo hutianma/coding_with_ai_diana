@@ -11,7 +11,7 @@
   background:
     radial-gradient(circle at 34% 24%, rgba(255, 255, 255, 0.95) 0 5%, rgba(255, 255, 255, 0.4) 11%, transparent 24%),
     radial-gradient(circle at 50% 46%, transparent 52%, rgba(40, 20, 40, 0.22) 74%),
-    linear-gradient(180deg, var(--c) 0 48.5%, color-mix(in srgb, var(--c) 70%, #000) 48.5% 51.5%, color-mix(in srgb, var(--c) 22%, #fff) 51.5%);
+    linear-gradient(180deg, var(--c) 0 48.5%, color-mix(in srgb, var(--c) 60%, #8a8088) 48.5% 51.5%, color-mix(in srgb, var(--c) 22%, #fff) 51.5%);
   box-shadow: 0 0.06em 0.12em rgba(40, 20, 40, 0.25);
 }
 
@@ -391,7 +391,7 @@
   background:
     radial-gradient(circle at 34% 40%, rgba(255, 255, 255, 0.95) 0 6%, rgba(255, 255, 255, 0.4) 13%, transparent 28%),
     radial-gradient(ellipse 50% 100% at 50% 100%, transparent 58%, rgba(40, 20, 40, 0.28) 100%),
-    linear-gradient(180deg, var(--c) 0 92%, color-mix(in srgb, var(--c) 70%, #000) 92%);
+    linear-gradient(180deg, var(--c) 0 92%, color-mix(in srgb, var(--c) 60%, #8a8088) 92%);
   transform-origin: 50% 100%;
 }
 
@@ -424,29 +424,19 @@
 
 .gacha-open__stage.is-open .gacha-open__half { opacity: 0; }
 
-/* A crumpled letter: an off-white paper ball, creased all over */
+/* A crumpled letter: a paper ball (drawn by code, src/decor/crumple.js) */
 .paper-ball {
   position: absolute;
-  inset: 26%;
+  inset: 22%;
   padding: 0;
   border: 0;
-  border-radius: 40% 60% 54% 46% / 56% 42% 58% 44%;
+  background: transparent;
   cursor: pointer;
-  background:
-    conic-gradient(from 200deg at 70% 30%, transparent 0 20deg, rgba(90, 70, 50, 0.12) 20deg 60deg, transparent 60deg 140deg, rgba(255, 255, 255, 0.5) 140deg 180deg, transparent 180deg),
-    conic-gradient(from 60deg at 28% 72%, transparent 0 30deg, rgba(90, 70, 50, 0.1) 30deg 80deg, transparent 80deg 200deg, rgba(255, 255, 255, 0.45) 200deg 240deg, transparent 240deg),
-    linear-gradient(118deg, transparent 38%, rgba(90, 70, 50, 0.13) 39.5%, transparent 42%),
-    linear-gradient(32deg, transparent 56%, rgba(90, 70, 50, 0.12) 57.5%, transparent 60%),
-    linear-gradient(165deg, transparent 26%, rgba(255, 255, 255, 0.85) 28%, transparent 31%),
-    linear-gradient(72deg, transparent 18%, rgba(90, 70, 50, 0.1) 19.5%, transparent 22%),
-    linear-gradient(140deg, transparent 66%, rgba(255, 255, 255, 0.8) 68%, transparent 71%),
-    conic-gradient(from 20deg at 44% 48%, #fffdf8, #e9e2d6, #fffaf2, #ded6ca, #fbf7ef, #e7e0d3, #fffdf8);
-  box-shadow:
-    inset -5cqi -6cqi 9cqi rgba(70, 50, 30, 0.22),
-    inset 4cqi 4cqi 6cqi rgba(255, 255, 255, 0.85),
-    0 4cqi 8cqi rgba(0, 0, 0, 0.3);
+  filter: drop-shadow(0 4cqi 5cqi rgba(0, 0, 0, 0.35));
   animation: ball-pop 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) both;
 }
+
+.paper-ball canvas { display: block; width: 100%; height: 100%; }
 
 .paper-ball:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
 
@@ -459,8 +449,15 @@
 
 @keyframes ball-smooth {
   0% { transform: none; }
-  35% { transform: scale(1.25) rotate(22deg); border-radius: 30%; }
-  100% { transform: scale(2.3) rotate(0deg); border-radius: 3%; opacity: 0; }
+  35% { transform: scale(1.25, 1.15) rotate(22deg); }
+  100% { transform: scale(2.6, 3.2) rotate(0deg); opacity: 0; }
+}
+
+/* The letter that was in it: smoothed out, but creased all over (a picture of creases that
+   letter.js draws, src/decor/crumple.js, set as --crumple) */
+.letter-view--crumpled .letter-view__paper::after {
+  background: var(--crumple, none) 0 0 / 100% 100%;
+  mix-blend-mode: multiply;
 }
 
 .gacha-open__hint {

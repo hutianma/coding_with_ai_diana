@@ -1,9 +1,9 @@
 // Decorate a box: its name (on the shipping label), the cardboard's color, the tape,
 // stickers, and what the bottom inside is lined with. A live preview at the top; Save keeps it, Cancel doesn't.
-// A gacha machine is decorated here too: its name (on the name plate), the stand's color,
-// the capsules' colors and stickers.
+// A gacha machine is decorated here too: its name (on the name plate), the stand's color and
+// stickers.
 import { decorateBox, outsideOf, BOX_COLORS, BOX_TAPES, BOX_FILLS } from './BoxDesign.js';
-import { GACHA_COLORS, GACHA_CAPSULES } from '../gacha/GachaDesign.js';
+import { GACHA_COLORS } from '../gacha/GachaDesign.js';
 import { isGacha } from '../storage/collection.js';
 import { createStickerLayer } from '../decor/StickerLayer.js';
 import { createStickerPalette } from '../decor/stickerPalette.js';
@@ -48,11 +48,6 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
                 <input type="radio" name="color" value="${c.value}">
                 <span class="visually-hidden">${c.name}</span>
               </label>`).join('')}
-          </fieldset>
-          <fieldset class="patterns">
-            <legend>Capsules</legend>
-            ${GACHA_CAPSULES.map((c) => `
-              <label class="pattern"><input type="radio" name="capsules" value="${c.value}"><span>${c.name}</span></label>`).join('')}
           </fieldset>` : `<fieldset class="swatches">
             <legend>Cardboard</legend>
             ${BOX_COLORS.map((c) => `
@@ -116,13 +111,11 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
   check('color', draft.cover.color);
   check('tape', draft.cover.tape);
   check('fill', draft.cover.fill);
-  check('capsules', draft.cover.capsules);
   dialog.addEventListener('change', (event) => {
     const { name, value } = event.target;
     if (name === 'color') draft.cover.color = value;
     if (name === 'tape') draft.cover.tape = value;
     if (name === 'fill') draft.cover.fill = value;
-    if (name === 'capsules') draft.cover.capsules = value;
     drawDesign();
   });
 

@@ -1,8 +1,8 @@
 // The outside of a gacha machine, from the front: a round glass dome full of capsules (one
 // for each card, piece of merch and letter in it), on a colored stand with a name plate, a
 // knob to turn, a coin slot and the chute the capsules come out of. Saved as binder.cover:
-// { kind: 'gacha', color, capsules, stickers } (settings, not a picture), so it can always be
-// edited again. kind: what makes this box a gacha machine. capsules: their colors. All drawn in CSS (gacha.css), our own design.
+// { kind: 'gacha', color, stickers } (settings, not a picture), so it can always be edited
+// again. kind: what makes this box a gacha machine. All drawn in CSS (gacha.css), our own design.
 import { createSticker } from '../decor/stickers.js';
 import { plural } from '../binder/layout.js';
 import { floorOf, lettersOf } from '../storage/collection.js';
@@ -16,23 +16,17 @@ export const GACHA_COLORS = [
   { value: '#e0565b', name: 'Red' },
 ];
 
-// The capsules' colors (each capsule gets one, the same every time)
-export const GACHA_CAPSULES = [
-  { value: 'pastel', name: 'Pastel', colors: ['#ffb3c7', '#a8e6cf', '#ffd59e', '#b5c7ff', '#e0b8ff'] },
-  { value: 'pink', name: 'Pinks', colors: ['#ff9ec0', '#ffc2d6', '#f58fae', '#ffd9e6', '#e98bb0'] },
-  { value: 'mint', name: 'Mint & sky', colors: ['#8fdcc5', '#bdf0e0', '#7fcfe0', '#d3f5ea', '#a8c8f0'] },
-  { value: 'rainbow', name: 'Rainbow', colors: ['#ff6b6b', '#ffb347', '#ffe066', '#6bcb77', '#4d96ff', '#9b5de5'] },
-];
+// The capsules' colors: these eight, mixed (each capsule gets one, the same every time)
+export const CAPSULE_COLORS = ['#9fe3c9', '#a9d3f5', '#ffe07a', '#ffb3c8', '#f7f5f2', '#2e2c31', '#4a2747', '#e2464f'];
 
 export function defaultGachaCover() {
-  return { kind: 'gacha', color: GACHA_COLORS[0].value, capsules: 'pastel', stickers: [] };
+  return { kind: 'gacha', color: GACHA_COLORS[0].value, stickers: [] };
 }
 
 // The machine's outside, filling in anything missing
 export function gachaOf(binder) {
   const cover = { ...defaultGachaCover(), ...(binder.cover ?? {}), kind: 'gacha' };
   if (typeof cover.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(cover.color)) cover.color = GACHA_COLORS[0].value;
-  if (!GACHA_CAPSULES.some((c) => c.value === cover.capsules)) cover.capsules = 'pastel';
   if (!Array.isArray(cover.stickers)) cover.stickers = [];
   return cover;
 }
@@ -48,11 +42,10 @@ export function capsulesOf(binder) {
 }
 
 // The color of a capsule (from its id, so it's always the same)
-export function capsuleColor(id, palette = 'pastel') {
-  const colors = (GACHA_CAPSULES.find((c) => c.value === palette) ?? GACHA_CAPSULES[0]).colors;
+export function capsuleColor(id) {
   let h = 0;
   for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return colors[h % colors.length];
+  return CAPSULE_COLORS[h % CAPSULE_COLORS.length];
 }
 
 // A capsule: the top half colored, the bottom half clear
@@ -96,10 +89,10 @@ function pile(count, d) {
 }
 
 // Fill the dome with these capsules (ids), in their colors
-export function fillDome(pile, ids, palette) {
+export function fillDome(pile, ids) {
   const spots = pileSpots(ids.length);
   pile.replaceChildren(...spots.map((spot, i) => {
-    const capsule = createCapsule(capsuleColor(ids[i], palette));
+    const capsule = createCapsule(capsuleColor(ids[i]));
     capsule.style.left = `${spot.x - spot.d / 2}%`;
     capsule.style.top = `${spot.y - spot.d / 2}%`;
     capsule.style.width = `${spot.d}%`;
@@ -129,7 +122,7 @@ export function decorateGacha(el, binder, { count = null, stickers = true, capsu
   dome.className = 'gacha-face__dome';
   const pile = document.createElement('span');
   pile.className = 'gacha-face__pile';
-  fillDome(pile, all, machine.capsules);
+  fillDome(pile, all);
   const glass = document.createElement('span');
   glass.className = 'gacha-face__glass';
   dome.append(pile, glass);

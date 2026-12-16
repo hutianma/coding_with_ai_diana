@@ -1,6 +1,6 @@
 // Opening a capsule from a gacha machine: it comes up big and its two halves twist apart.
 // A card or a piece of merch inside pops out and grows (the usual viewer). A letter inside
-// is crumpled into a paper ball: tap it and it's smoothed out into the letter.
+// is crumpled into a paper ball: tap it and it's smoothed out into the letter (still creased).
 // Also All capsules: everything in the machine, the opened ones showing what they were.
 // With Reduce Motion nothing twists or flies: each step is just there.
 import { createCapsule, capsuleColor } from './GachaDesign.js';
@@ -10,6 +10,7 @@ import { openLetter } from '../box/letter.js';
 import { createCard } from '../cards/Card.js';
 import { createPiece } from '../journal/JournalPage.js';
 import { plural } from '../binder/layout.js';
+import { paperBall } from '../decor/crumple.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, reducedMotion.matches ? 0 : ms); });
@@ -21,7 +22,7 @@ const whoAdded = (marks, id) => marks?.things?.[id] ?? marks?.pages?.[id] ?? nul
 // when it's closed (if not back to `from`, e.g. because that's gone by then).
 function showInside(capsule, from, { things, marks, onEditLetter, returnFocus = null }) {
   if (capsule.letter) {
-    openLetter(capsule.letter, capsule.index, things, returnFocus ?? from, { onEdit: onEditLetter ? () => onEditLetter(capsule.index) : null });
+    openLetter(capsule.letter, capsule.index, things, returnFocus ?? from, { onEdit: onEditLetter ? () => onEditLetter(capsule.index) : null, crumpled: true });
     return;
   }
   if (returnFocus) {
@@ -106,6 +107,7 @@ export function openCapsule(capsule, { color, from = null, returnFocus = null, t
     ball.type = 'button';
     ball.className = 'paper-ball';
     ball.setAttribute('aria-label', 'Smooth out the paper ball');
+    ball.append(paperBall(400, capsule.id)); // (each letter its own crumple)
     stage.append(ball);
     $('.gacha-open__hint').textContent = 'A crumpled letter! Tap it to smooth it out.';
     ball.focus();
@@ -123,7 +125,7 @@ export function openCapsule(capsule, { color, from = null, returnFocus = null, t
 
 // All capsules: a grid of everything in the machine. Opened ones show what they were (tap
 // to look again); the rest are still capsules. ＋ Fill and ✉ Letter as on the machine.
-export function openAllCapsules({ capsules, opened, palette, things, marks = null, onArrange = null, onNewLetter = null, onEditLetter = null }) {
+export function openAllCapsules({ capsules, opened, things, marks = null, onArrange = null, onNewLetter = null, onEditLetter = null }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'workshop gacha-all';
   dialog.setAttribute('aria-labelledby', 'gacha-all-title');
@@ -150,7 +152,7 @@ export function openAllCapsules({ capsules, opened, palette, things, marks = nul
     if (!opened.has(capsule.id)) {
       li.classList.add('gacha-tile--closed');
       li.setAttribute('aria-label', 'A capsule you haven\'t opened yet');
-      li.append(createCapsule(capsuleColor(capsule.id, palette)));
+      li.append(createCapsule(capsuleColor(capsule.id)));
       return li;
     }
     const btn = document.createElement('button');

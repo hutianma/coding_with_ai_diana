@@ -48,6 +48,7 @@ const FILES = [
   'src/decor/background.js',
   'src/decor/christmas.js',
   'src/decor/crayon.js',
+  'src/decor/crumple.js',
   'src/decor/daily.js',
   'src/decor/editorTabs.js',
   'src/decor/ephemera.js',

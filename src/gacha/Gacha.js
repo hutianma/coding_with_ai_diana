@@ -3,7 +3,7 @@
 // capsule comes out once, in a random order; when they've all been opened, Refill puts them
 // back. Which ones you've opened is kept on this phone only (friends sharing the machine
 // each play their own). With Reduce Motion nothing shakes or rolls: the capsule is just there.
-import { decorateGacha, capsulesOf, gachaOf, capsuleColor, createCapsule, fillDome } from './GachaDesign.js';
+import { decorateGacha, capsulesOf, capsuleColor, createCapsule, fillDome } from './GachaDesign.js';
 import { openCapsule, openAllCapsules } from './capsule.js';
 import { remember, recall } from '../storage/db.js';
 import { plural } from '../binder/layout.js';
@@ -36,7 +36,6 @@ function saveOpened(machine, opened) {
 // onEditLetter(index): change letter number index. marks: as in mountBinder.
 export function mountGacha(root, machine, { toolbarEnd = null, notice = null, fadeIn = true, onShelf = null, onEditBox = null, onArrange = null, onNewLetter = null, onEditLetter = null, marks = null } = {}) {
   const things = { cards: machine.cards ?? {}, merch: machine.merch ?? {} };
-  const palette = gachaOf(machine).capsules;
   // (a thing that can't be found, e.g. it didn't load this time, isn't a capsule for now)
   const capsules = capsulesOf(machine).filter((c) => c.letter || (c.item.kind === 'card' ? things.cards[c.item.cardId] : things.merch[c.item.merchId]));
   // Opened capsules: always as kept (another drawing of this machine may have opened one)
@@ -89,7 +88,7 @@ export function mountGacha(root, machine, { toolbarEnd = null, notice = null, fa
   const canTurn = () => !turning && !out && remaining().length > 0;
 
   function update() {
-    fillDome(pile, remaining().map((c) => c.id), palette);
+    fillDome(pile, remaining().map((c) => c.id));
     const left = remaining().length;
     if (!capsules.length) hint.textContent = 'Empty! Tap ＋ Fill to put things in.';
     else if (out) hint.textContent = 'Tap the capsule to open it!';
@@ -147,7 +146,7 @@ export function mountGacha(root, machine, { toolbarEnd = null, notice = null, fa
     btn.type = 'button';
     btn.className = rolling ? 'gacha-out is-dropping' : 'gacha-out';
     btn.setAttribute('aria-label', 'Open the capsule');
-    btn.append(createCapsule(capsuleColor(out.id, palette)));
+    btn.append(createCapsule(capsuleColor(out.id)));
     btn.addEventListener('click', () => open(btn));
     face.append(btn);
     return btn;
@@ -157,7 +156,7 @@ export function mountGacha(root, machine, { toolbarEnd = null, notice = null, fa
     const capsule = out;
     if (!capsule) return;
     openCapsule(capsule, {
-      color: capsuleColor(capsule.id, palette),
+      color: capsuleColor(capsule.id),
       from: btn,
       returnFocus: knobBtn, // (the capsule in the chute is gone by then)
       things,
@@ -226,7 +225,7 @@ export function mountGacha(root, machine, { toolbarEnd = null, notice = null, fa
     knobBtn.focus();
   });
   $('.gacha-actions__all').addEventListener('click', () => openAllCapsules({
-    capsules, opened, palette, things, marks, onArrange, onNewLetter, onEditLetter,
+    capsules, opened, things, marks, onArrange, onNewLetter, onEditLetter,
   }));
   const fillBtn = $('.gacha-actions__fill');
   fillBtn.hidden = !onArrange;

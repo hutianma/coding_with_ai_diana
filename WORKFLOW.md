@@ -149,7 +149,7 @@ A milestone is finished only when **all** of these are true:
 3. Turn the knob (drag it round or tap it): the capsules jiggle and one rolls out. Each comes out once, in a random order; when all are opened, ↻ Refill.
 4. Tap the capsule: it twists open. A card or merch pops out into the viewer; a letter is a crumpled paper ball you tap to smooth out.
 5. All capsules: everything in the machine (opened ones as what they were); ＋ Fill and ✉ Letter put things in.
-6. ✎ Edit: the machine's color, the capsules' colors, the name plate, stickers.
+6. ✎ Edit: the machine's color, the name plate, stickers. (The capsules come in 8 fixed colors, mixed.)
 7. Works with gifts and sharing (each person's opened capsules stay on their own phone), new cards made in it get a pocket in your first binder, Reduce Motion, iPhone Safari.
 8. ✅ **Check:** tests, screenshots on phone and computer, code review, docs.
 

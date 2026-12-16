@@ -13,7 +13,7 @@
 <pre id="out">running…</pre>
 <script type="module">
 import { newGacha, newBox, isBox, isGacha, isBook, floorOf, tossedIn } from '/src/storage/collection.js';
-import { gachaOf, capsulesOf, capsuleColor, pileSpots, decorateGacha, GACHA_COLORS, GACHA_CAPSULES } from '/src/gacha/GachaDesign.js';
+import { gachaOf, capsulesOf, capsuleColor, pileSpots, decorateGacha, GACHA_COLORS, CAPSULE_COLORS } from '/src/gacha/GachaDesign.js';
 import { decorateBox, countThings, outsideOf } from '/src/box/BoxDesign.js';
 import { renumber } from '/src/gift/giftFile.js';
 
@@ -69,9 +69,9 @@ try {
   check('a new gacha machine is kept like a box (an older app just sees a box): no pockets, just its bottom', isGacha(machine) && isBox(machine) && !isBook(machine)
     && machine.shape === 'box' && machine.cover.kind === 'gacha'
     && machine.pages.length === 1 && machine.pages[0].box === true && !isGacha(newBox()));
-  check('its outside starts pink with pastel capsules; odd values are fixed', gachaOf(machine).color === '#f2a7bf' && gachaOf(machine).capsules === 'pastel'
-    && gachaOf({ cover: { color: 'red;}', capsules: 'gold', stickers: 'x' } }).color === '#f2a7bf' && gachaOf({ cover: { capsules: 'gold' } }).capsules === 'pastel'
-    && Array.isArray(gachaOf({ cover: { stickers: 'x' } }).stickers) && outsideOf(machine).capsules === 'pastel' && GACHA_COLORS.length === 6 && GACHA_CAPSULES.length === 4);
+  check('its outside starts pink; odd values are fixed', gachaOf(machine).color === '#f2a7bf' && gachaOf(machine).kind === 'gacha'
+    && gachaOf({ cover: { color: 'red;}', stickers: 'x' } }).color === '#f2a7bf' && gachaOf({ cover: { color: '#9fd8c8' } }).kind === 'gacha'
+    && Array.isArray(gachaOf({ cover: { stickers: 'x' } }).stickers) && outsideOf(machine).color === '#f2a7bf' && GACHA_COLORS.length === 6);
   floorOf(machine).items.push(tossedIn({ kind: 'card', cardId: 'c1' }), tossedIn({ kind: 'merch', merchId: 'm1' }, 1), tossedIn({ kind: 'builtin', name: 'heart' }, 2));
   machine.pages.push({ id: 'l1', kind: 'journal', paper: 'lined', items: [] });
   const caps = capsulesOf(machine);
@@ -79,12 +79,12 @@ try {
     && caps[2].letter.id === 'l1' && caps[2].index === 0 && countThings(machine) === 3);
   const noIds = capsulesOf({ pages: [{ kind: 'journal', box: true, items: [{ kind: 'card', cardId: 'a' }, { kind: 'card', cardId: 'b' }] }] });
   check('things without an id are still each their own capsule', noIds.length === 2 && noIds[0].id !== noIds[1].id && !!noIds[0].id);
-  const pastel = GACHA_CAPSULES[0].colors;
-  check('each capsule always gets the same color, from the chosen colors', capsuleColor('abc') === capsuleColor('abc') && pastel.includes(capsuleColor('abc'))
-    && GACHA_CAPSULES[3].colors.includes(capsuleColor('abc', 'rainbow')));
+  const colorsUsed = new Set(Array.from({ length: 80 }, (_, i) => capsuleColor(`id${i}`)));
+  check('each capsule always gets the same color, one of the 8 (mint, baby blue, yellow, pink, white, black, acai, red)', CAPSULE_COLORS.length === 8
+    && capsuleColor('abc') === capsuleColor('abc') && [...colorsUsed].every((c) => CAPSULE_COLORS.includes(c)) && colorsUsed.size >= 6);
   const inside = (n) => pileSpots(n).every((s) => Math.hypot(s.x - 50, s.y - 50) + s.d / 2 <= 51.5);
   check('the capsules lie inside the dome, however many (40 at most are drawn)', [1, 3, 8, 15, 25, 40].every(inside) && pileSpots(5).length === 5 && pileSpots(90).length === 40);
-  const face = decorateGacha(document.createElement('div'), { ...machine, name: '<b>Lucky</b>', cover: { color: '#9fd8c8', capsules: 'mint', stickers: [{ id: 's', kind: 'builtin', name: 'heart', x: 0.3, y: 0.3, scale: 1, rotation: 0 }] } }, { count: '3 things' });
+  const face = decorateGacha(document.createElement('div'), { ...machine, name: '<b>Lucky</b>', cover: { kind: 'gacha', color: '#9fd8c8', stickers: [{ id: 's', kind: 'builtin', name: 'heart', x: 0.3, y: 0.3, scale: 1, rotation: 0 }] } }, { count: '3 things' });
   check('its front: a dome with a capsule for each thing, a name plate (plain text) with the count, a knob, a chute, stickers', face.classList.contains('gacha-face')
     && face.querySelectorAll('.gacha-face__pile .capsule').length === 3 && face.querySelector('.gacha-face__name').textContent === '<b>Lucky</b>' && !face.querySelector('b')
     && face.querySelector('.gacha-face__count').textContent === '3 capsules' && !!face.querySelector('.gacha-face__knob') && !!face.querySelector('.gacha-face__chute')
@@ -92,12 +92,12 @@ try {
   const viaBox = decorateBox(document.createElement('div'), machine);
   check('drawing it where a box would be drawn (shelf, gifts) draws the machine', viaBox.classList.contains('gacha-face') && !viaBox.classList.contains('box-face'));
   const front = await testPicture(10);
-  const giftMachine = { ...newGacha({ name: 'Gift' }), cover: { kind: 'gacha', color: '#a9d4ff', capsules: 'rainbow', stickers: [] } };
+  const giftMachine = { ...newGacha({ name: 'Gift' }), cover: { kind: 'gacha', color: '#a9d4ff', stickers: [] } };
   floorOf(giftMachine).items.push(tossedIn({ kind: 'card', cardId: 'c1' }));
   giftMachine.pages.push({ id: 'l1', kind: 'journal', paper: 'lined', items: [] });
   const got = renumber(giftMachine, [{ id: 'c1', front, createdAt: 1 }], []);
   check('a gacha machine sent as a gift stays a gacha machine (its things, its letter, its look)', got.binder.shape === 'box' && isGacha(got.binder) && got.binder.pages.length === 2
-    && got.binder.pages[0].box === true && got.binder.cover.capsules === 'rainbow' && capsulesOf(got.binder).length === 2);
+    && got.binder.pages[0].box === true && got.binder.cover.kind === 'gacha' && got.binder.cover.color === '#a9d4ff' && capsulesOf(got.binder).length === 2);
 
   // ---------- In the app ----------
   await new Promise((r) => { f.onload = r; f.src = '/index.html?memory&binder'; });
@@ -117,13 +117,12 @@ try {
   await until(() => dialog('.box-editor'));
   const ed = dialog('.box-editor');
   check('a new gacha machine: decorate it first (name, machine color, capsule colors, stickers; no tape or lining)', ed.querySelector('#box-editor-title').textContent === 'New gacha machine'
-    && ed.querySelectorAll('input[name="color"]').length === 6 && ed.querySelectorAll('input[name="capsules"]').length === 4 && !ed.querySelector('input[name="tape"]')
+    && ed.querySelectorAll('input[name="color"]').length === 6 && !ed.querySelector('input[name="capsules"]') && !ed.querySelector('input[name="tape"]')
     && !ed.querySelector('input[name="fill"]') && !!ed.querySelector('[data-sticker]') && ed.querySelector('.workshop__primary').textContent === 'Make machine'
     && !!ed.querySelector('.box-editor__design.gacha-face'));
   const nameInput = ed.querySelector('input[name="name"]');
   nameInput.value = 'Lucky <b>gacha</b>'; nameInput.dispatchEvent(new win.Event('input'));
   ed.querySelector('input[name="color"][value="#9fd8c8"]').click();
-  ed.querySelector('input[name="capsules"][value="mint"]').click();
   check('…the preview follows along', ed.querySelector('.gacha-face__name').textContent === 'Lucky <b>gacha</b>' && ed.querySelector('.box-editor__design').style.getPropertyValue('--gacha-color') === '#9fd8c8');
   await save('.box-editor');
   check('Make machine: it opens, empty', !!doc.querySelector('.gacha-view') && doc.querySelector('.toolbar__title').textContent === 'Lucky <b>gacha</b>' && inDome() === 0
@@ -177,10 +176,11 @@ try {
   await turn();
   doc.querySelector('.gacha-out').click();
   await until(() => dialog('.gacha-open')?.querySelector('.paper-ball'), 4000);
-  check('a letter inside is a crumpled paper ball to smooth out', !!dialog('.gacha-open')?.querySelector('.paper-ball') && /crumpled letter/.test(dialog('.gacha-open').textContent));
+  check('a letter inside is a crumpled paper ball to smooth out', !!dialog('.gacha-open')?.querySelector('.paper-ball canvas') && /crumpled letter/.test(dialog('.gacha-open').textContent));
   dialog('.gacha-open')?.querySelector('.paper-ball').click();
   await until(() => dialog('.letter-view'), 3000);
-  check('…tapping it smooths it out into the letter (✎ Edit to change it)', !!dialog('.letter-view') && !dialog('.gacha-open') && !!dialog('.letter-view')?.querySelector('.letter-view__edit'));
+  check('…tapping it smooths it out into the letter (✎ Edit to change it)', !!dialog('.letter-view') && !dialog('.gacha-open') && !!dialog('.letter-view')?.querySelector('.letter-view__edit')
+    && dialog('.letter-view').classList.contains('letter-view--crumpled') && /^url\(/.test(dialog('.letter-view').querySelector('.letter-view__paper').style.getPropertyValue('--crumple')));
   closeDialogs();
   check('all opened: ↻ Refill appears, and the knob won\'t turn', !doc.querySelector('.gacha-actions__refill').hidden && /opened them all/.test(hint()) && inDome() === 0
     && doc.querySelector('.gacha-knob').getAttribute('aria-disabled') === 'true');
@@ -206,7 +206,7 @@ try {
   doc.querySelector('.toolbar__edit').click();
   await until(() => dialog('.box-editor'));
   check('✎ Edit: decorate the machine again (it shows the saved settings)', dialog('.box-editor').querySelector('#box-editor-title').textContent === 'Decorate the machine'
-    && dialog('.box-editor').querySelector('input[name="capsules"]:checked')?.value === 'mint' && dialog('.box-editor').querySelector('input[name="color"]:checked')?.value === '#9fd8c8');
+    && dialog('.box-editor').querySelector('input[name="color"]:checked')?.value === '#9fd8c8');
   dialog('.box-editor').querySelector('.box-editor__cancel').click(); await wait(300);
 
   // Deleting it
