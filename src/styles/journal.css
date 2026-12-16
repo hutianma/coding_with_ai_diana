@@ -177,6 +177,25 @@
   text-align: center;
 }
 
+/* Crayon and colored pencil: the letters with a see-through pattern over them (pens.js), so
+   the paper shows through. Sized by the letters, so it looks the same big or small. */
+.piece__text--crayon {
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  -webkit-mask-image: var(--pen-crayon, none);
+  mask-image: var(--pen-crayon, none);
+  -webkit-mask-size: 2.6em 2.6em;
+  mask-size: 2.6em 2.6em;
+}
+
+.piece__text--pencil {
+  font-weight: 600;
+  -webkit-mask-image: var(--pen-pencil, none);
+  mask-image: var(--pen-pencil, none);
+  -webkit-mask-size: 1.8em 1.8em;
+  mask-size: 1.8em 1.8em;
+}
+
 /* ---------- The ✎ button on a journal page in the binder ---------- */
 
 .journal-page__edit {
