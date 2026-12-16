@@ -150,6 +150,11 @@ try {
   let brokenGift = '';
   try { await openGift(new File([JSON.stringify(soundJson)], 'g.json')); } catch (err) { brokenGift = err.name; }
   check('a gift whose "sound" isn\'t really audio isn\'t opened', brokenGift === 'GiftError' && dataUrlToSound(soundJson.sounds[0]) === null);
+  const misplaced = JSON.parse(await soundFile.text());
+  misplaced.cards[0].front = { $sound: 0 };
+  let misplacedErr = '';
+  try { await openGift(new File([JSON.stringify(misplaced)], 'g.json')); } catch (err) { misplacedErr = err.name; }
+  check('a gift can\'t put a sound where a picture goes (only on a track)', misplacedErr === 'GiftError');
   const shared = await snapshot(soundCd, soundCards, {}, 'folder');
   check('shared with friends (Together): the sound stays on this phone', !JSON.stringify(shared.doc).includes('sound') && [...shared.photos.values()].every((b) => !b.type.startsWith('audio/')));
 

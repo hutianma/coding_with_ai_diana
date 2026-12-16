@@ -10,6 +10,8 @@ export function openSoundEditor({ trackName, sound = null, onSave }) {
   let timer = 0;
   let url = '';
   let busy = false;
+  let closed = false;
+  let starting = false; // (asking for the microphone)
 
   const dialog = document.createElement('dialog');
   dialog.className = 'workshop sound-editor';
@@ -73,6 +75,7 @@ export function openSoundEditor({ trackName, sound = null, onSave }) {
     recordBtn.classList.toggle('is-recording', !!recording);
     recordBtn.setAttribute('aria-pressed', String(!!recording));
   }
+  // Stops recording and keeps what was recorded (false: it didn't work, and it says so)
   async function stopRecording() {
     clearInterval(timer);
     const was = recording;
@@ -81,8 +84,10 @@ export function openSoundEditor({ trackName, sound = null, onSave }) {
     try {
       draft = await was.stop();
       show();
+      return true;
     } catch (err) {
       showError(err.message);
+      return false;
     }
   }
   recordBtn.addEventListener('click', async () => {
@@ -91,13 +96,24 @@ export function openSoundEditor({ trackName, sound = null, onSave }) {
       await stopRecording();
       return;
     }
+    if (starting) return; // (already asking for the microphone)
+    starting = true;
     player.pause();
+    let started;
     try {
-      recording = await startRecording({ onLimit: () => { if (recording) stopRecording(); } });
+      started = await startRecording({ onLimit: () => { if (recording) stopRecording(); } });
     } catch {
+      starting = false;
+      if (closed) return;
       showError('The microphone isn\'t allowed. You can allow it in your phone\'s settings for this site, or choose a file instead.');
       return;
     }
+    starting = false;
+    if (closed) { // (closed while the phone was asking about the microphone)
+      started.cancel();
+      return;
+    }
+    recording = started;
     timer = setInterval(showRecording, 250);
     showRecording();
   });
@@ -109,6 +125,7 @@ export function openSoundEditor({ trackName, sound = null, onSave }) {
   });
 
   function close() {
+    closed = true;
     clearInterval(timer);
     recording?.cancel();
     recording = null;
@@ -119,8 +136,11 @@ export function openSoundEditor({ trackName, sound = null, onSave }) {
   }
   $('.sound-editor__save').addEventListener('click', async () => {
     if (busy) return;
-    if (recording) await stopRecording();
     busy = true;
+    if (recording && !(await stopRecording())) {
+      busy = false;
+      return;
+    }
     try {
       await onSave(draft);
       close();

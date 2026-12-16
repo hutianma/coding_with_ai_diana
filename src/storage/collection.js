@@ -14,7 +14,7 @@
 // friend's sharing it, simply sees a box and keeps it as one): each card, merch and letter in
 // it is a capsule. Only how it's drawn is different. A CD player is one too (cover kind: 'cd'):
 // each card and piece of merch in it is a track, and its letters are the album's booklet.
-import { getAll, writeMany } from './db.js';
+import { get, getAll, writeMany } from './db.js';
 import { makeId } from './ids.js';
 import { emptySlots } from '../binder/layout.js';
 
@@ -215,6 +215,7 @@ export async function saveBinderDesign(binder, { name, cover }) {
   const next = { ...binder, name, cover, coverColor: cover.color };
   await writeMany([{ store: 'binders', value: next }]);
   Object.assign(binder, { name, cover, coverColor: cover.color }); // only once it's safely saved
+  await reloadSounds(binder);
 }
 
 // ---------- Badges, polaroids and card sleeves ----------
@@ -305,7 +306,23 @@ export async function saveJournalPage(binder, page, insertAt = binder.pages.leng
   }
   await writeMany([{ store: 'binders', value: { ...binder, pages } }]);
   binder.pages = pages; // only once it's safely saved
+  await reloadSounds(binder);
   return index + 1;
+}
+
+// Safari keeps each saved file (a sound) as its own file, and one read from storage is only a
+// link to it: when the record is saved again, the old file is removed, so a sound the app
+// still holds may not be readable any more. Those are read again from storage (cd/sound.js).
+const canRead = (blob) => blob.slice(0, 1).arrayBuffer().then(() => true, () => false);
+export async function reloadSounds(binder) {
+  const floor = binder.pages.find((page) => page.box);
+  let stored = null;
+  for (const item of floor?.items ?? []) {
+    if (!(item.sound?.audio instanceof Blob) || await canRead(item.sound.audio)) continue;
+    stored ??= (await get('binders', binder.id)) ?? {};
+    const again = stored.pages?.find((page) => page.box)?.items?.find((i) => i.id === item.id && i.id)?.sound?.audio;
+    if (again instanceof Blob && await canRead(again)) item.sound = { ...item.sound, audio: again };
+  }
 }
 
 export async function deleteJournalPage(binder, pageId) {

@@ -26,6 +26,11 @@ const lastTrack = new Map();
 // again straight away (e.g. a friend's change came in), it plays on; later, it doesn't.
 const wasPlaying = new Map();
 const PLAY_ON_MS = 2000;
+// One audio player for every CD player drawn: an iPhone only lets a page play sound from one
+// that a tap has started once, and this one stays started when the player is drawn again
+let sharedAudio = null;
+// A tiny silent sound, played (muted) on a tap so the audio player is started
+const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${pad2(Math.floor(seconds % 60))}`;
@@ -49,9 +54,10 @@ export function trackPicture(track, things) {
   return createPiece({ ...track.item, x: 0.5, y: 0.5, scale: 1, rotation: 0 }, things);
 }
 
-// player.cards / player.merch: { id: thing }, for what's inside. onSetSound(itemId, sound or
-// null) saves a track's sound (none: sounds can't be changed here). The rest as in mountGacha.
-export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn = true, onShelf = null, onEditBox = null, onArrange = null, onNewLetter = null, onEditLetter = null, onSetSound = null, marks = null } = {}) {
+// player.cards / player.merch: { id: thing }, for what's inside. onSetSound(item, sound or
+// null) saves a track's sound (none: sounds can't be changed here); onReloadSounds() reads
+// sounds that can't be read any more again from storage. The rest as in mountGacha.
+export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn = true, onShelf = null, onEditBox = null, onArrange = null, onNewLetter = null, onEditLetter = null, onSetSound = null, onReloadSounds = null, marks = null } = {}) {
   const things = { cards: player.cards ?? {}, merch: player.merch ?? {} };
   const cd = cdOf(player);
   // (a thing that can't be found, e.g. it didn't load this time, isn't a track for now)
@@ -66,9 +72,11 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
   const sounds = tracks.map((t) => soundOf(t.item));
   const broken = new Set(); // tracks whose sound this phone can't play (shown as pictures)
   const hasSound = (i) => !!sounds[i] && !broken.has(i);
-  // One audio player for all the tracks (a phone lets it go on to the next by itself)
-  const audio = new Audio();
-  audio.preload = 'auto';
+  sharedAudio ??= Object.assign(new Audio(), { preload: 'auto' });
+  const audio = sharedAudio;
+  const listening = new AbortController(); // (its listeners go when this player goes)
+  const on = (type, listener) => audio.addEventListener(type, listener, { signal: listening.signal });
+  let unlocked = false;
   const urls = new Map(); // track → its sound's address (let go when the player goes)
   let loaded = -1; // the track whose sound is in the audio player
   const length = (i) => (hasSound(i) ? (loaded === i && Number.isFinite(audio.duration) ? audio.duration : 0) : TRACK_SECONDS);
@@ -182,26 +190,49 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
     if (Math.abs(audio.currentTime - elapsed) > 0.3) {
       try { audio.currentTime = elapsed; } catch { /* (not loaded yet: set when it is) */ }
     }
+    audio.muted = false;
     audio.play().catch((err) => {
-      if (i !== at || !playing) return;
+      if (i !== at || !playing || err?.name === 'AbortError') return; // (stopped on purpose meanwhile)
       if (err?.name === 'NotAllowedError') pause(); // (the phone wants a tap first)
       else soundFailed(i);
     });
   }
-  // This phone can't play that sound: the track shows its picture instead
-  function soundFailed(i) {
+  // On a tap on ▶: start the audio player (silently), so a sound later on can play by itself
+  function unlock() {
+    if (unlocked || hasSound(at) || !sounds.some(Boolean)) return;
+    unlocked = true;
+    loaded = -1;
+    audio.src = SILENCE;
+    audio.muted = true;
+    audio.play().then(() => { if (loaded === -1) audio.pause(); }, () => {});
+  }
+  // This phone can't play that sound: read it again if it was lost (Safari, after saving),
+  // else the track shows its picture instead
+  const retried = new Set();
+  async function soundFailed(i) {
+    const blob = sounds[i]?.audio;
+    if (onReloadSounds && blob && !retried.has(i) && !(await blob.slice(0, 1).arrayBuffer().then(() => true, () => false))) {
+      retried.add(i);
+      await onReloadSounds();
+      sounds[i] = soundOf(tracks[i].item);
+      URL.revokeObjectURL(urls.get(i));
+      urls.delete(i);
+      if (loaded === i) loaded = -1;
+      if (i === at && playing) startSound();
+      return;
+    }
     broken.add(i);
     if (i === at) {
       elapsed = 0;
       show();
     }
   }
-  audio.addEventListener('loadedmetadata', () => {
+  on('loadedmetadata', () => {
     if (loaded === at && elapsed > 0.3) audio.currentTime = elapsed;
     show();
   });
-  audio.addEventListener('error', () => { if (loaded >= 0 && audio.getAttribute('src')) soundFailed(loaded); });
-  audio.addEventListener('ended', () => { if (playing && loaded === at) next(); });
+  on('error', () => { if (loaded >= 0 && audio.getAttribute('src')) soundFailed(loaded); });
+  on('ended', () => { if (playing && loaded === at) next(); });
 
   // On to the next track (the end of the album: stop, back at the start)
   function next() {
@@ -241,7 +272,13 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
     show();
   }
 
-  playBtn.addEventListener('click', () => (playing ? pause() : play()));
+  playBtn.addEventListener('click', () => {
+    if (playing) pause();
+    else {
+      unlock();
+      play();
+    }
+  });
   $('.cd-player__prev').addEventListener('click', () => go(elapsed > 1.5 ? at : at - 1)); // (like a real one: first back to the start)
   $('.cd-player__next').addEventListener('click', () => go(at + 1));
 
@@ -258,10 +295,10 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
     cd, name: player.name, letters, things, from: bookletBtn, onNewLetter, onEditLetter,
   }));
   $('.cd-actions__tracks').addEventListener('click', () => openTrackList({
-    tracks, names, sounds, things, at, onPick: (i) => { go(i); play(); }, onArrange,
+    tracks, names, sounds, things, at, onPick: (i) => { go(i); unlock(); play(); }, onArrange,
     onSound: onSetSound && ((i) => {
       pause();
-      openSoundEditor({ trackName: names[i], sound: sounds[i], onSave: (sound) => onSetSound(tracks[i].item.id, sound) });
+      openSoundEditor({ trackName: names[i], sound: sounds[i], onSave: (sound) => onSetSound(tracks[i].item, sound) });
     }),
   }));
   const fillBtn = $('.cd-actions__fill');
@@ -295,8 +332,9 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
     destroy() {
       if (playing) wasPlaying.set(player.id, { elapsed, at: Date.now() });
       clearInterval(timer);
+      listening.abort();
       audio.pause();
-      audio.removeAttribute('src');
+      if (loaded >= 0) audio.removeAttribute('src');
       for (const url of urls.values()) URL.revokeObjectURL(url);
       view.remove();
     },

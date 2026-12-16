@@ -258,8 +258,9 @@ export async function openGift(file) {
 
   // Pictures back in their places (and only where the file pointed at a real one)
   let badPicture = false;
-  const unswap = (value) => {
-    if (Array.isArray(value)) return value.map(unswap);
+  // (a sound only where a sound goes, item.sound.audio: never as a picture)
+  const unswap = (value, key = '') => {
+    if (Array.isArray(value)) return value.map((v) => unswap(v));
     if (isPlainObject(value)) {
       if ('$image' in value) {
         const blob = blobs[value.$image];
@@ -268,10 +269,10 @@ export async function openGift(file) {
       }
       if ('$sound' in value) {
         const sound = sounds[value.$sound];
-        if (!Number.isInteger(value.$sound) || !sound) badPicture = true;
+        if (!Number.isInteger(value.$sound) || !sound || key !== 'audio') badPicture = true;
         return sound ?? null;
       }
-      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, unswap(v)]));
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, unswap(v, k)]));
     }
     return value;
   };

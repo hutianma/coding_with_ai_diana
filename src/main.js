@@ -3,7 +3,7 @@ import { createSampleBinder } from './data/sampleBinder.js';
 import { mountBinder } from './binder/Binder.js';
 import { watchForUpdates } from './app/update.js';
 import { mountShelf } from './binder/Warehouse.js';
-import { loadCollection, newBinder, newBox, newGacha, newCd, isBox, isGacha, isCd, isBook, floorOf, lettersOf, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
+import { reloadSounds, loadCollection, newBinder, newBox, newGacha, newCd, isBox, isGacha, isCd, isBook, floorOf, lettersOf, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
 import { mountBox } from './box/Box.js';
 import { mountGacha } from './gacha/Gacha.js';
 import { mountCd } from './cd/CdPlayer.js';
@@ -151,6 +151,7 @@ async function start() {
         onNewLetter: newLetter,
         onEditLetter: editLetter,
         onSetSound: isCd(binder) && !binder.shared ? setTrackSound : null, // (sounds aren't shared with friends)
+        onReloadSounds: () => reloadSounds(binder),
         marks: marksFor(binder),
       });
       together.follow(binder.shared ? binder : null);
@@ -493,11 +494,13 @@ async function start() {
     });
   }
 
-  // A CD track's sound (cd/sound.js): kept on its thing on the CD's bottom (null: none)
-  async function setTrackSound(itemId, sound) {
+  // A CD track's sound (cd/sound.js): kept on its thing on the CD's bottom (null: none).
+  // thing: the item itself (not its id: an item may not have one)
+  async function setTrackSound(thing, sound) {
     const floor = floorOf(binder);
+    if (!floor.items.includes(thing)) return;
     const items = floor.items.map((item) => {
-      if (item.id !== itemId) return item;
+      if (item !== thing) return item;
       const { sound: _, ...rest } = item;
       return sound ? { ...rest, sound } : rest;
     });
