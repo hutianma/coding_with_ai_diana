@@ -161,6 +161,15 @@ A milestone is finished only when **all** of these are true:
 5. Works with gifts and sharing (an older app just shows the plain cover).
 6. ✅ **Check:** tests, screenshots on phone and computer, code review, docs.
 
+### M23: CD player
+1. A CD player is a box whose cover says kind: "cd" (an older app just sees a box). ＋ New → CD player.
+2. On the shelf: the album, a clear CD case with the art inside and the disc peeking out of the top.
+3. The player, seen from above: the disc under a clear lid, a little screen, ⏮ ▶ ⏭. Each card and piece of merch is a track; ▶ spins the disc and goes through them (pictures only, no sound); what's playing is shown under the player (tap to see it big). ☰ Tracks lists them.
+4. Letters are the booklet: a little square book, the album art on the front, pages that turn over from the fold. ＋ Fill and ✉ Letter put things in.
+5. ✎ Edit: the player's color (with the color wheel), the album art (a copy of a card, or your photo), the disc (album art, silver, rainbow, pastel), the name, stickers.
+6. Works with gifts and sharing, Reduce Motion (the disc doesn't spin), iPhone Safari.
+7. ✅ **Check:** tests, screenshots on phone and computer, code review, docs.
+
 ### Later
 DIY card backs · share / export · unboxing mini-game · how all your things are shown in the app (e.g. a "my room" home screen) — to be designed with Diana.
 
