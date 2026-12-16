@@ -77,6 +77,19 @@ try {
   floorOf(full).items.push(tossedIn({ kind: 'card', cardId: 'c1' }), tossedIn({ kind: 'merch', merchId: 'm1' }, 1), tossedIn({ kind: 'builtin', name: 'heart' }, 2));
   full.pages.push({ id: 'l1', kind: 'journal', paper: 'lined', items: [] });
   check('counting what\'s in a box: cards, merch and letters (not stickers)', countThings(full) === 3 && lettersOf(full).length === 1);
+  {
+    // 15 letters clipped in the lid: each in its own spot, so each shows a bit to tap
+    const { mountBox } = await import('/src/box/Box.js');
+    const many = newBox({ name: 'Letters' });
+    for (let i = 0; i < 15; i++) many.pages.push({ id: `l${i}`, kind: 'journal', paper: 'lined', items: [] });
+    const holder = document.createElement('div');
+    document.body.append(holder);
+    const shown = mountBox(holder, many, { fadeIn: false });
+    const spots = [...holder.querySelectorAll('.box-flap--top .box-letter')].map((l) => `${l.style.left} ${l.style.top}`);
+    check('many letters in the lid: each in a different spot', spots.length === 15 && new Set(spots).size === 15, spots.join(' | '));
+    shown.destroy();
+    holder.remove();
+  }
   const t1 = tossedIn({ kind: 'card', cardId: 'a' }, 0);
   const t2 = tossedIn({ kind: 'card', cardId: 'b' }, 1);
   check('things tossed in land in different spots on the bottom, a little turned', t1.x !== t2.x && t1.x > 0.15 && t1.x < 0.85 && t1.y > 0.15 && t1.y < 0.85 && Math.abs(t1.rotation) <= 15);
@@ -154,6 +167,11 @@ try {
   await until(() => !dialog('.journal-editor') && floorPieces().length === 2, 5000);
   check('saved: the card and a sticker lie in the box, which stays open', floorPieces().length === 2 && isOpen() && !!doc.querySelector('.box-floor .card[data-card-id]'));
   check('…and the label says 1 thing', doc.querySelector('.box-flap .box-face__count').textContent === '1 thing');
+  {
+    const db = await win.eval("import('/src/storage/collection.js')");
+    const saved = (await db.loadCollection()).binders.find((b) => b.shape === 'box');
+    check('…the bottom keeps its own paper (the bubble wrap is the box\'s setting, not saved on the page)', saved && db.floorOf(saved).paper === 'crinkle' && saved.cover.fill === 'bubble', saved && db.floorOf(saved).paper);
+  }
   doc.querySelector('.box-floor .card[data-card-id]').click();
   await until(() => doc.querySelector('.viewer__close'));
   check('tapping the card picks it up', !!doc.querySelector('.viewer__close'));
