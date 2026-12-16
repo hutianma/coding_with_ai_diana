@@ -13,6 +13,7 @@ import { stickerImages } from '../decor/stickers.js';
 import { imageUrl, releaseImage } from '../cards/imageUrls.js';
 import { countCards, plural } from './layout.js';
 import { loadImage, unloadImage, shrinkSource } from '../workshop/imageTools.js';
+import { colorWheel, showColor, onColorWheel } from '../decor/colorWheel.js';
 
 const NAME_MAX = 40;
 
@@ -103,6 +104,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
                 <legend>${p.name}</legend>
                 ${p.colors.map((c) => `
                   <label class="pattern"><input type="radio" name="part-${p.value}" value="${c.value}"><span>${c.name}</span></label>`).join('')}
+                ${colorWheel(`part-${p.value}`, `Any ${p.name.toLowerCase()} color`)}
               </fieldset>`).join('')}
           </fieldset>
         </section>
@@ -119,9 +121,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
                 <input type="radio" name="color" value="${c.value}">
                 <span class="visually-hidden">${c.name}</span>
               </label>`).join('')}
-            <label class="swatch swatch--custom" title="Any color">
-              <input type="color" name="custom-color" aria-label="Any color">
-            </label>
+            ${colorWheel('color')}
           </fieldset>
           <fieldset class="patterns cover-editor__backgrounds">
             <legend>Background <small>(on clear plastic: the sheet inside)</small></legend>
@@ -303,13 +303,12 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
     $('input[name="headline"]').value = draft.cover.headline;
     showMagazineParts();
     check('material', draft.cover.material);
-    check('color', draft.cover.color);
+    showColor(dialog, 'color', draft.cover.color);
     check('pattern', draft.cover.pattern);
     check('border', draft.cover.border);
     showBackground();
     showParts();
     $('input[name="title-size"]').value = draft.cover.title.size;
-    $('input[name="custom-color"]').value = toHex(draft.cover.color);
   }
   // A magazine: its small lines (empty: made up, shown as the hint), no dragging the title,
   // no font choice, and the window card is the cover photo (no window shape)
@@ -331,7 +330,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
       const on = part in draft.cover.parts;
       button.setAttribute('aria-pressed', String(on));
       dialog.querySelector(`[data-part-colors="${part}"]`).hidden = !on;
-      if (on) check(`part-${part}`, draft.cover.parts[part]);
+      if (on) showColor(dialog, `part-${part}`, draft.cover.parts[part]);
     }
   }
   for (const button of dialog.querySelectorAll('.cover-part-choice')) {
@@ -404,10 +403,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
       delete draft.cover.magShift; // each magazine puts its name in its own spot: start there
       showMagazineParts();
     }
-    if (name === 'color' || name === 'custom-color') {
-      draft.cover.color = value;
-      if (name === 'custom-color') dialog.querySelectorAll('input[name="color"]').forEach((i) => { i.checked = false; });
-    }
+    if (name === 'color') draft.cover.color = value;
     if (name === 'shape' && draft.cover.window) draft.cover.window.shape = value;
     drawDesign();
   });
@@ -417,10 +413,16 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
       drawDesign();
     });
   }
-  $('input[name="custom-color"]').addEventListener('input', (event) => {
-    draft.cover.color = event.target.value;
+  onColorWheel(dialog, 'color', (color) => {
+    draft.cover.color = color;
     drawDesign();
   });
+  for (const part of COVER_PARTS) {
+    onColorWheel(dialog, `part-${part.value}`, (color) => {
+      draft.cover.parts[part.value] = color;
+      drawDesign();
+    });
+  }
 
   // Window: none, or one of your cards. Choosing one updates the buttons in place, so
   // keyboard / VoiceOver focus stays where it is.
@@ -535,10 +537,5 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
   drawCardChoices();
   dialog.showModal();
   return dialog;
-}
-
-// <input type="color"> only takes #rrggbb
-function toHex(color) {
-  return /^#[0-9a-f]{6}$/i.test(color) ? color : '#f2b8cc';
 }
 

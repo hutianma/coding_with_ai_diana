@@ -398,6 +398,21 @@
   overflow: hidden;
 }
 
+/* After you pick with the wheel: a ring like a checked swatch, and your color in its middle */
+.swatch--custom.is-picked {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--accent);
+}
+
+.swatch--custom.is-picked::after {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: var(--picked);
+  box-shadow: 0 0 0 2px #fff;
+  pointer-events: none;
+}
+
 .swatch--custom input[type="color"] {
   position: absolute;
   inset: -6px;

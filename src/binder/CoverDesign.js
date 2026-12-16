@@ -6,6 +6,7 @@ import { imageUrl } from '../cards/imageUrls.js';
 import { createSticker } from '../decor/stickers.js';
 import { prepareKraft } from '../decor/paperTextures.js';
 import { PATTERNS, PAPER_PATTERNS, patternBackground } from '../decor/patterns.js';
+import { anyColor, mixColor } from '../decor/colorWheel.js';
 
 export const MATERIALS = [
   { value: 'pastel', name: 'Pastel' },
@@ -86,7 +87,8 @@ export const COVER_BORDERS = [
 
 // Parts of the binder itself (not printed on it): a strap with a button, metal corners,
 // shoelaces, earphones wound round it, a belt, a zipper. Any of them, each in one of its
-// colors. Saved as cover.parts: { strap: '#7a4a2e', corners: 'gold', … } (no key: not on).
+// colors or any color you pick. Saved as cover.parts: { strap: '#7a4a2e', corners: 'gold', … }
+// (no key: not on). Metal parts are a metal's name or any #rrggbb (that color, made shiny).
 const LEATHERS = [{ value: '#7a4a2e', name: 'Brown' }, { value: '#2b2326', name: 'Black' }, { value: '#e9dcc8', name: 'Cream' }, { value: '#e8a6bd', name: 'Pink' }];
 const METALS = [{ value: 'gold', name: 'Gold' }, { value: 'silver', name: 'Silver' }, { value: 'rose', name: 'Rose gold' }];
 export const COVER_PARTS = [
@@ -98,13 +100,14 @@ export const COVER_PARTS = [
   { value: 'zipper', name: 'Zipper', colors: METALS },
 ];
 
-// The parts that are on, each with a color it can have (the first, if it's not one of them)
+// The parts that are on, each with a color it can have: one of its own, or any #rrggbb
+// (the part's first color, if it's neither)
 export function partsOf(cover) {
   const parts = {};
   for (const part of COVER_PARTS) {
     const color = cover.parts?.[part.value];
     if (color == null) continue;
-    parts[part.value] = part.colors.some((c) => c.value === color) ? color : part.colors[0].value;
+    parts[part.value] = part.colors.some((c) => c.value === color) ? color : anyColor(color, part.colors[0].value);
   }
   return parts;
 }
@@ -294,6 +297,7 @@ const PART_PIECES = {
   belt: ['band', 'buckle', 'tip'],
   zipper: ['top', 'side', 'bottom', 'pull'],
 };
+const METAL_PARTS = new Set(['corners', 'zipper']);
 function coverParts(parts) {
   const layer = document.createElement('span');
   layer.className = 'cover-design__parts';
@@ -301,8 +305,13 @@ function coverParts(parts) {
   for (const [part, color] of Object.entries(parts)) {
     const el = document.createElement('span');
     el.className = `cover-part cover-part--${part}`;
-    if (color.startsWith('#')) el.style.setProperty('--part', color);
-    else el.classList.add(`cover-part--${color}`); // a metal: gold, silver, rose
+    if (!color.startsWith('#')) el.classList.add(`cover-part--${color}`); // a metal: gold, silver, rose
+    else if (METAL_PARTS.has(part)) {
+      // Metal in any color: a light shine, the color, a dark edge
+      el.style.setProperty('--m1', mixColor(color, '#ffffff', 0.7));
+      el.style.setProperty('--m2', color);
+      el.style.setProperty('--m3', mixColor(color, '#000000', 0.4));
+    } else el.style.setProperty('--part', color);
     el.append(...PART_PIECES[part].map((piece) => {
       const bit = document.createElement('span');
       bit.className = `cover-part__${piece}`;
