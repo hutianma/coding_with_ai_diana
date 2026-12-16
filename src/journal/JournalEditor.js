@@ -3,6 +3,7 @@
 // A live preview at the top; Save keeps it, Cancel doesn't.
 import { createJournalSurface, createPiece, canShow, paperOf, alignOf, PAPERS, TAPES, TEXT_COLORS, TEXT_MAX, TEXT_ALIGNS } from './JournalPage.js';
 import { PENS, penOf } from '../decor/pens.js';
+import { colorWheel, showColor, onColorWheel } from '../decor/colorWheel.js';
 import { createStickerLayer } from '../decor/StickerLayer.js';
 import { createStickerPalette } from '../decor/stickerPalette.js';
 import { addEditorTabs } from '../decor/editorTabs.js';
@@ -104,6 +105,7 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
                   <input type="radio" name="text-color" value="${c.value}">
                   <span class="visually-hidden">${c.name}</span>
                 </label>`).join('')}
+              ${colorWheel('text-color', 'Any text color')}
             </div>
           </fieldset>
         </section>
@@ -164,15 +166,17 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
       drawPaper();
     }
     const styleKey = { font: 'font', 'text-color': 'color', 'text-align': 'align', pen: 'pen' }[name];
-    if (styleKey) {
-      textStyle[styleKey] = value;
-      const selected = layer.selected;
-      if (selected?.kind === 'text') {
-        Object.assign(selected, textStyle);
-        layer.redraw(selected);
-      }
-    }
+    if (styleKey) setTextStyle(styleKey, value);
   });
+  onColorWheel(dialog, 'text-color', (color) => setTextStyle('color', color));
+  function setTextStyle(key, value) {
+    textStyle[key] = value;
+    const selected = layer.selected;
+    if (selected?.kind === 'text') {
+      Object.assign(selected, textStyle);
+      layer.redraw(selected);
+    }
+  }
 
   // ---------- Your things ----------
   const cardsBox = dialog.querySelector('[data-list="cards"]');
@@ -248,9 +252,8 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
 
   function checkTextStyle() {
     const font = dialog.querySelector(`input[name="font"][value="${textStyle.font}"]`);
-    const color = dialog.querySelector(`input[name="text-color"][value="${textStyle.color}"]`);
     if (font) font.checked = true;
-    if (color) color.checked = true;
+    showColor(dialog, 'text-color', textStyle.color);
     dialog.querySelector(`input[name="text-align"][value="${textStyle.align}"]`).checked = true;
     dialog.querySelector(`input[name="pen"][value="${textStyle.pen}"]`).checked = true;
   }
