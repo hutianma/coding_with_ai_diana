@@ -18,9 +18,11 @@ import { createCardSleeve, sleeveName } from '../merch/CardSleeve.js';
 // onDelete(): delete the page (only offered for a page that's already in the binder).
 // box: it's the bottom of a box (no paper to choose: it's crinkle paper), or a letter in one.
 // box 'machine': the inside of a gacha machine (only cards and merch: each is a capsule).
+// box 'tracks': a CD player's (only cards and merch: each is a track).
 export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false, onSave, onDelete = null, box = null }) {
   const things = { cards, merch };
-  const bottom = box === 'bottom' || box === 'machine'; // (no paper to choose)
+  const thingsOnly = box === 'machine' || box === 'tracks'; // (only cards and merch go in)
+  const bottom = box === 'bottom' || thingsOnly; // (no paper to choose)
   // Work on a copy; nothing changes until Save. Things whose card / badge / polaroid can't
   // be found (e.g. they didn't load this time) are kept aside and saved again unchanged:
   // deleting a card or badge already takes it off every page.
@@ -42,7 +44,7 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   dialog.setAttribute('aria-labelledby', 'journal-editor-title');
   dialog.innerHTML = `
     <header class="workshop__header">
-      <h2 id="journal-editor-title" class="workshop__title">${{ bottom: 'Fill the box', machine: 'Fill the gacha machine', letter: isNew ? 'New letter' : 'Edit letter' }[box] ?? (isNew ? 'New journal page' : 'Edit journal page')}</h2>
+      <h2 id="journal-editor-title" class="workshop__title">${{ bottom: 'Fill the box', machine: 'Fill the gacha machine', tracks: 'Fill the CD', letter: isNew ? 'New letter' : 'Edit letter' }[box] ?? (isNew ? 'New journal page' : 'Edit journal page')}</h2>
       <button class="workshop__close" type="button" aria-label="Close">✕</button>
     </header>
     <div class="cover-editor__body">
@@ -115,7 +117,7 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
     <footer class="workshop__footer">
       ${onDelete ? `<button class="workshop__secondary journal-editor__delete" type="button">${box === 'letter' ? 'Delete letter' : 'Delete page'}</button>` : ''}
       <button class="workshop__secondary journal-editor__cancel" type="button">Cancel</button>
-      <button class="workshop__primary" type="button">${{ bottom: 'Save box', machine: 'Save machine', letter: 'Save letter' }[box] ?? 'Save page'}</button>
+      <button class="workshop__primary" type="button">${{ bottom: 'Save box', machine: 'Save machine', tracks: 'Save CD', letter: 'Save letter' }[box] ?? 'Save page'}</button>
     </footer>
   `;
   const $ = (sel) => dialog.querySelector(sel);
@@ -123,8 +125,8 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   const errorEl = $('.workshop__error');
   const textInput = $('textarea[name="text"]');
   let busy = false;
-  // A gacha machine holds only cards and merch: no stickers or text to add (kept out of sight)
-  if (box === 'machine') {
+  // A gacha machine or a CD holds only cards and merch: no stickers or text to add (kept out of sight)
+  if (thingsOnly) {
     const unused = document.createElement('div');
     unused.hidden = true;
     unused.append(...dialog.querySelectorAll('[data-tab="Stickers"], [data-tab="Text"]'));

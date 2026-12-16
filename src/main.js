@@ -3,9 +3,10 @@ import { createSampleBinder } from './data/sampleBinder.js';
 import { mountBinder } from './binder/Binder.js';
 import { watchForUpdates } from './app/update.js';
 import { mountShelf } from './binder/Warehouse.js';
-import { loadCollection, newBinder, newBox, newGacha, isBox, isGacha, isBook, floorOf, lettersOf, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
+import { loadCollection, newBinder, newBox, newGacha, newCd, isBox, isGacha, isCd, isBook, floorOf, lettersOf, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
 import { mountBox } from './box/Box.js';
 import { mountGacha } from './gacha/Gacha.js';
+import { mountCd } from './cd/CdPlayer.js';
 import { openBoxEditor } from './box/BoxEditor.js';
 import { countThings, floorToShow } from './box/BoxDesign.js';
 import { openJournalEditor } from './journal/JournalEditor.js';
@@ -139,8 +140,8 @@ async function start() {
     const shown = hasCards
       ? { ...binder, cards, merch }
       : { ...createSampleBinder(), name: binder.name, cover: binder.cover, coverColor: binder.coverColor };
-    if (hasCards && isGacha(binder)) {
-      view = mountGacha(app, shown, {
+    if (hasCards && (isGacha(binder) || isCd(binder))) {
+      view = (isCd(binder) ? mountCd : mountGacha)(app, shown, {
         fadeIn,
         toolbarEnd: createActions(),
         notice,
@@ -418,8 +419,8 @@ async function start() {
   }
   addEventListener('hashchange', openGiftInLink); // a link tapped while the app is open
 
-  // Something new on the shelf: a binder (pockets for photocards), a box (anything goes in)
-  // or a gacha machine (everything in it is a capsule)
+  // Something new on the shelf: a binder (pockets for photocards), a box (anything goes in),
+  // a gacha machine (everything in it is a capsule) or a CD player (everything is a track)
   function makeBinder() {
     openChoiceMenu({
       title: 'New',
@@ -427,6 +428,7 @@ async function start() {
         { value: 'binder', label: '📖 Binder', note: 'pockets for your photocards' },
         { value: 'box', label: '📦 Box', note: 'toss anything in: cards, merch, letters' },
         { value: 'gacha', label: '🥚 Gacha machine', note: 'turn the knob for a surprise capsule' },
+        { value: 'cd', label: '💿 CD player', note: 'your cards are the tracks, letters the booklet' },
       ],
       onChoose: (choice) => (choice === 'binder' ? makeBook() : makeBox(choice)),
     });
@@ -448,11 +450,12 @@ async function start() {
 
   // ---------- Boxes ----------
 
-  // A new box (or gacha machine): decorate it, then open it
+  // A new box (or gacha machine, or CD player): decorate it, then open it
   function makeBox(kind = 'box') {
-    const make = kind === 'gacha' ? newGacha : newBox;
+    const make = { gacha: newGacha, cd: newCd }[kind] ?? newBox;
     openBoxEditor({
-      box: make({ name: kind === 'gacha' ? 'My gacha' : 'My box' }),
+      box: make({ name: { gacha: 'My gacha', cd: 'My CD' }[kind] ?? 'My box' }),
+      cards,
       isNew: true,
       onSave: async ({ name, cover }) => {
         const made = make({ name, cover });
@@ -465,6 +468,7 @@ async function start() {
   function editBox() {
     openBoxEditor({
       box: binder,
+      cards,
       onSave: async (design) => {
         await saveBinderDesign(binder, design);
         show(0);
@@ -477,7 +481,7 @@ async function start() {
   function arrangeBox() {
     openJournalEditor({
       page: floorToShow(binder),
-      box: isGacha(binder) ? 'machine' : 'bottom',
+      box: isGacha(binder) ? 'machine' : isCd(binder) ? 'tracks' : 'bottom',
       cards,
       merch,
       onSave: async (page) => {
@@ -529,7 +533,7 @@ async function start() {
   async function deleteFromShelf(chosen) {
     if (deleting) return;
     const box = isBox(chosen);
-    const kind = isGacha(chosen) ? 'gacha machine' : box ? 'box' : 'binder';
+    const kind = isGacha(chosen) ? 'gacha machine' : isCd(chosen) ? 'CD player' : box ? 'box' : 'binder';
     // (its cards go into another binder: there has to be one)
     if (!binders.some((b) => b !== chosen && isBook(b))) {
       showToast(box ? `Make a binder first: the cards in this ${kind} need a binder to go to.` : 'It\'s your only binder, and your cards live in binders: make another binder first.');
@@ -572,6 +576,7 @@ async function start() {
     const journalItems = binder.pages.filter(isJournal).flatMap((page) => page.items);
     stickerImages([...(binder.cover?.stickers ?? []), ...journalItems]).forEach(releaseImage);
     if (binder.cover?.background?.image instanceof Blob) releaseImage(binder.cover.background.image);
+    if (binder.cover?.art instanceof Blob) releaseImage(binder.cover.art); // (a CD's album art)
     const at = binders.indexOf(binder);
     if (at !== -1) binders.splice(at, 1); // (-1 would take the last one off instead)
     binder = keepIn;
