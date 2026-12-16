@@ -96,10 +96,11 @@ export function mountBox(root, box, { startOpen = false, toolbarEnd = null, noti
     letter.className = 'box-letter';
     letter.tabIndex = -1;
     letter.setAttribute('aria-label', `Unfold letter ${i + 1}`);
-    // Clipped in a row across the lid, three at a time; more go on top, a little lower down
+    // Clipped in a row across the lid, three at a time; more go on top, each row a little
+    // lower and further over, so every letter still shows a bit to tap (a new spot for 20 rows)
     const layer = Math.floor(i / 3);
-    letter.style.left = `${6 + (i % 3) * 31 + (layer % 3) * 3}%`;
-    letter.style.top = `${16 + (layer % 3) * 8}%`;
+    letter.style.left = `${6 + (i % 3) * 31 + (layer % 4) * 2.5}%`;
+    letter.style.top = `${14 + (layer % 5) * 7}%`;
     letter.style.setProperty('--turn', `${[-5, 3, -2, 6, -4][i % 5]}deg`);
     const clip = document.createElement('span');
     clip.className = 'box-letter__clip';
