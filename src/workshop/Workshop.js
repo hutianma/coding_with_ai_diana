@@ -7,6 +7,7 @@ import { createSignaturePad, PEN_COLORS } from './SignaturePad.js';
 import { BACK_COLORS, BACK_PATTERNS, BACK_TEXT_MAX, DEFAULT_BACK, createCardBack } from '../cards/CardBack.js';
 import { makeId } from '../storage/ids.js';
 import { pickPhotos } from './pickPhotos.js';
+import { colorWheel, showColor, onColorWheel } from '../decor/colorWheel.js';
 
 let lastBack = { ...DEFAULT_BACK }; // a batch of new cards starts with the previous card's back
 let lastFinish = 'glossy'; // …and finish
@@ -60,6 +61,7 @@ export function openWorkshop({ files, existing = null, onSave }) {
             <input type="radio" name="pen" value="${c.value}">
             <span>${c.name}</span>
           </label>`).join('')}
+        ${colorWheel('pen', 'Any pen color')}
         <button class="pattern sign__clear" type="button">Clear</button>
       </fieldset>
       <p class="workshop__hint">Sign on the front, like a real signed photocard. You can skip this.</p>
@@ -85,6 +87,7 @@ export function openWorkshop({ files, existing = null, onSave }) {
             <input type="radio" name="back-color" value="${c.value}">
             <span class="visually-hidden">${c.name}</span>
           </label>`).join('')}
+        ${colorWheel('back-color', 'Any back color')}
       </fieldset>
       <fieldset class="patterns">
         <legend>Pattern</legend>
@@ -183,8 +186,7 @@ export function openWorkshop({ files, existing = null, onSave }) {
       title.textContent = 'Sign it (optional)' + counter;
       secondary.textContent = 'Back';
       primary.textContent = 'Next: card back';
-      const checked = dialog.querySelector(`input[name="pen"][value="${pad.color}"]`);
-      if (checked) checked.checked = true;
+      showColor(dialog, 'pen', pad.color);
       drawFrontPreview();
     } else {
       title.textContent = 'Card back & finish' + counter;
@@ -212,8 +214,7 @@ export function openWorkshop({ files, existing = null, onSave }) {
     $('.back-preview__front').dataset.finish = finish;
     pad.copyTo(sigPreview); // a cheap copy of the signature for the preview
     sigPreview.hidden = !pad.hasInk;
-    const colorInput = dialog.querySelector(`input[name="back-color"][value="${back.color}"]`);
-    if (colorInput) colorInput.checked = true;
+    showColor(dialog, 'back-color', back.color);
     const patternInput = dialog.querySelector(`input[name="back-pattern"][value="${back.pattern}"]`);
     if (patternInput) patternInput.checked = true;
     textInput.value = back.text ?? '';
@@ -334,6 +335,11 @@ export function openWorkshop({ files, existing = null, onSave }) {
       finish = event.target.value;
       $('.back-preview__front').dataset.finish = finish;
     }
+    drawBack();
+  });
+  onColorWheel(dialog, 'pen', (color) => pad.setColor(color));
+  onColorWheel(dialog, 'back-color', (color) => {
+    back.color = color;
     drawBack();
   });
   $('.sign__clear').addEventListener('click', () => pad.clear());
