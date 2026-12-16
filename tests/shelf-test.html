@@ -234,6 +234,8 @@ try {
   check('…flying there, turning to show its cover, while the warehouse fades (the open binder waits unseen)', !!flying?.querySelector('.shelf__slot.is-out .shelf__binder--book .shelf__cover')
     && !!flying.querySelector('.shelf-view') && doc.querySelector('.binder-view').style.opacity === '0' && win.getComputedStyle(flying).pointerEvents !== 'none'
     && parseFloat(flying.querySelector('.shelf-fly__thing > .shelf__slot')?.style.zoom) > 1.2, flying?.querySelector('.shelf-fly__thing > .shelf__slot')?.style.zoom); // (drawn at the size it ends up: sharp)
+  const flyingTitle = flying?.querySelector('.shelf-fly__thing .shelf__cover .cover-design__title');
+  check('…its words keep their size in px while it\'s drawn big (Safari would zoom a size in cqi twice)', /px$/.test(flyingTitle?.style.fontSize || ''), flyingTitle?.style.fontSize);
   await until(() => !doc.querySelector('.shelf-fly'), 3000);
   check('…then it\'s there: the open binder shows', !doc.querySelector('.shelf-fly') && doc.querySelector('.binder-view').style.opacity === '' && !!doc.querySelector('.leaf--cover'));
 
