@@ -10,8 +10,9 @@
 // bottom of the box, a journal page marked box: true, with your cards, badges, polaroids,
 // sleeves, stickers and notes lying on it; its other journal pages are letters folded up in
 // it. Cards in a box are shown there, but live in a pocket of a binder (like on journal pages).
-// A gacha machine (binder.shape === 'gacha') is kept exactly like a box (isBox is true for it
-// too): each card, merch and letter in it is a capsule. Only how it's drawn is different.
+// A gacha machine is a box whose cover says kind: 'gacha' (so an older copy of the app, e.g. a
+// friend's sharing it, simply sees a box and keeps it as one): each card, merch and letter in
+// it is a capsule. Only how it's drawn is different.
 import { getAll, writeMany } from './db.js';
 import { makeId } from './ids.js';
 import { emptySlots } from '../binder/layout.js';
@@ -43,16 +44,13 @@ export function newBox({ id = makeId('binder'), name = 'My box', cover = null, c
 // A new, empty gacha machine. Its cover is the outside: { color, capsules, stickers } (see
 // gacha/GachaDesign.js).
 export function newGacha({ id = makeId('binder'), name = 'My gacha', cover = null, createdAt = Date.now() } = {}) {
-  const machine = { id, name, shape: 'gacha', coverColor: cover?.color ?? '#f2a7bf', layout: '2x2', pages: [boxFloor()], createdAt };
-  if (cover) machine.cover = cover;
-  return machine;
+  return { id, name, shape: 'box', coverColor: cover?.color ?? '#f2a7bf', layout: '2x2', pages: [boxFloor()], createdAt, cover: { ...cover, kind: 'gacha' } };
 }
 
 const boxFloor = () => ({ id: makeId('page'), kind: 'journal', box: true, paper: 'crinkle', items: [] });
 
-// (no pockets: a box, or a gacha machine)
-export const isBox = (binder) => binder?.shape === 'box' || binder?.shape === 'gacha';
-export const isGacha = (binder) => binder?.shape === 'gacha';
+export const isBox = (binder) => binder?.shape === 'box'; // (no pockets: a box, or a gacha machine)
+export const isGacha = (binder) => isBox(binder) && binder.cover?.kind === 'gacha';
 export const isBook = (binder) => !isBox(binder);
 
 // The bottom of a box (its first page; made if it's missing)

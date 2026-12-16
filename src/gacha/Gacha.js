@@ -14,6 +14,9 @@ const TURN_TO_DROP = 300; // turning the knob this far (degrees) drops a capsule
 // The capsules you've opened in a machine (on this phone): a Set of capsule ids. (Kept here
 // too, for when the browser doesn't keep it, e.g. in tests.)
 const openedCache = new Map();
+// The capsule waiting in each machine's chute (its id), so it's still there when the machine
+// is drawn again (e.g. a friend's change came in)
+const inChute = new Map();
 export function openedIn(machine) {
   if (!openedCache.has(machine.id)) {
     let list = [];
@@ -34,11 +37,11 @@ function saveOpened(machine, opened) {
 export function mountGacha(root, machine, { toolbarEnd = null, notice = null, fadeIn = true, onShelf = null, onEditBox = null, onArrange = null, onNewLetter = null, onEditLetter = null, marks = null } = {}) {
   const things = { cards: machine.cards ?? {}, merch: machine.merch ?? {} };
   const palette = gachaOf(machine).capsules;
-  const capsules = capsulesOf(machine);
-  const ids = new Set(capsules.map((c) => c.id));
-  // (capsules taken out of the machine since are forgotten)
-  let opened = new Set([...openedIn(machine)].filter((id) => ids.has(id)));
-  let out = null; // the capsule in the chute, waiting to be opened
+  // (a thing that can't be found, e.g. it didn't load this time, isn't a capsule for now)
+  const capsules = capsulesOf(machine).filter((c) => c.letter || (c.item.kind === 'card' ? things.cards[c.item.cardId] : things.merch[c.item.merchId]));
+  // Opened capsules: always as kept (another drawing of this machine may have opened one)
+  const opened = { has: (id) => openedIn(machine).has(id), get size() { return capsules.filter((c) => openedIn(machine).has(c.id)).length; } };
+  let out = capsules.find((c) => c.id === inChute.get(machine.id) && !opened.has(c.id)) ?? null; // the capsule in the chute, waiting to be opened
 
   const view = document.createElement('div');
   view.className = fadeIn ? 'gacha-view' : 'gacha-view gacha-view--still';
@@ -79,6 +82,8 @@ export function mountGacha(root, machine, { toolbarEnd = null, notice = null, fa
   face.append(knobBtn);
 
   const hint = $('.gacha-actions__hint');
+  const timers = new Set();
+  const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); };
   const refillBtn = $('.gacha-actions__refill');
   const remaining = () => capsules.filter((c) => !opened.has(c.id) && c.id !== out?.id);
   const canTurn = () => !turning && !out && remaining().length > 0;
@@ -107,7 +112,7 @@ export function mountGacha(root, machine, { toolbarEnd = null, notice = null, fa
     }
     knob.classList.add('is-turning');
     setTurn(deg);
-    setTimeout(() => {
+    later(() => {
       knob.classList.remove('is-turning');
       setTurn(0); // (360° looks the same as 0°)
       then?.();
@@ -126,19 +131,26 @@ export function mountGacha(root, machine, { toolbarEnd = null, notice = null, fa
     const left = remaining();
     if (!left.length) return update();
     out = left[Math.floor(Math.random() * left.length)];
+    inChute.set(machine.id, out.id);
     update();
+    const btn = showOut(!reducedMotion.matches);
+    if (!reducedMotion.matches) {
+      face.classList.add('is-shaking');
+      later(() => face.classList.remove('is-shaking'), 650);
+    }
+    if (knobBtn.matches(':focus-visible')) btn.focus(); // (keyboard: on to the capsule)
+  }
+
+  // The capsule in the chute (rolling out, or already there)
+  function showOut(rolling) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = reducedMotion.matches ? 'gacha-out' : 'gacha-out is-dropping';
+    btn.className = rolling ? 'gacha-out is-dropping' : 'gacha-out';
     btn.setAttribute('aria-label', 'Open the capsule');
     btn.append(createCapsule(capsuleColor(out.id, palette)));
     btn.addEventListener('click', () => open(btn));
     face.append(btn);
-    if (!reducedMotion.matches) {
-      face.classList.add('is-shaking');
-      setTimeout(() => face.classList.remove('is-shaking'), 650);
-    }
-    if (knobBtn.matches(':focus-visible')) btn.focus(); // (keyboard: on to the capsule)
+    return btn;
   }
 
   function open(btn) {
@@ -147,12 +159,13 @@ export function mountGacha(root, machine, { toolbarEnd = null, notice = null, fa
     openCapsule(capsule, {
       color: capsuleColor(capsule.id, palette),
       from: btn,
+      returnFocus: knobBtn, // (the capsule in the chute is gone by then)
       things,
       marks,
       onEditLetter,
       onOpened: () => {
-        opened = new Set([...opened, capsule.id]);
-        saveOpened(machine, opened);
+        saveOpened(machine, new Set([...openedIn(machine), capsule.id]));
+        if (inChute.get(machine.id) === capsule.id) inChute.delete(machine.id);
         out = null;
         btn.remove();
         update();
@@ -208,8 +221,7 @@ export function mountGacha(root, machine, { toolbarEnd = null, notice = null, fa
 
   // ---------- The buttons ----------
   refillBtn.addEventListener('click', () => {
-    opened = new Set();
-    saveOpened(machine, opened);
+    saveOpened(machine, new Set());
     update();
     knobBtn.focus();
   });
@@ -229,12 +241,14 @@ export function mountGacha(root, machine, { toolbarEnd = null, notice = null, fa
 
   root.replaceChildren(view);
   update();
+  if (out) showOut(false); // (still waiting there from before)
 
   return {
     get page() { return 0; },
     get lastPage() { return 0; },
     turn: turnAndDrop,
     destroy() {
+      for (const t of timers) clearTimeout(t);
       view.remove();
     },
   };

@@ -17,11 +17,17 @@ const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, reducedMotio
 const whoAdded = (marks, id) => marks?.things?.[id] ?? marks?.pages?.[id] ?? null;
 
 // Show what was in a capsule: a card or merch in its viewer, a letter unfolded.
-// capsule: from capsulesOf. from: the element it comes out of.
-function showInside(capsule, from, { things, marks, onEditLetter }) {
+// capsule: from capsulesOf. from: the element it comes out of. returnFocus: where focus goes
+// when it's closed (if not back to `from`, e.g. because that's gone by then).
+function showInside(capsule, from, { things, marks, onEditLetter, returnFocus = null }) {
   if (capsule.letter) {
-    openLetter(capsule.letter, capsule.index, things, from?.isConnected ? from : null, { onEdit: onEditLetter ? () => onEditLetter(capsule.index) : null });
+    openLetter(capsule.letter, capsule.index, things, returnFocus ?? from, { onEdit: onEditLetter ? () => onEditLetter(capsule.index) : null });
     return;
+  }
+  if (returnFocus) {
+    // The viewer grows from where `from` is now, and gives focus back to returnFocus
+    const rect = from.getBoundingClientRect();
+    from = { getBoundingClientRect: () => rect, isConnected: false, focus: () => returnFocus.focus() };
   }
   const { item } = capsule;
   const who = whoAdded(marks, item.cardId ?? item.merchId);
@@ -36,8 +42,9 @@ function showInside(capsule, from, { things, marks, onEditLetter }) {
 }
 
 // capsule: from capsulesOf. color: its color. from: the capsule in the chute (it grows from
-// there). onOpened(): it's been twisted open (counted as opened, even if you close it now).
-export function openCapsule(capsule, { color, from = null, things, marks = null, onEditLetter = null, onOpened = () => {} }) {
+// there). returnFocus: where focus goes afterwards. onOpened(): it's been twisted open
+// (counted as opened, even if you close it now).
+export function openCapsule(capsule, { color, from = null, returnFocus = null, things, marks = null, onEditLetter = null, onOpened = () => {} }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'gacha-open';
   dialog.setAttribute('aria-label', 'A capsule');
@@ -55,13 +62,14 @@ export function openCapsule(capsule, { color, from = null, things, marks = null,
   const stage = $('.gacha-open__stage');
   stage.style.setProperty('--c', color);
   let done = false;
-  const close = () => {
+  const close = (focus = true) => {
     if (done) return;
     done = true;
     dialog.close();
     dialog.remove();
+    if (focus) returnFocus?.focus();
   };
-  $('.gacha-open__close').addEventListener('click', close);
+  $('.gacha-open__close').addEventListener('click', () => close());
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
     close();
@@ -89,8 +97,8 @@ export function openCapsule(capsule, { color, from = null, things, marks = null,
     stage.classList.add('is-open');
     if (!capsule.letter) {
       // A card or merch: straight into its viewer, growing out of the capsule
-      showInside(capsule, $('.gacha-open__capsule'), { things, marks, onEditLetter });
-      close();
+      showInside(capsule, $('.gacha-open__capsule'), { things, marks, onEditLetter, returnFocus });
+      close(false); // (the viewer has focus now)
       return;
     }
     // A letter: a crumpled paper ball, to smooth out
@@ -106,8 +114,8 @@ export function openCapsule(capsule, { color, from = null, things, marks = null,
       ball.classList.add('is-smoothing');
       await wait(520);
       if (done) return;
-      close();
-      showInside(capsule, from, { things, marks, onEditLetter });
+      close(false);
+      showInside(capsule, from, { things, marks, onEditLetter, returnFocus });
     }, { once: true });
   })();
   return dialog;

@@ -66,7 +66,8 @@ async function turn() {
 try {
   // ---------- The data ----------
   const machine = newGacha({ name: 'Lucky' });
-  check('a new gacha machine is kept like a box: no pockets, just its bottom', isGacha(machine) && isBox(machine) && !isBook(machine)
+  check('a new gacha machine is kept like a box (an older app just sees a box): no pockets, just its bottom', isGacha(machine) && isBox(machine) && !isBook(machine)
+    && machine.shape === 'box' && machine.cover.kind === 'gacha'
     && machine.pages.length === 1 && machine.pages[0].box === true && !isGacha(newBox()));
   check('its outside starts pink with pastel capsules; odd values are fixed', gachaOf(machine).color === '#f2a7bf' && gachaOf(machine).capsules === 'pastel'
     && gachaOf({ cover: { color: 'red;}', capsules: 'gold', stickers: 'x' } }).color === '#f2a7bf' && gachaOf({ cover: { capsules: 'gold' } }).capsules === 'pastel'
@@ -76,6 +77,8 @@ try {
   const caps = capsulesOf(machine);
   check('a capsule for each card, piece of merch and letter (not stickers)', caps.length === 3 && caps[0].item.cardId === 'c1' && caps[1].item.merchId === 'm1'
     && caps[2].letter.id === 'l1' && caps[2].index === 0 && countThings(machine) === 3);
+  const noIds = capsulesOf({ pages: [{ kind: 'journal', box: true, items: [{ kind: 'card', cardId: 'a' }, { kind: 'card', cardId: 'b' }] }] });
+  check('things without an id are still each their own capsule', noIds.length === 2 && noIds[0].id !== noIds[1].id && !!noIds[0].id);
   const pastel = GACHA_CAPSULES[0].colors;
   check('each capsule always gets the same color, from the chosen colors', capsuleColor('abc') === capsuleColor('abc') && pastel.includes(capsuleColor('abc'))
     && GACHA_CAPSULES[3].colors.includes(capsuleColor('abc', 'rainbow')));
@@ -89,11 +92,11 @@ try {
   const viaBox = decorateBox(document.createElement('div'), machine);
   check('drawing it where a box would be drawn (shelf, gifts) draws the machine', viaBox.classList.contains('gacha-face') && !viaBox.classList.contains('box-face'));
   const front = await testPicture(10);
-  const giftMachine = { ...newGacha({ name: 'Gift' }), cover: { color: '#a9d4ff', capsules: 'rainbow', stickers: [] } };
+  const giftMachine = { ...newGacha({ name: 'Gift' }), cover: { kind: 'gacha', color: '#a9d4ff', capsules: 'rainbow', stickers: [] } };
   floorOf(giftMachine).items.push(tossedIn({ kind: 'card', cardId: 'c1' }));
   giftMachine.pages.push({ id: 'l1', kind: 'journal', paper: 'lined', items: [] });
   const got = renumber(giftMachine, [{ id: 'c1', front, createdAt: 1 }], []);
-  check('a gacha machine sent as a gift stays a gacha machine (its things, its letter, its look)', got.binder.shape === 'gacha' && got.binder.pages.length === 2
+  check('a gacha machine sent as a gift stays a gacha machine (its things, its letter, its look)', got.binder.shape === 'box' && isGacha(got.binder) && got.binder.pages.length === 2
     && got.binder.pages[0].box === true && got.binder.cover.capsules === 'rainbow' && capsulesOf(got.binder).length === 2);
 
   // ---------- In the app ----------
@@ -145,11 +148,19 @@ try {
   check('turning the knob: a capsule rolls out of the chute (one fewer in the dome)', !!doc.querySelector('.gacha-out') && inDome() === 1 && /Tap the capsule/.test(hint()));
   doc.querySelector('.gacha-knob').click(); await wait(800);
   check('…the knob won\'t turn again until it\'s opened', doc.querySelectorAll('.gacha-out').length === 1 && doc.querySelector('.gacha-knob').getAttribute('aria-disabled') === 'true');
+  doc.querySelector('.toolbar__shelf').click();
+  await until(() => doc.querySelector('.shelf__binder--gacha'));
+  doc.querySelector('.shelf__binder--gacha').click(); await wait(500); doc.querySelector('.shelf__binder--gacha').click();
+  await until(() => doc.querySelector('.gacha-view'), 5000); await wait(300);
+  check('…it\'s still waiting in the chute when the machine is drawn again', doc.querySelectorAll('.gacha-out').length === 1 && inDome() === 1 && /Tap the capsule/.test(hint()));
   doc.querySelector('.gacha-out').click();
   await until(() => dialog('.gacha-open'));
   check('tapping it: it comes up big and twists open', !!dialog('.gacha-open')?.querySelector('.gacha-open__half--top'));
   await until(() => dialog('.viewer'), 4000);
   check('…a card inside pops out into the viewer', !!dialog('.viewer') && !dialog('.gacha-open') && !doc.querySelector('.gacha-out') && allBtn() === 'All capsules (1/2)' && hint() === 'Turn the knob · 1 capsule left', hint());
+  [...dialog('.viewer').querySelectorAll('button')].find((b) => b.textContent.includes('Put back')).click();
+  await until(() => !dialog('.viewer'), 3000); await wait(100);
+  check('…putting it back: focus goes back to the knob', doc.activeElement === doc.querySelector('.gacha-knob'), doc.activeElement?.className);
   closeDialogs();
 
   // What you've opened is kept (on this phone)

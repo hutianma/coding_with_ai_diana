@@ -1,8 +1,8 @@
 // The outside of a gacha machine, from the front: a round glass dome full of capsules (one
 // for each card, piece of merch and letter in it), on a colored stand with a name plate, a
 // knob to turn, a coin slot and the chute the capsules come out of. Saved as binder.cover:
-// { color, capsules, stickers } (settings, not a picture), so it can always be edited again.
-// capsules: which colors the capsules are. All drawn in CSS (gacha.css), our own design.
+// { kind: 'gacha', color, capsules, stickers } (settings, not a picture), so it can always be
+// edited again. kind: what makes this box a gacha machine. capsules: their colors. All drawn in CSS (gacha.css), our own design.
 import { createSticker } from '../decor/stickers.js';
 import { plural } from '../binder/layout.js';
 import { floorOf, lettersOf } from '../storage/collection.js';
@@ -25,12 +25,12 @@ export const GACHA_CAPSULES = [
 ];
 
 export function defaultGachaCover() {
-  return { color: GACHA_COLORS[0].value, capsules: 'pastel', stickers: [] };
+  return { kind: 'gacha', color: GACHA_COLORS[0].value, capsules: 'pastel', stickers: [] };
 }
 
 // The machine's outside, filling in anything missing
 export function gachaOf(binder) {
-  const cover = { ...defaultGachaCover(), ...(binder.cover ?? {}) };
+  const cover = { ...defaultGachaCover(), ...(binder.cover ?? {}), kind: 'gacha' };
   if (typeof cover.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(cover.color)) cover.color = GACHA_COLORS[0].value;
   if (!GACHA_CAPSULES.some((c) => c.value === cover.capsules)) cover.capsules = 'pastel';
   if (!Array.isArray(cover.stickers)) cover.stickers = [];
@@ -38,10 +38,12 @@ export function gachaOf(binder) {
 }
 
 // Every capsule in the machine, in order: { id, item } for each card and piece of merch on
-// its bottom (id: the item's id), { id, letter, index } for each letter (id: the page's id)
+// its bottom (id: the item's id), { id, letter, index } for each letter (id: the page's id).
+// (Something without an id gets one from what it is and where, so each is its own capsule.)
 export function capsulesOf(binder) {
-  const things = floorOf(binder).items.filter((item) => item.kind === 'card' || item.kind === 'merch').map((item) => ({ id: item.id, item }));
-  const letters = lettersOf(binder).map((page, index) => ({ id: page.id, letter: page, index }));
+  const things = floorOf(binder).items.filter((item) => item.kind === 'card' || item.kind === 'merch')
+    .map((item, i) => ({ id: item.id ?? `${item.kind}:${item.cardId ?? item.merchId}:${i}`, item }));
+  const letters = lettersOf(binder).map((page, index) => ({ id: page.id ?? `letter:${index}`, letter: page, index }));
   return [...things, ...letters];
 }
 

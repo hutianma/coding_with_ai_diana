@@ -197,9 +197,9 @@ Polaroid {                // M6, stored in "merch"
 Binder {
   id: string
   name: string
-  shape?: "box" | "gacha"  // M18: no shape = a book; a box has no pockets. M21: a gacha machine is kept exactly like a box (its things and letters are its capsules)
+  shape?: "box"            // M18: no shape = a book; a box has no pockets. M21: a gacha machine is a box whose cover has kind: "gacha" (its things and letters are its capsules)
   cover: CoverDesign       // M7 (a box: { color, tape, stickers, fill }; M20 fill: "crinkle" | "bubble" | "bare", what its bottom is lined with;
-                           //  M21 a gacha machine: { color, capsules: "pastel" | "pink" | "mint" | "rainbow", stickers })
+                           //  M21 a gacha machine: { kind: "gacha", color, capsules: "pastel" | "pink" | "mint" | "rainbow", stickers })
   layout: "2x2" | "3x3"
   pages: { id: string, slots: (CardId | null)[] }[]   // a journal page in a shared binder also has addedBy: userId
                            // M18: a box's pages[0] is its bottom (a journal page with box: true, paper "crinkle"); its other pages are letters
