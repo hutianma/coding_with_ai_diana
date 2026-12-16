@@ -90,24 +90,10 @@
 }
 
 /* Clear plastic: a see-through plastic cover with a sheet slid in behind it (the cover's
-   color, or its background: a photo or a scene, inset a little). Round the sheet you see the
-   plastic itself, a little milky; over everything a glossy shine and bright edges.
-   (The sheet is ::after, under everything on the cover: the cover itself is a container, so
-   its own sizes can't be in cqi.) */
-.cover-design--clear {
-  isolation: isolate; /* (so the sheet, below, stays above the plastic's own color) */
-  background: linear-gradient(160deg, #eef3f6, #dde6eb);
-}
-
-.cover-design--clear::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 3.2cqi;
-  pointer-events: none;
-  background: var(--cover-color);
-  box-shadow: 0 0 0 0.25cqi rgba(255, 255, 255, 0.6), 0 0.3cqi 0.8cqi rgba(0, 0, 0, 0.12);
-}
+   color, or its background: a photo or a scene, inset a little: coverparts.css). Round the
+   sheet you see the plastic itself, a little milky; over everything a glossy shine and
+   bright edges. */
+.cover-design--clear { background: linear-gradient(160deg, #eef3f6, #dde6eb); }
 
 .cover-design--clear::before {
   content: "";

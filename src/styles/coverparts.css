@@ -12,8 +12,14 @@
   pointer-events: none;
 }
 
-/* On clear plastic: the sheet slid in behind (inset, like the plastic's edge round it) */
-.cover-design--clear .cover-design__background { inset: 3.2cqi; }
+/* On clear plastic: the sheet slid in behind (inset, the plastic's edge round it), with a
+   soft edge of its own. With no background it's a plain sheet in the cover's color. */
+.cover-design--clear .cover-design__background {
+  inset: 3.2cqi;
+  box-shadow: 0 0 0 0.25cqi rgba(255, 255, 255, 0.6), 0 0.3cqi 0.8cqi rgba(0, 0, 0, 0.12);
+}
+
+.cover-design__background--sheet { background: var(--cover-color); }
 
 .cover-design__background img {
   display: block;

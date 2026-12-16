@@ -497,7 +497,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
   // taken off the cover; after Cancel, the ones added in this session
   function close(saved = false) {
     const kept = new Set(imagesOf(saved ? draft.cover : start));
-    const all = new Set([...startImages, ...droppedImages, ...imagesOf(draft.cover)]);
+    const all = new Set([...startImages, ...droppedImages, ...imagesOf(draft.cover), ...(lastPhoto ? [lastPhoto] : [])]);
     for (const image of all) if (!kept.has(image)) releaseImage(image);
     tabs.stop();
     dialog.close();

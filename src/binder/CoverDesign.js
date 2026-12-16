@@ -229,6 +229,7 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
 
   const parts = [];
   if (cover.background) parts.push(coverBackground(cover.background));
+  else if (cover.material === 'clear') parts.push(clearSheet()); // (the plain sheet inside clear plastic)
   // The pattern (sized by the cover's width, so it looks the same on a small or big cover)
   if (patternShows(cover)) {
     const pattern = document.createElement('span');
@@ -273,6 +274,14 @@ function coverBackground(bg) {
     img.src = imageUrl(bg.image);
     el.append(img);
   }
+  return el;
+}
+
+// Clear plastic with no background: the sheet slid in behind it, in the cover's color
+function clearSheet() {
+  const el = document.createElement('span');
+  el.className = 'cover-design__background cover-design__background--sheet';
+  el.setAttribute('aria-hidden', 'true');
   return el;
 }
 

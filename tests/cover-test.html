@@ -449,7 +449,8 @@ try {
   check('reopening shows them chosen', partButton('strap').getAttribute('aria-pressed') === 'true' && editor().querySelector('input[name="part-strap"]:checked')?.value === '#2b2326'
     && editor().querySelector('input[name="background"]:checked')?.value === 'photo' && editor().querySelector('input[name="material"]:checked')?.value === 'clear');
   set('background', '');
-  check('None takes the background off', !design().querySelector('.cover-design__background'));
+  check('None takes the background off (clear plastic: a plain sheet in the cover\'s color)', !design().querySelector('.cover-design__background--photo')
+    && !!design().querySelector('.cover-design__background--sheet'));
   editor().querySelector('.cover-editor__cancel').click();
   await until(() => !editor());
   check('Cancel keeps the saved one', !!coverFace().querySelector('.cover-design__background--photo img'));
