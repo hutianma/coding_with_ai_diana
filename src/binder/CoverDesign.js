@@ -9,7 +9,7 @@ import { PATTERNS, PAPER_PATTERNS, patternBackground } from '../decor/patterns.j
 
 export const MATERIALS = [
   { value: 'pastel', name: 'Pastel' },
-  { value: 'pu', name: 'PU leather' },
+  { value: 'pu', name: 'Matte leather' },
   { value: 'glitter', name: 'Glitter' },
   { value: 'furry', name: 'Furry' },
   { value: 'frosted', name: 'Frosted' },
@@ -213,7 +213,7 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
     parts.push(pattern);
   }
   if (cover.border !== 'none') parts.push(coverBorder(cover.border));
-  el.classList.toggle('cover-design--stitched', cover.border === 'stitch'); // PU leather: one seam, not two
+  el.classList.toggle('cover-design--stitched', cover.border === 'stitch'); // Matte leather: one seam, not two
   parts.push(label);
   if (windowCard?.front) {
     const win = document.createElement('span');
