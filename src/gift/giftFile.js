@@ -396,10 +396,10 @@ export function renumber(binder, cardList, merchList, { keep = false, binderId =
   };
   if (cover) made.cover = cover;
 
-  // A box: only its bottom and letters (no pockets); its cards get pockets in your binders
-  // when it's kept (saveGift)
+  // A box (or a gacha machine): only its bottom and letters (no pockets); its cards get
+  // pockets in your binders when it's kept (saveGift)
   if (isBox(binder)) {
-    made.shape = 'box';
+    made.shape = binder.shape === 'gacha' ? 'gacha' : 'box';
     const journal = pages.filter(isJournal);
     const bottom = journal.find((page) => page.box === true);
     made.pages = journal.filter((page) => page !== bottom).map(({ box, ...letter }) => letter);

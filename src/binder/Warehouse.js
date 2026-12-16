@@ -1,6 +1,6 @@
 // The little warehouse: all your binders and boxes on metal shelves. Binders stand side by
 // side like books, spine out (name and number of cards on the spine; more cards: a fatter
-// spine); boxes sit facing you, with a label on the shelf's edge. When a shelf is full, the
+// spine); boxes and gacha machines sit facing you, with a label on the shelf's edge. When a shelf is full, the
 // next thing goes on the shelf below.
 // Tap a binder to pull it off the shelf: the ones next to the gap fall over against their
 // neighbour. Tap it again: it turns to show its cover and opens. Tapping beside it puts it
@@ -11,8 +11,8 @@
 import { decorateCover, coverOf } from './CoverDesign.js';
 import { countCards, plural } from './layout.js';
 import { builtinUrl } from '../decor/stickers.js';
-import { decorateBox, boxOf, countThings } from '../box/BoxDesign.js';
-import { isBox } from '../storage/collection.js';
+import { decorateBox, outsideOf, countThings } from '../box/BoxDesign.js';
+import { isBox, isGacha } from '../storage/collection.js';
 import { remember, recall } from '../storage/db.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -119,11 +119,12 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = box ? 'shelf__binder shelf__binder--box' : 'shelf__binder shelf__binder--book';
+    if (isGacha(binder)) btn.classList.add('shelf__binder--gacha'); // (kept like a box, drawn as a machine)
     btn.dataset.label = `${binder.name}, ${count}`; // "Take out" or "Open" goes in front (updateNav)
     // More cards: a fatter binder (a wider spine)
     const fat = box ? 1 : Math.min(1, number / 60);
     sizes.set(binder, fat);
-    const color = box ? boxOf(binder).color : coverOf(binder).color;
+    const color = box ? outsideOf(binder).color : coverOf(binder).color;
     li.style.setProperty('--cover-color', color); // (for its top, spine and label too)
     const top = document.createElement('span');
     top.className = 'shelf__top'; // its top, seen from a little above
