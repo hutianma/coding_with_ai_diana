@@ -170,6 +170,13 @@ A milestone is finished only when **all** of these are true:
 6. Works with gifts and sharing, Reduce Motion (the disc doesn't spin), iPhone Safari.
 7. ✅ **Check:** tests, screenshots on phone and computer, code review, docs.
 
+### M24: CD sounds
+1. A track's sound: { audio, name, recorded } on its thing on the CD's bottom; only real audio is kept (checked by its first bytes).
+2. ☰ Tracks → ♪: a sound window. 🎵 Choose file (an audio file from the phone) or 🎙 Record (the phone asks for the microphone once; up to 3 minutes); listen, remove, save.
+3. Playing: a track with a sound plays it, then goes on to the next; ⏮ ▶ ⏭ and the time follow the sound; others show their picture for a few seconds. A sound this phone can't play: its picture instead.
+4. Gifts carry the sounds (file and link), checked again when opened. Together doesn't share them (they stay on each phone; no ♪ in a shared CD).
+5. ✅ **Check:** tests with a made-up beep (no real music), screenshots, code review, docs.
+
 ### Later
 DIY card backs · share / export · unboxing mini-game · how all your things are shown in the app (e.g. a "my room" home screen) — to be designed with Diana.
 
