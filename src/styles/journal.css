@@ -157,7 +157,15 @@
 }
 
 /* Text: sized with the page, and with --scale (pinch / the − + buttons) */
-.piece--text { white-space: pre; }
+/* A text: as wide as its longest line, but never wider than the page (less a margin), so a
+   long sentence goes onto the next line instead of off the paper. (The editor also keeps it
+   from being dragged off an edge: StickerLayer.) */
+.piece--text {
+  width: max-content;
+  max-width: 90cqi;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 .piece__text {
   display: block;
