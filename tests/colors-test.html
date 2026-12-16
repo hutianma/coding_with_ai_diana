@@ -1,0 +1,192 @@
+<!--
+  Automated tests for the color wheel (any color, wherever you choose a color): the helper,
+  saved data keeping any #rrggbb (cover parts, gift wrapping, ita bag, Together, the signature
+  pen), and the editors (cover color and parts, box, gacha machine, journal text, the shelf
+  background).
+  Run:  python3 -m http.server 8765   (from the project folder)
+  Open: http://localhost:8765/tests/colors-test.html  → every line should say PASS.
+  Runs with ?memory (no saved data touched) and no server.
+-->
+<!doctype html><meta charset="utf-8">
+<link rel="stylesheet" href="/src/styles/base.css">
+<link rel="stylesheet" href="/src/styles/workshop.css">
+<link rel="stylesheet" href="/src/styles/decor.css">
+<link rel="stylesheet" href="/src/styles/coverparts.css">
+<link rel="stylesheet" href="/src/styles/themes.css">
+<body>
+<h1>Color wheel tests</h1>
+<pre id="out">running…</pre>
+<script type="module">
+history.replaceState(null, '', '?memory'); // before the database is first opened
+const out = document.getElementById('out');
+const results = [];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+const check = (name, ok, extra = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : '  ← ' + extra}`);
+
+// Pick a color with a dialog's wheel, the way the browser does
+function pickWheel(root, name, color) {
+  const wheel = root.querySelector(`input[data-wheel="${name}"]`);
+  wheel.value = color;
+  wheel.dispatchEvent(new Event('input', { bubbles: true }));
+  wheel.dispatchEvent(new Event('change', { bubbles: true }));
+}
+const wheelLabel = (root, name) => root.querySelector(`input[data-wheel="${name}"]`)?.closest('.swatch--custom');
+
+try {
+  const { isHex, anyColor, mixColor, isLight, colorWheel, showColor, onColorWheel } = await import('/src/decor/colorWheel.js');
+  const { setCloud } = await import('/src/cloud.js');
+  setCloud({}); // no server
+
+  // ---------- The helper ----------
+  check('a color is #rrggbb', isHex('#a1B2c3') && !isHex('red') && !isHex('#abc') && !isHex(null) && !isHex('#12345g'));
+  check('a saved color: any #rrggbb (made lowercase), anything else the fallback', anyColor('#ABCDEF', '#000000') === '#abcdef' && anyColor('url(x)', '#000000') === '#000000');
+  check('colors mix toward white and black', mixColor('#ff0000', '#ffffff', 0.5) === '#ff8080' && mixColor('#ff0000', '#000000', 1) === '#000000');
+  check('light and dark colors are told apart', isLight('#ffffff') && isLight('#fff7c0') && !isLight('#2b2326') && !isLight('#e2464f'));
+
+  const box = document.createElement('fieldset');
+  box.innerHTML = `
+    <label class="swatch"><input type="radio" name="c" value="#111111"></label>
+    <label class="swatch"><input type="radio" name="c" value="#222222"></label>
+    ${colorWheel('c')}`;
+  document.body.append(box);
+  let picked = null;
+  onColorWheel(box, 'c', (color) => { picked = color; });
+  showColor(box, 'c', '#222222');
+  check('a ready-made color: its swatch is checked, the wheel isn\'t marked', box.querySelector('[value="#222222"]').checked && !wheelLabel(box, 'c').classList.contains('is-picked'));
+  showColor(box, 'c', '#3366FF');
+  check('any other color: no swatch checked, the wheel is marked and set to it',
+    !box.querySelector('input[name="c"]:checked') && wheelLabel(box, 'c').classList.contains('is-picked') && box.querySelector('[data-wheel="c"]').value === '#3366ff');
+  showColor(box, 'c', '#111111');
+  pickWheel(box, 'c', '#00aa55');
+  check('picking with the wheel: the color comes back, swatches unchecked, the wheel shows it in its middle',
+    picked === '#00aa55' && !box.querySelector('input[name="c"]:checked') && wheelLabel(box, 'c').style.getPropertyValue('--picked') === '#00aa55');
+  box.querySelector('[value="#111111"]').click();
+  check('choosing a ready-made swatch after: the wheel isn\'t marked any more', !wheelLabel(box, 'c').classList.contains('is-picked'));
+  check('the wheel is a real color input with a name for VoiceOver', box.querySelector('[data-wheel="c"]').type === 'color' && box.querySelector('[data-wheel="c"]').getAttribute('aria-label') === 'Any color');
+  box.remove();
+
+  // ---------- Saved data keeps any color ----------
+  const { partsOf, decorateCover, coverOf } = await import('/src/binder/CoverDesign.js');
+  const parts = partsOf({ parts: { strap: '#123abc', corners: '#3366FF', zipper: 'silver', laces: 'url(x)', belt: '#7a4a2e' } });
+  check('cover parts keep any color (and metal names); junk becomes the part\'s first color',
+    parts.strap === '#123abc' && parts.corners === '#3366ff' && parts.zipper === 'silver' && parts.laces === '#ffffff' && parts.belt === '#7a4a2e', JSON.stringify(parts));
+  const coverEl = document.createElement('div');
+  decorateCover(coverEl, { name: '', cover: coverOf({ cover: { parts: { corners: '#3366ff', strap: '#123abc', zipper: 'gold' } } }) });
+  const corners = coverEl.querySelector('.cover-part--corners');
+  check('metal corners in any color: a light shine, the color, a dark edge',
+    corners.style.getPropertyValue('--m2') === '#3366ff' && isLight(corners.style.getPropertyValue('--m1')) && corners.style.getPropertyValue('--m3') === mixColor('#3366ff', '#000000', 0.4));
+  check('a strap in any color is that color; a gold zipper is still gold',
+    coverEl.querySelector('.cover-part--strap').style.getPropertyValue('--part') === '#123abc' && coverEl.querySelector('.cover-part--zipper').classList.contains('cover-part--gold'));
+
+  const { wrapOf } = await import('/src/gift/giftFile.js');
+  const wrap = wrapOf({ color: '#ABCDEF', pattern: 'dots', ribbon: '#010203' });
+  check('gift wrapping keeps any paper and ribbon color', wrap.color === '#abcdef' && wrap.ribbon === '#010203');
+  check('gift wrapping: junk colors become the defaults', wrapOf({ color: 'red;', ribbon: 7 }).color === wrapOf().color && wrapOf({ ribbon: 7 }).ribbon === wrapOf().ribbon);
+
+  const { itaBagOf } = await import('/src/merch/ItaBag.js');
+  const bag = itaBagOf({ color: '#0a0b0c', insert: { color: '#fedcba', pattern: 'dots' } });
+  check('an ita bag keeps any bag and insert color', bag.color === '#0a0b0c' && bag.insert.color === '#fedcba');
+
+  const api = await import('/src/together/api.js');
+  api.setMe({ name: 'Test', color: '#12AB34' });
+  check('Together: your color can be any color (lowercase, as the server wants)', api.me().color === '#12ab34');
+  api.setMe({ name: 'Test', color: 'nope' });
+  check('Together: a junk color becomes the first one', api.me().color === api.MEMBER_COLORS[0].value);
+
+  const { createSignaturePad } = await import('/src/workshop/SignaturePad.js');
+  const pad = createSignaturePad(document.createElement('canvas'));
+  pad.setColor('#AA00FF');
+  const any = pad.color;
+  pad.setColor('javascript:');
+  check('the signature pen takes any color, and nothing that isn\'t one', any === '#aa00ff' && pad.color === '#aa00ff');
+
+  // ---------- The cover editor ----------
+  const { openCoverEditor } = await import('/src/binder/CoverEditor.js');
+  const { COVER_PARTS } = await import('/src/binder/CoverDesign.js');
+  let savedCover = null;
+  const binder = { id: 'b1', name: 'Wheel', createdAt: 1, layout: '2x2', cover: { color: '#9fe3c9', parts: { corners: 'gold', strap: '#7a4a2e' } } };
+  let dialog = openCoverEditor({ binder, onSave: ({ cover }) => { savedCover = cover; } });
+  check('the cover color and every part have a color wheel', wheelLabel(dialog, 'color') && COVER_PARTS.every((p) => wheelLabel(dialog, `part-${p.value}`)));
+  pickWheel(dialog, 'color', '#5500aa');
+  pickWheel(dialog, 'part-corners', '#00ccff');
+  pickWheel(dialog, 'part-strap', '#ff00aa');
+  await frame();
+  const preview = dialog.querySelector('.cover-editor__design');
+  check('the preview shows the wheel\'s colors', preview.style.getPropertyValue('--cover-color') === '#5500aa'
+    && preview.querySelector('.cover-part--corners').style.getPropertyValue('--m2') === '#00ccff');
+  dialog.querySelector('.workshop__primary').click();
+  await until(() => savedCover);
+  check('Save keeps the cover color and the part colors from the wheel',
+    savedCover?.color === '#5500aa' && savedCover.parts.corners === '#00ccff' && savedCover.parts.strap === '#ff00aa', JSON.stringify(savedCover?.parts));
+  dialog.remove();
+  dialog = openCoverEditor({ binder: { ...binder, cover: savedCover }, onSave: () => {} });
+  check('opening it again: the wheels show your colors (no ready-made swatch checked)',
+    wheelLabel(dialog, 'color').classList.contains('is-picked') && wheelLabel(dialog, 'part-corners').classList.contains('is-picked')
+    && !dialog.querySelector('input[name="part-corners"]:checked') && !dialog.querySelector('input[name="color"]:checked'));
+  dialog.querySelector('input[name="part-corners"][value="silver"]').click();
+  check('a ready-made color again un-marks the wheel', !wheelLabel(dialog, 'part-corners').classList.contains('is-picked'));
+  dialog.close(); dialog.remove();
+
+  // ---------- Box and gacha machine ----------
+  const { openBoxEditor } = await import('/src/box/BoxEditor.js');
+  for (const kind of ['box', 'gacha']) {
+    let saved = null;
+    const d = openBoxEditor({ box: { id: 'x', kind, name: 'X', cover: {} }, onSave: (s) => { saved = s; } });
+    pickWheel(d, 'color', '#334455');
+    d.querySelector('.workshop__primary').click();
+    await until(() => saved);
+    check(`the ${kind === 'box' ? 'box\'s cardboard' : 'gacha machine'} can be any color`, saved?.cover.color === '#334455', saved?.cover.color);
+    d.remove();
+  }
+
+  // ---------- Journal text ----------
+  const { openJournalEditor } = await import('/src/journal/JournalEditor.js');
+  const page = { id: 'p1', items: [{ id: 't1', kind: 'text', text: 'Hi', x: 0.5, y: 0.5, scale: 1, rotation: 0, color: '#123456', align: 'left' }] };
+  let savedPage = null;
+  const jd = openJournalEditor({ page, onSave: (p) => { savedPage = p; } });
+  check('journal text has a color wheel', wheelLabel(jd, 'text-color'));
+  jd.querySelector('.piece--text')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, isPrimary: true, clientX: 10, clientY: 10 }));
+  jd.querySelector('.piece--text')?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, isPrimary: true, clientX: 10, clientY: 10 }));
+  await frame();
+  check('a selected text in a color that isn\'t ready-made shows it in the wheel', wheelLabel(jd, 'text-color').classList.contains('is-picked')
+    && jd.querySelector('[data-wheel="text-color"]').value === '#123456');
+  pickWheel(jd, 'text-color', '#ee7711');
+  await frame();
+  check('the wheel changes the selected text\'s color', jd.querySelector('.piece__text')?.style.color === 'rgb(238, 119, 17)', jd.querySelector('.piece__text')?.style.color);
+  jd.querySelector('.workshop__primary')?.click();
+  await until(() => savedPage);
+  check('Save keeps it', (savedPage?.items ?? savedPage?.page?.items)?.[0]?.color === '#ee7711', JSON.stringify(savedPage)?.slice(0, 200));
+  jd.close?.(); jd.remove();
+
+  // ---------- The shelf background ----------
+  const { openBackgroundEditor, describeBackground } = await import('/src/decor/background.js');
+  await openBackgroundEditor();
+  const bd = document.querySelector('dialog.background-editor');
+  check('the shelf background has a color wheel', wheelLabel(bd, 'bg-color'));
+  pickWheel(bd, 'bg-color', '#2255aa');
+  const root = document.documentElement.style;
+  check('the shelf fades into the wheel\'s color right away', root.getPropertyValue('--bg-end-l') === '#2255aa' && root.getPropertyValue('--bg-top-l') === mixColor('#2255aa', '#ffffff', 0.3));
+  check('a dark color makes the shelf\'s words light', 'shelfLightText' in document.documentElement.dataset);
+  check('no ready-made color is pressed; the wheel is', !bd.querySelector('[data-color][aria-pressed="true"]') && wheelLabel(bd, 'bg-color').classList.contains('is-picked'));
+  bd.querySelector('.workshop__primary').click();
+  await until(() => !document.querySelector('dialog.background-editor'));
+  check('Save keeps it ("Your color" in the Theme menu)', describeBackground().startsWith('Your color'), describeBackground());
+  await openBackgroundEditor();
+  const bd2 = document.querySelector('dialog.background-editor');
+  check('opening it again shows your color in the wheel', wheelLabel(bd2, 'bg-color').classList.contains('is-picked') && bd2.querySelector('[data-wheel="bg-color"]').value === '#2255aa');
+  bd2.querySelector('[data-color="mint"]').click();
+  check('a ready-made color after: pressed, the wheel un-marked, dark words again', bd2.querySelector('[data-color="mint"]').getAttribute('aria-pressed') === 'true'
+    && !wheelLabel(bd2, 'bg-color').classList.contains('is-picked') && !('shelfLightText' in document.documentElement.dataset));
+  bd2.querySelector('.background-editor__cancel').click();
+} catch (err) {
+  results.push(`ERROR ${err.message}\n${err.stack}`);
+}
+
+async function until(test, ms = 5000) {
+  for (let t = 0; t < ms; t += 50) { if (test()) return true; await wait(50); }
+  return false;
+}
+
+out.textContent = results.join('\n');
+</script>
