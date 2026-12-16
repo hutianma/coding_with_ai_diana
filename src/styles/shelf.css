@@ -438,19 +438,11 @@ body:has(.shelf-view) {
   background-blend-mode: normal, soft-light, normal;
 }
 
-.shelf__spine--pearl {
+/* Clear plastic: the color seen through glossy plastic, bright edges */
+.shelf__spine--clear {
   background:
-    linear-gradient(90deg, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0.05) 18%, rgba(255, 255, 255, 0.55) 34%, rgba(255, 255, 255, 0.08) 44%, rgba(0, 0, 0, 0.1) 80%, rgba(0, 0, 0, 0.38)),
-    linear-gradient(180deg, rgba(255, 252, 240, 0.2), transparent 30%, transparent 75%, rgba(0, 0, 0, 0.16)),
-    var(--cover-color);
-}
-
-.shelf__spine--furry {
-  background:
-    radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.25) 0 1px, transparent 1.5px) 0 0 / 5px 5px,
-    radial-gradient(circle at 70% 60%, rgba(0, 0, 0, 0.12) 0 1px, transparent 1.5px) 0 0 / 4px 6px,
-    linear-gradient(90deg, rgba(0, 0, 0, 0.25), rgba(255, 255, 255, 0.12) 40%, rgba(0, 0, 0, 0.25)),
-    var(--cover-color);
+    linear-gradient(90deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.15) 12%, rgba(255, 255, 255, 0.55) 34%, rgba(255, 255, 255, 0.1) 46%, rgba(0, 0, 0, 0.08) 82%, rgba(255, 255, 255, 0.6)),
+    color-mix(in srgb, var(--cover-color) 75%, #e6eef3);
 }
 
 .shelf__spine--kraft,

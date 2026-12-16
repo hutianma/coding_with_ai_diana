@@ -571,6 +571,7 @@ async function start() {
     // Let go of the images on its cover and journal pages (they went with it)
     const journalItems = binder.pages.filter(isJournal).flatMap((page) => page.items);
     stickerImages([...(binder.cover?.stickers ?? []), ...journalItems]).forEach(releaseImage);
+    if (binder.cover?.background?.image instanceof Blob) releaseImage(binder.cover.background.image);
     const at = binders.indexOf(binder);
     if (at !== -1) binders.splice(at, 1); // (-1 would take the last one off instead)
     binder = keepIn;

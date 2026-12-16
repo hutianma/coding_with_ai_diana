@@ -379,6 +379,8 @@ export function renumber(binder, cardList, merchList, { keep = false, binderId =
     if ('issue' in cover) cover.issue = cleanText(cover.issue, LINE_MAX);
     if ('headline' in cover) cover.headline = cleanText(cover.headline, LINE_MAX);
     cover.stickers = stickers(cover.stickers).filter((s) => s.kind !== 'image' || s.image instanceof Blob);
+    // (a background photo that isn't a picture is left off; the parts are checked when drawn)
+    if (isPlainObject(cover.background) && cover.background.kind === 'photo' && !(cover.background.image instanceof Blob)) cover.background = null;
     if (isPlainObject(cover.window)) {
       cover.window = cardIds.has(cover.window.cardId) ? { ...cover.window, cardId: cardIds.get(cover.window.cardId) } : null;
     } else {

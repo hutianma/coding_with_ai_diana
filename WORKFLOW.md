@@ -153,6 +153,14 @@ A milestone is finished only when **all** of these are true:
 7. Works with gifts and sharing (each person's opened capsules stay on their own phone), new cards made in it get a pocket in your first binder, Reduce Motion, iPhone Safari.
 8. ✅ **Check:** tests, screenshots on phone and computer, code review, docs.
 
+### M22: Cover makeover
+1. Take away the templates and the title styles (the title: plain words in your font, or a magazine cover). Covers made with them keep working (their title shows plain).
+2. A Parts tab: a leather strap with a button, metal corners, shoelaces, earphones, a belt, a zipper; any of them, each in its own color, shown as little covers in rows.
+3. Materials: take away furry, frosted and pearl (old covers get the nearest one), redo kraft paper so it looks real, add clear plastic.
+4. A background: your own photo (kept on the phone) or a simple scene; on clear plastic it's the sheet inside.
+5. Works with gifts and sharing (an older app just shows the plain cover).
+6. ✅ **Check:** tests, screenshots on phone and computer, code review, docs.
+
 ### Later
 DIY card backs · share / export · unboxing mini-game · how all your things are shown in the app (e.g. a "my room" home screen) — to be designed with Diana.
 

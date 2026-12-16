@@ -1,5 +1,5 @@
 <!--
-  A page to look at (not a test): every cover template, material, pattern, border and
+  A page to look at (not a test): every cover material, part, background, pattern, border and
   scrapbook sticker side by side, to check how they look.
   Run:  python3 -m http.server 8765   (from the project folder)
   Open: http://localhost:8765/tests/cover-gallery.html
@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/src/styles/binder.css">
 <link rel="stylesheet" href="/src/styles/decor.css">
 <link rel="stylesheet" href="/src/styles/titles.css">
+<link rel="stylesheet" href="/src/styles/coverparts.css">
 <link rel="stylesheet" href="/src/styles/shelf.css">
 <style>
   body { margin: 0; padding: 16px; background: #f4f1f1; font: 13px system-ui, sans-serif; color: #4a2a3a; overflow: auto; height: auto; }
@@ -23,14 +24,14 @@
   .sticker-box img { width: 88px; }
 </style>
 <body>
-<h2>Templates</h2><div class="row" id="templates"></div>
-<h2>Materials (Kraft and Linen are new)</h2><div class="row" id="materials"></div>
+<h2>Materials</h2><div class="row" id="materials"></div>
+<h2>Parts</h2><div class="row" id="parts"></div>
+<h2>Backgrounds</h2><div class="row" id="backgrounds"></div>
 <h2>Patterns</h2><div class="row" id="patterns"></div>
 <h2>Borders</h2><div class="row" id="borders"></div>
 <h2>Scrapbook stickers</h2><div class="row" id="stickers"></div>
 <script type="module">
-import { decorateCover, MATERIALS, COVER_PATTERNS, COVER_BORDERS } from '/src/binder/CoverDesign.js';
-import { COVER_TEMPLATES, templateCover } from '/src/binder/coverTemplates.js';
+import { decorateCover, MATERIALS, COVER_PATTERNS, COVER_BORDERS, COVER_PARTS, COVER_SCENES } from '/src/binder/CoverDesign.js';
 import { EPHEMERA_STICKERS } from '/src/decor/ephemera.js';
 import { builtinUrl } from '/src/decor/stickers.js';
 
@@ -60,8 +61,13 @@ function show(where, label, cover, name = 'Bias') {
 }
 
 const params = new URLSearchParams(location.search);
-for (const t of COVER_TEMPLATES) show('templates', t.name, { ...templateCover(t.value), window: params.has('nowindow') ? null : win });
 for (const m of MATERIALS) show('materials', m.name, { material: m.value, color: m.value === 'kraft' ? '#c8a27c' : '#e3c3ca' });
+for (const p of COVER_PARTS) show('parts', p.name, { material: 'pu', color: '#d9d2ea', parts: { [p.value]: p.colors[0].value } });
+for (const p of COVER_PARTS) show('parts', `${p.name} (${p.colors[1].name})`, { material: 'pastel', color: '#f7f3ee', parts: { [p.value]: p.colors[1].value } });
+show('parts', 'All of them', { material: 'kraft', color: '#c8a27c', parts: Object.fromEntries(COVER_PARTS.map((p) => [p.value, p.colors[0].value])) });
+for (const s of COVER_SCENES) show('backgrounds', s.name, { color: '#f2b8cc', background: { kind: 'scene', value: s.value } });
+show('backgrounds', 'Photo (test picture) on clear plastic', { material: 'clear', color: '#f2b8cc', background: { kind: 'photo', image: front } });
+show('backgrounds', 'Clouds on clear plastic', { material: 'clear', color: '#f2b8cc', background: { kind: 'scene', value: 'clouds' } });
 for (const p of COVER_PATTERNS) show('patterns', p.label, { pattern: p.value, color: '#d9d2ea' });
 for (const b of COVER_BORDERS) show('borders', b.name, { border: b.value, color: '#b9e8c8', window: win });
 for (const [key, s] of Object.entries(EPHEMERA_STICKERS)) {

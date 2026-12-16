@@ -73,7 +73,7 @@ try {
   const binder = {
     id: 'mine', name: 'Concert binder', layout: '2x2', coverColor: '#c9b8f0', createdAt: 0,
     gift: { from: 'Someone else' },
-    cover: { material: 'pastel', color: '#c9b8f0', pattern: 'dots', window: { cardId: 'c3', shape: 'heart' }, stickers: [{ id: 'st1', kind: 'builtin', name: 'heart', x: 0.2, y: 0.2, scale: 1, rotation: 0 }] },
+    cover: { material: 'clear', color: '#c9b8f0', pattern: 'dots', parts: { belt: '#2b2326', zipper: 'rose' }, background: { kind: 'photo', image: png(55) }, window: { cardId: 'c3', shape: 'heart' }, stickers: [{ id: 'st1', kind: 'builtin', name: 'heart', x: 0.2, y: 0.2, scale: 1, rotation: 0 }] },
     pages: [
       { id: 'p1', slots: ['c1', 'c2', null, null] },
       { id: 'p2', kind: 'journal', paper: 'lined', items: [
@@ -95,13 +95,15 @@ try {
   const file = await packGift({ binder, cards, merch, note: { to: ' Mina ', from: 'Diana', message: 'Happy birthday! 🎂' }, wrap: { color: '#e05a6d', pattern: 'stars', ribbon: '#d9b45a' } });
   check('the gift is one JSON file named after the binder', file instanceof File && file.type === 'application/json' && file.name === 'Pocket Fandom gift - Concert binder.json', file.name);
   const data = JSON.parse(await file.text());
-  check('it says it\'s a gift (version ' + GIFT_VERSION + ') and keeps pictures in one list, once each', data.app === 'pocket-fandom' && data.type === 'gift' && data.version === GIFT_VERSION && data.images.length === 7, data.images?.length);
+  check('it says it\'s a gift (version ' + GIFT_VERSION + ') and keeps pictures in one list, once each', data.app === 'pocket-fandom' && data.type === 'gift' && data.version === GIFT_VERSION && data.images.length === 8, data.images?.length);
   check('a gift you got is passed on as new (who gave it to you isn\'t in it)', !('gift' in data.binder));
   check('the original binder isn\'t changed by packing', binder.gift?.from === 'Someone else' && binder.pages[0].slots[0] === 'c1');
 
   const gift = await openGift(file);
   check('the note and wrapping come through (trimmed)', gift.note.to === 'Mina' && gift.note.from === 'Diana' && gift.note.message === 'Happy birthday! 🎂'
     && gift.wrap.color === '#e05a6d' && gift.wrap.pattern === 'stars' && gift.wrap.ribbon === '#d9b45a');
+  check('the cover\'s parts, material and background photo come through', gift.binder.cover.material === 'clear' && gift.binder.cover.parts?.belt === '#2b2326'
+    && gift.binder.cover.parts?.zipper === 'rose' && gift.binder.cover.background?.kind === 'photo' && gift.binder.cover.background.image instanceof Blob);
   const gotCards = Object.values(gift.cards);
   const gotMerch = Object.values(gift.merch);
   const oldIds = ['mine', 'c1', 'c2', 'c3', 'c4', 'c5', 'b1', 's1', 'p1', 'p2', 'i1', 'i2', 'i3', 'i4', 'st1'];
