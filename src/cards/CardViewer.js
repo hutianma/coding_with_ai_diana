@@ -3,10 +3,10 @@
 // is animated.
 import { createCard, cardName, finishOf } from './Card.js';
 import { createCardBack, DEFAULT_BACK } from './CardBack.js';
-import { screenGravity, screenAcceleration, deviceGravity, tiltBetween, recenter } from '../merch/motion.js';
+import { screenGravity, screenAcceleration, deviceGravity, tiltBetween, recenter, orientationMatrix, turnBetween } from '../merch/motion.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const MAX_TILT = 14; // degrees
+const MAX_TILT = 18; // degrees
 let motionAllowed = false; // iPhone asks once per visit before sharing the phone's tilt
 
 // card: the card to show. from: the card element in the binder (where it lifts from).
@@ -196,18 +196,22 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
     startLoop();
   });
 
-  // The shine follows how the phone turns. The resting position slowly follows how you
-  // hold it, so the shine returns to the middle when you keep still — lying flat, upright,
-  // or in between — and only moves while you're turning the phone.
+  // The card goes along with how the phone turns (a little more, so you see it), and the
+  // shine with it. It drifts back to straight when you keep still — lying flat, upright,
+  // or in between — so it only moves while you're turning the phone.
+  // From the orientation sensor (smooth): each reading is compared with the one before, as
+  // a turn around the screen's axes. (Only if there's none: from the motion sensor.)
+  const SETTLE_SECONDS = 1.6; // how slowly it drifts back to straight
+  const TURN_GAIN = 1.3; // how much the card turns for each degree the phone turns
+  let lastTurn = null; // the last orientation reading: { m: its matrix, t: when }
+  let turned = { x: 0, y: 0 }; // how far the phone has turned lately (degrees, fading)
+  let tiltFromOrientation = false;
   const RECENTER_SECONDS = 0.8; // how quickly the resting position catches up (about 2 s to settle)
   // How far to move towards the new position, for a reading `ms` after the last one
   // (by time, so phones that send readings faster or slower feel the same)
   const recenterRate = (ms) => 1 - Math.exp(-Math.min(Math.max(ms, 1), 200) / 1000 / RECENTER_SECONDS);
   let tiltBase = null; // resting direction of gravity (from the motion sensor)
   let tiltNow = null; // current direction of gravity, smoothed
-  let tiltFromMotion = false;
-  let baseOrientation = null; // resting tilt angles (only if there's no motion sensor)
-  let lastOrientationAt = 0;
   function onOrientation(event) {
     if (event.beta == null || event.gamma == null) return;
     // No motion sensor readings (some browsers): estimate "down" from the tilt angles
@@ -215,29 +219,36 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
       const rad = Math.PI / 180;
       sendGravity(clamp(Math.sin(event.gamma * rad)), clamp(Math.sin(event.beta * rad)));
     }
-    if (tiltFromMotion || usingMouse) return; // the motion sensor gives a steadier tilt
-    const rate = recenterRate(event.timeStamp - lastOrientationAt);
-    lastOrientationAt = event.timeStamp;
-    baseOrientation ??= { beta: event.beta, gamma: event.gamma };
-    baseOrientation.beta += (event.beta - baseOrientation.beta) * rate;
-    baseOrientation.gamma += (event.gamma - baseOrientation.gamma) * rate;
-    target = {
-      x: clamp((event.gamma - baseOrientation.gamma) / 25),
-      y: clamp((event.beta - baseOrientation.beta) / 25),
-    };
+    if (usingMouse) return;
+    const m = orientationMatrix(event.alpha ?? 0, event.beta, event.gamma);
+    const t = event.timeStamp;
+    if (lastTurn) {
+      const d = turnBetween(lastTurn.m, m);
+      // (a jump this big between two readings isn't a turn of the hand: e.g. the screen rotated)
+      if (Math.abs(d.x) < 25 && Math.abs(d.y) < 25) {
+        turned.x += d.x;
+        turned.y += d.y;
+      }
+      const keep = Math.exp(-Math.min(Math.max(t - lastTurn.t, 0), 200) / 1000 / SETTLE_SECONDS);
+      turned.x *= keep;
+      turned.y *= keep;
+    }
+    lastTurn = { m, t };
+    tiltFromOrientation = true;
+    // Right side away: the card turns that way too (x > 0); top away: y < 0
+    target = { x: clamp((turned.y * TURN_GAIN) / MAX_TILT), y: clamp((turned.x * TURN_GAIN) / MAX_TILT) };
     startLoop();
   }
 
   let lastMotionAt = 0;
   function tiltFromGravity(event) {
-    if (usingMouse) return; // a mouse is steering the shine
+    if (usingMouse || tiltFromOrientation) return; // (a mouse, or the smoother sensor, is steering it)
     const reading = deviceGravity(event.accelerationIncludingGravity);
     if (!reading) return;
     // While the phone is being shaken, the reading isn't just gravity: don't let the
     // shine (or its resting position) jump around
     const a = event.acceleration;
     if (a?.x != null && Math.hypot(a.x, a.y, a.z ?? 0) > 2) return;
-    tiltFromMotion = true;
     const rate = recenterRate(event.timeStamp - lastMotionAt);
     lastMotionAt = event.timeStamp;
     tiltNow = tiltNow ? recenter(tiltNow, reading, 0.35) : reading; // smooth out sensor noise
@@ -313,8 +324,10 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
 
   function step() {
     frame = 0;
-    tilt.x += (target.x - tilt.x) * 0.15;
-    tilt.y += (target.y - tilt.y) * 0.15;
+    // (phone sensor readings are already smooth: follow them closely; a mouse more softly)
+    const ease = usingMouse ? 0.15 : 0.3;
+    tilt.x += (target.x - tilt.x) * ease;
+    tilt.y += (target.y - tilt.y) * ease;
     if (usingMouse) onGravity?.(tilt.x * 0.8, 1); // a computer: down is down, nudged by the mouse
     draw();
     if (Math.abs(target.x - tilt.x) > 0.002 || Math.abs(target.y - tilt.y) > 0.002) startLoop();

@@ -90,6 +90,25 @@ try {
   check('phone turned → the shine moves; held still → it settles back to the middle',
     mxTurned > mxFlat + 10 && Math.abs(mxRested - 50) < 8, `${mxFlat} → ${mxTurned} → ${mxRested}`);
 
+  // The orientation sensor (smooth, with the gyroscope): the card goes along with each turn
+  const orient = (alpha, beta, gamma) => win.dispatchEvent(new win.DeviceOrientationEvent('deviceorientation', { alpha, beta, gamma }));
+  const mxNow = () => parseFloat(viewerCard().style.getPropertyValue('--mx'));
+  const myNow = () => parseFloat(viewerCard().style.getPropertyValue('--my'));
+  for (let i = 0; i < 5; i++) { orient(0, 80, 0); await wait(16); } // held up, nearly upright
+  await wait(300);
+  for (let g = 1; g <= 8; g++) { orient(0, 80, g); await wait(16); } // right side turned away, 8°
+  await wait(300);
+  const mxRight = mxNow();
+  check('phone turned (right side away) → the card and shine go that way, and clearly', mxRight > 70, String(mxRight));
+  for (let i = 0; i < 250; i++) { orient(0, 80, 8); await wait(16); } // …held there for 4 s
+  await wait(1500);
+  check('held still → it settles back to straight', Math.abs(mxNow() - 50) < 6, String(mxNow()));
+  for (let b = 79; b >= 72; b--) { orient(0, b, 8); await wait(16); } // top tipped away
+  await wait(300);
+  check('top tipped away → up (and not sideways)', myNow() < 30 && Math.abs(mxNow() - 50) < 10, `${mxNow()} / ${myNow()}`);
+  for (let i = 0; i < 250; i++) { orient(0, 72, 8); await wait(16); }
+  await wait(1500);
+
   // Tilt with the mouse (computers)
   doc.querySelector('.viewer__stage').dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: r.right - 5, clientY: r.top + 5 }));
   await wait(1500);
