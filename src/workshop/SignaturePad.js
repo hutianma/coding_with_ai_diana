@@ -1,6 +1,7 @@
 // Draw a signature with a finger, pen or mouse on a transparent canvas the size of
 // the card. The result is a PNG drawn on top of the card front.
 import { loadImage, unloadImage, canvasToBlob } from './imageTools.js';
+import { isHex, isLight } from '../decor/colorWheel.js';
 
 export const PEN_COLORS = [
   { value: '#c9a227', name: 'Gold' },
@@ -10,7 +11,7 @@ export const PEN_COLORS = [
 
 const LINE_WIDTH = 9; // in card pixels (the card is 600 px wide)
 
-// colors: the pens to choose from. lineWidth: in canvas pixels.
+// colors: the pens to choose from (the color wheel can give any other). lineWidth: in canvas pixels.
 export function createSignaturePad(canvas, { colors = PEN_COLORS, lineWidth = LINE_WIDTH } = {}) {
   const ctx = canvas.getContext('2d');
   let color = colors[0].value;
@@ -36,7 +37,7 @@ export function createSignaturePad(canvas, { colors = PEN_COLORS, lineWidth = LI
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     // A soft shadow makes the ink readable on light and dark photos
-    ctx.shadowColor = color === '#ffffff' ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.35)';
+    ctx.shadowColor = isLight(color) ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.35)';
     ctx.shadowBlur = 3;
   }
 
@@ -78,7 +79,7 @@ export function createSignaturePad(canvas, { colors = PEN_COLORS, lineWidth = LI
     get changed() { return changed; },
 
     setColor(value) {
-      if (colors.some((c) => c.value === value)) color = value;
+      if (colors.some((c) => c.value === value) || isHex(value)) color = value.toLowerCase();
     },
 
     clear() {
