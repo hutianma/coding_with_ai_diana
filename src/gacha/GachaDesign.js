@@ -73,7 +73,8 @@ export function pileSpots(n) {
   const spots = [];
   const jitter = (k) => (Math.sin(k * 12.9898) * 43758.5453) % 1; // (-1 to 1, the same every time)
   for (let row = 0; spots.length < count && row < 20; row++) {
-    const y = 50 + R - row * d * 0.86; // (each row sits in the dips of the one below)
+    const y = 50 + R * 0.84 - row * d * 0.86; // (each row sits in the dips of the one below; the
+    // lowest is above the ring the dome stands in)
     const half = Math.sqrt(Math.max(0, R * R - (y - 50) ** 2)); // (how wide the dome is there)
     const across = Math.floor((2 * half) / d) + 1;
     const shift = row % 2 && (across - 1) * d + d / 2 <= 2 * half ? d / 4 : 0;

@@ -5,6 +5,7 @@ import { watchForUpdates } from './app/update.js';
 import { mountShelf } from './binder/Warehouse.js';
 import { loadCollection, newBinder, newBox, newGacha, isBox, isGacha, isBook, floorOf, lettersOf, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
 import { mountBox } from './box/Box.js';
+import { mountGacha } from './gacha/Gacha.js';
 import { openBoxEditor } from './box/BoxEditor.js';
 import { countThings, floorToShow } from './box/BoxDesign.js';
 import { openJournalEditor } from './journal/JournalEditor.js';
@@ -138,6 +139,21 @@ async function start() {
     const shown = hasCards
       ? { ...binder, cards, merch }
       : { ...createSampleBinder(), name: binder.name, cover: binder.cover, coverColor: binder.coverColor };
+    if (hasCards && isGacha(binder)) {
+      view = mountGacha(app, shown, {
+        fadeIn,
+        toolbarEnd: createActions(),
+        notice,
+        onShelf: showBookshelf,
+        onEditBox: editBox,
+        onArrange: arrangeBox,
+        onNewLetter: newLetter,
+        onEditLetter: editLetter,
+        marks: marksFor(binder),
+      });
+      together.follow(binder.shared ? binder : null);
+      return;
+    }
     if (hasCards && isBox(binder)) {
       view = mountBox(app, shown, {
         startOpen: page > 0,

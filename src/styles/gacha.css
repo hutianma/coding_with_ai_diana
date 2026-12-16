@@ -221,3 +221,333 @@
 }
 
 .shelf__binder--gacha .shelf__cover::after { display: none; }
+
+/* ---------- The machine on its own screen (Gacha.js) ---------- */
+
+.gacha-view {
+  /* (1.45 × as tall as wide; the buttons and toolbar fit around it) */
+  --gacha-w: min(64vw, 330px, (var(--screen-h) - var(--chrome-h) - var(--notice-h)) / 1.62);
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  animation: fade-in 0.35s ease;
+}
+
+.gacha-view--still { animation: none; }
+
+.gacha-stage {
+  width: 100%;
+  display: grid;
+  place-items: center;
+  padding: 4px 0 calc(var(--gacha-w) * 0.04);
+}
+
+.gacha-machine {
+  width: var(--gacha-w);
+  aspect-ratio: 1 / 1.45;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The knob you turn: over the drawn one (the same place, in the face's cqi) */
+.gacha-knob {
+  position: absolute;
+  z-index: 3;
+  left: 12cqi;
+  top: 111cqi;
+  width: 30cqi;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+
+.gacha-knob:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.gacha-knob[aria-disabled="true"] { cursor: default; }
+.gacha-face__knob.is-turning .gacha-face__grip { transition: rotate 0.5s cubic-bezier(0.4, 0.1, 0.3, 1); }
+
+/* The capsule that came out, in front of the chute's flap */
+.gacha-out {
+  position: absolute;
+  z-index: 3;
+  left: 57cqi;
+  top: 125cqi;
+  width: 19cqi;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.gacha-out .capsule { inset: 0; font-size: 2.4cqi; }
+.gacha-out:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+.gacha-out.is-dropping { animation: gacha-drop 0.8s 0.25s cubic-bezier(0.3, 0.7, 0.4, 1) both, gacha-wiggle 1.8s 1.6s ease-in-out infinite; }
+
+@keyframes gacha-drop {
+  0% { opacity: 0; transform: translateY(-10cqi) scale(0.7) rotate(0deg); }
+  25% { opacity: 1; }
+  60% { transform: translateY(1.5cqi) scale(1.04) rotate(140deg); }
+  80% { transform: translateY(-1cqi) scale(1) rotate(170deg); }
+  100% { transform: translateY(0) scale(1) rotate(180deg); }
+}
+
+@keyframes gacha-wiggle {
+  0%, 70%, 100% { transform: rotate(180deg); }
+  78% { transform: rotate(170deg); }
+  86% { transform: rotate(188deg); }
+  94% { transform: rotate(176deg); }
+}
+
+/* Turning the knob: the capsules in the dome jiggle */
+.gacha-face.is-shaking .gacha-face__pile .capsule { animation: gacha-jiggle 0.55s var(--d, 0ms) ease-in-out; }
+.gacha-face.is-shaking .gacha-face__dome { animation: gacha-rattle 0.5s ease-in-out; }
+
+@keyframes gacha-jiggle {
+  0%, 100% { translate: 0 0; }
+  30% { translate: 4% -12%; }
+  60% { translate: -4% -4%; }
+}
+
+@keyframes gacha-rattle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-1.2deg); }
+  60% { transform: rotate(1deg); }
+}
+
+.gacha-actions {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.gacha-actions__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.gacha-actions__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 10px;
+}
+
+.gacha-actions [hidden] { display: none; }
+
+/* ---------- Opening a capsule (capsule.js) ---------- */
+
+.gacha-open {
+  border: 0;
+  padding: 0;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  background: transparent;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+
+.gacha-open::backdrop { background: rgba(30, 20, 30, 0.6); }
+
+.gacha-open__stage {
+  position: relative;
+  width: min(62vw, 260px);
+  aspect-ratio: 1;
+  container-type: inline-size;
+}
+
+.gacha-open__capsule {
+  position: absolute;
+  inset: 14%;
+}
+
+.gacha-open__stage.is-rising .gacha-open__capsule { animation: gacha-rise 0.42s cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+
+@keyframes gacha-rise {
+  from { transform: var(--from); }
+  to { transform: none; }
+}
+
+/* The two halves: the colored top, the clear bottom */
+.gacha-open__half {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+}
+
+.gacha-open__half--top {
+  top: 0;
+  border-radius: 999px 999px 0 0;
+  background:
+    radial-gradient(circle at 34% 40%, rgba(255, 255, 255, 0.95) 0 6%, rgba(255, 255, 255, 0.4) 13%, transparent 28%),
+    radial-gradient(ellipse 50% 100% at 50% 100%, transparent 58%, rgba(40, 20, 40, 0.28) 100%),
+    linear-gradient(180deg, var(--c) 0 92%, color-mix(in srgb, var(--c) 70%, #000) 92%);
+  transform-origin: 50% 100%;
+}
+
+.gacha-open__half--bottom {
+  bottom: 0;
+  border-radius: 0 0 999px 999px;
+  background:
+    radial-gradient(ellipse 50% 100% at 50% 0%, transparent 55%, rgba(40, 20, 40, 0.26) 100%),
+    radial-gradient(ellipse 22% 14% at 64% 62%, rgba(255, 255, 255, 0.85), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--c) 45%, #fff), color-mix(in srgb, var(--c) 18%, #fff) 40%);
+  transform-origin: 50% 0;
+}
+
+.gacha-open__stage.is-twisting .gacha-open__half--top { animation: gacha-twist-top 0.65s ease-in both; }
+.gacha-open__stage.is-twisting .gacha-open__half--bottom { animation: gacha-twist-bottom 0.65s ease-in both; }
+
+@keyframes gacha-twist-top {
+  0% { transform: none; }
+  45% { transform: rotate(-16deg); }
+  60% { transform: translateY(-6%) rotate(-20deg); opacity: 1; }
+  100% { transform: translate(-14%, -70%) rotate(-38deg); opacity: 0; }
+}
+
+@keyframes gacha-twist-bottom {
+  0% { transform: none; }
+  45% { transform: rotate(9deg); }
+  60% { transform: translateY(5%) rotate(12deg); opacity: 1; }
+  100% { transform: translate(10%, 60%) rotate(24deg); opacity: 0; }
+}
+
+.gacha-open__stage.is-open .gacha-open__half { opacity: 0; }
+
+/* A crumpled letter: an off-white paper ball, creased all over */
+.paper-ball {
+  position: absolute;
+  inset: 26%;
+  padding: 0;
+  border: 0;
+  border-radius: 40% 60% 54% 46% / 56% 42% 58% 44%;
+  cursor: pointer;
+  background:
+    conic-gradient(from 200deg at 70% 30%, transparent 0 20deg, rgba(90, 70, 50, 0.12) 20deg 60deg, transparent 60deg 140deg, rgba(255, 255, 255, 0.5) 140deg 180deg, transparent 180deg),
+    conic-gradient(from 60deg at 28% 72%, transparent 0 30deg, rgba(90, 70, 50, 0.1) 30deg 80deg, transparent 80deg 200deg, rgba(255, 255, 255, 0.45) 200deg 240deg, transparent 240deg),
+    linear-gradient(118deg, transparent 38%, rgba(90, 70, 50, 0.13) 39.5%, transparent 42%),
+    linear-gradient(32deg, transparent 56%, rgba(90, 70, 50, 0.12) 57.5%, transparent 60%),
+    linear-gradient(165deg, transparent 26%, rgba(255, 255, 255, 0.85) 28%, transparent 31%),
+    linear-gradient(72deg, transparent 18%, rgba(90, 70, 50, 0.1) 19.5%, transparent 22%),
+    linear-gradient(140deg, transparent 66%, rgba(255, 255, 255, 0.8) 68%, transparent 71%),
+    conic-gradient(from 20deg at 44% 48%, #fffdf8, #e9e2d6, #fffaf2, #ded6ca, #fbf7ef, #e7e0d3, #fffdf8);
+  box-shadow:
+    inset -5cqi -6cqi 9cqi rgba(70, 50, 30, 0.22),
+    inset 4cqi 4cqi 6cqi rgba(255, 255, 255, 0.85),
+    0 4cqi 8cqi rgba(0, 0, 0, 0.3);
+  animation: ball-pop 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+
+.paper-ball:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+
+@keyframes ball-pop {
+  from { opacity: 0; transform: translateY(18%) scale(0.35); }
+  to { opacity: 1; transform: none; }
+}
+
+.paper-ball.is-smoothing { animation: ball-smooth 0.52s ease-in both; }
+
+@keyframes ball-smooth {
+  0% { transform: none; }
+  35% { transform: scale(1.25) rotate(22deg); border-radius: 30%; }
+  100% { transform: scale(2.3) rotate(0deg); border-radius: 3%; opacity: 0; }
+}
+
+.gacha-open__hint {
+  margin: 0;
+  max-width: 80vw;
+  color: #fff;
+  font-weight: 600;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+/* ---------- All capsules (capsule.js) ---------- */
+
+.gacha-all__summary {
+  margin: 0 16px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.gacha-all__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.gacha-tile {
+  position: relative;
+  aspect-ratio: 55 / 85;
+  display: grid;
+  place-items: center;
+  container-type: inline-size;
+}
+
+.gacha-tile--closed .capsule {
+  position: relative;
+  width: 70%;
+  font-size: 4cqi;
+}
+
+.gacha-tile--closed::after {
+  content: "?";
+  position: absolute;
+  color: rgba(60, 30, 50, 0.6);
+  font-size: 28cqi;
+  font-weight: 800;
+}
+
+.gacha-tile__thing {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.gacha-tile__thing > .card { width: 100%; }
+
+/* (merch: drawn as on a journal page, but filling the tile) */
+.gacha-tile__thing > .piece {
+  position: relative !important;
+  left: auto !important;
+  top: auto !important;
+  width: 100% !important;
+  transform: none !important;
+}
+
+.gacha-tile__thing--letter {
+  border-radius: 8px;
+  background: #fffaf2;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  color: #c27a95;
+  font-size: 34cqi;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gacha-face.is-shaking .gacha-face__pile .capsule,
+  .gacha-face.is-shaking .gacha-face__dome,
+  .gacha-out.is-dropping,
+  .gacha-open__stage .gacha-open__capsule,
+  .gacha-open__half,
+  .paper-ball { animation: none !important; }
+}
