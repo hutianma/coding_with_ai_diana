@@ -150,6 +150,7 @@ async function start() {
         onArrange: arrangeBox,
         onNewLetter: newLetter,
         onEditLetter: editLetter,
+        onSetSound: isCd(binder) && !binder.shared ? setTrackSound : null, // (sounds aren't shared with friends)
         marks: marksFor(binder),
       });
       together.follow(binder.shared ? binder : null);
@@ -490,6 +491,18 @@ async function start() {
         show(1);
       },
     });
+  }
+
+  // A CD track's sound (cd/sound.js): kept on its thing on the CD's bottom (null: none)
+  async function setTrackSound(itemId, sound) {
+    const floor = floorOf(binder);
+    const items = floor.items.map((item) => {
+      if (item.id !== itemId) return item;
+      const { sound: _, ...rest } = item;
+      return sound ? { ...rest, sound } : rest;
+    });
+    await saveJournalPage(binder, { ...floor, items });
+    show(1);
   }
 
   // A letter folded up in the box (a journal page after the bottom)

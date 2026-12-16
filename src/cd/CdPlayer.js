@@ -1,8 +1,9 @@
 // A CD player on the screen, seen from above: the disc under a clear lid, a little screen
 // and the buttons. Each card and piece of merch in it is a track. ▶ plays: the disc spins and
-// the tracks go by, one every few seconds, each shown under the player (tap it to look at it
-// big). ⏮ ⏭ go back and on. There's no sound (only pictures). Its letters are the album's
-// booklet (booklet.js). With Reduce Motion the disc doesn't spin.
+// the tracks go by, each shown under the player (tap it to look at it big). A track with a
+// sound (an audio file or your voice, cd/sound.js) plays it, then goes on; one without shows
+// its picture for a few seconds. ⏮ ⏭ go back and on. Its letters are the album's booklet
+// (booklet.js). With Reduce Motion the disc doesn't spin.
 import { cdOf, createDisc, tracksOf } from './CdDesign.js';
 import { openBooklet } from './booklet.js';
 import { openCardViewer } from '../cards/CardViewer.js';
@@ -13,8 +14,11 @@ import { lettersOf } from '../storage/collection.js';
 import { plural } from '../binder/layout.js';
 import { createSticker } from '../decor/stickers.js';
 import { isLight } from '../decor/colorWheel.js';
+import { soundOf } from './sound.js';
+import { openSoundEditor } from './SoundEditor.js';
 
-export const TRACK_SECONDS = 6; // how long each track "plays"
+export const TRACK_SECONDS = 6; // how long a track without a sound "plays"
+const TICK_MS = 250;
 
 // The track you were on in each player (so it's still there when the player is drawn again)
 const lastTrack = new Map();
@@ -24,6 +28,7 @@ const wasPlaying = new Map();
 const PLAY_ON_MS = 2000;
 
 const pad2 = (n) => String(n).padStart(2, '0');
+const clock = (seconds) => `${Math.floor(seconds / 60)}:${pad2(Math.floor(seconds % 60))}`;
 
 // The name of a track's thing (a card's, a badge's…)
 export function trackName(track, things) {
@@ -44,8 +49,9 @@ export function trackPicture(track, things) {
   return createPiece({ ...track.item, x: 0.5, y: 0.5, scale: 1, rotation: 0 }, things);
 }
 
-// player.cards / player.merch: { id: thing }, for what's inside. The rest as in mountGacha.
-export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn = true, onShelf = null, onEditBox = null, onArrange = null, onNewLetter = null, onEditLetter = null, marks = null } = {}) {
+// player.cards / player.merch: { id: thing }, for what's inside. onSetSound(itemId, sound or
+// null) saves a track's sound (none: sounds can't be changed here). The rest as in mountGacha.
+export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn = true, onShelf = null, onEditBox = null, onArrange = null, onNewLetter = null, onEditLetter = null, onSetSound = null, marks = null } = {}) {
   const things = { cards: player.cards ?? {}, merch: player.merch ?? {} };
   const cd = cdOf(player);
   // (a thing that can't be found, e.g. it didn't load this time, isn't a track for now)
@@ -57,6 +63,15 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
   let elapsed = 0; // seconds into this track
   const names = tracks.map((t) => trackName(t, things)); // (worked out once)
   let drawnTrack = -1; // the track whose picture is shown under the player
+  const sounds = tracks.map((t) => soundOf(t.item));
+  const broken = new Set(); // tracks whose sound this phone can't play (shown as pictures)
+  const hasSound = (i) => !!sounds[i] && !broken.has(i);
+  // One audio player for all the tracks (a phone lets it go on to the next by itself)
+  const audio = new Audio();
+  audio.preload = 'auto';
+  const urls = new Map(); // track → its sound's address (let go when the player goes)
+  let loaded = -1; // the track whose sound is in the audio player
+  const length = (i) => (hasSound(i) ? (loaded === i && Number.isFinite(audio.duration) ? audio.duration : 0) : TRACK_SECONDS);
 
   const view = document.createElement('div');
   view.className = fadeIn ? 'cd-view' : 'cd-view cd-view--still';
@@ -122,15 +137,16 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
 
   function show() {
     const track = tracks[at];
-    const total = tracks.length;
-    $('.cd-player__number').textContent = total ? `${pad2(at + 1)}/${pad2(total)}` : '--/--';
-    $('.cd-player__name').textContent = track ? names[at] : 'No tracks';
-    $('.cd-player__time').textContent = `${playing ? '▶' : '❚❚'} 0:${pad2(Math.floor(elapsed))}`;
-    $('.cd-player__bar span').style.width = `${(elapsed / TRACK_SECONDS) * 100}%`;
+    const count = tracks.length;
+    $('.cd-player__number').textContent = count ? `${pad2(at + 1)}/${pad2(count)}` : '--/--';
+    $('.cd-player__name').textContent = track ? `${hasSound(at) ? '♪ ' : ''}${names[at]}` : 'No tracks';
+    $('.cd-player__time').textContent = `${playing ? '▶' : '❚❚'} ${clock(elapsed)}`;
+    const total = length(at);
+    $('.cd-player__bar span').style.width = `${total ? Math.min(100, (elapsed / total) * 100) : 0}%`;
     body.classList.toggle('is-playing', playing);
     playBtn.textContent = playing ? '❚❚' : '▶';
     playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
-    for (const b of [playBtn, $('.cd-player__prev'), $('.cd-player__next')]) b.disabled = !total;
+    for (const b of [playBtn, $('.cd-player__prev'), $('.cd-player__next')]) b.disabled = !count;
     nowBtn.hidden = !track;
     if (track && drawnTrack !== at) { // (only when the track changes, not every tick)
       drawnTrack = at;
@@ -139,8 +155,8 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
       $('.cd-now__picture').replaceChildren(trackPicture(track, things) ?? '');
       nowBtn.setAttribute('aria-label', `Track ${at + 1}: ${names[at]}. Look at it`);
     }
-    if (!total) hint.textContent = 'No tracks yet! Tap ＋ Fill to put cards and merch in.';
-    else hint.textContent = playing ? `Playing · ${plural(total, 'track')}` : `Press ▶ to play · ${plural(total, 'track')}`;
+    if (!count) hint.textContent = 'No tracks yet! Tap ＋ Fill to put cards and merch in.';
+    else hint.textContent = playing ? `Playing · ${plural(count, 'track')}` : `Press ▶ to play · ${plural(count, 'track')}`;
     $('.cd-actions__booklet').textContent = `📖 Booklet (${letters.length})`;
   }
 
@@ -149,32 +165,79 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
     at = (index + tracks.length) % tracks.length;
     lastTrack.set(player.id, at);
     elapsed = 0;
+    audio.pause();
+    if (playing) startSound();
     show();
   }
 
-  // A tick every half second while playing: on to the next track when this one's done
+  // The track's sound into the audio player (if it has one), from `elapsed`, playing
+  function startSound() {
+    if (!hasSound(at)) return;
+    const i = at;
+    if (loaded !== i) {
+      if (!urls.has(i)) urls.set(i, URL.createObjectURL(sounds[i].audio));
+      audio.src = urls.get(i);
+      loaded = i;
+    }
+    if (Math.abs(audio.currentTime - elapsed) > 0.3) {
+      try { audio.currentTime = elapsed; } catch { /* (not loaded yet: set when it is) */ }
+    }
+    audio.play().catch((err) => {
+      if (i !== at || !playing) return;
+      if (err?.name === 'NotAllowedError') pause(); // (the phone wants a tap first)
+      else soundFailed(i);
+    });
+  }
+  // This phone can't play that sound: the track shows its picture instead
+  function soundFailed(i) {
+    broken.add(i);
+    if (i === at) {
+      elapsed = 0;
+      show();
+    }
+  }
+  audio.addEventListener('loadedmetadata', () => {
+    if (loaded === at && elapsed > 0.3) audio.currentTime = elapsed;
+    show();
+  });
+  audio.addEventListener('error', () => { if (loaded >= 0 && audio.getAttribute('src')) soundFailed(loaded); });
+  audio.addEventListener('ended', () => { if (playing && loaded === at) next(); });
+
+  // On to the next track (the end of the album: stop, back at the start)
+  function next() {
+    if (at === tracks.length - 1) {
+      pause();
+      go(0);
+      return;
+    }
+    go(at + 1);
+  }
+
+  // A tick a few times a second while playing: the time goes on (a sound's: as it plays), and
+  // a track without one goes on to the next when its few seconds are up
   function tick() {
-    elapsed += 0.5;
-    if (elapsed >= TRACK_SECONDS) {
-      if (at === tracks.length - 1) { // the end of the album: stop, back at the start
-        pause();
-        go(0);
+    if (hasSound(at)) {
+      if (loaded === at) elapsed = audio.currentTime;
+    } else {
+      elapsed += TICK_MS / 1000;
+      if (elapsed >= TRACK_SECONDS) {
+        next();
         return;
       }
-      go(at + 1);
-      return;
     }
     show();
   }
   function play() {
     if (!tracks.length || playing) return;
     playing = true;
-    timer = setInterval(tick, 500);
+    timer = setInterval(tick, TICK_MS);
+    startSound();
     show();
   }
   function pause() {
     playing = false;
     clearInterval(timer);
+    audio.pause();
     show();
   }
 
@@ -195,7 +258,11 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
     cd, name: player.name, letters, things, from: bookletBtn, onNewLetter, onEditLetter,
   }));
   $('.cd-actions__tracks').addEventListener('click', () => openTrackList({
-    tracks, names, things, at, onPick: (i) => { go(i); play(); }, onArrange,
+    tracks, names, sounds, things, at, onPick: (i) => { go(i); play(); }, onArrange,
+    onSound: onSetSound && ((i) => {
+      pause();
+      openSoundEditor({ trackName: names[i], sound: sounds[i], onSave: (sound) => onSetSound(tracks[i].item.id, sound) });
+    }),
   }));
   const fillBtn = $('.cd-actions__fill');
   fillBtn.hidden = !onArrange;
@@ -224,16 +291,20 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
     pause,
     get track() { return at; },
     get playing() { return playing; },
+    get audio() { return audio; },
     destroy() {
       if (playing) wasPlaying.set(player.id, { elapsed, at: Date.now() });
       clearInterval(timer);
+      audio.pause();
+      audio.removeAttribute('src');
+      for (const url of urls.values()) URL.revokeObjectURL(url);
       view.remove();
     },
   };
 }
 
-// ☰ Tracks: the track list. Tap one to play it.
-function openTrackList({ tracks, names, things, at, onPick, onArrange = null }) {
+// ☰ Tracks: the track list. Tap one to play it; ♪ gives it a sound (onSound(i), if it can).
+function openTrackList({ tracks, names, sounds, things, at, onPick, onArrange = null, onSound = null }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'workshop cd-tracks';
   dialog.setAttribute('aria-labelledby', 'cd-tracks-title');
@@ -272,6 +343,17 @@ function openTrackList({ tracks, names, things, at, onPick, onArrange = null }) 
     if (i === at) btn.setAttribute('aria-current', 'true');
     btn.addEventListener('click', () => { close(); onPick(i); });
     li.append(btn);
+    if (onSound) {
+      const soundBtn = document.createElement('button');
+      soundBtn.type = 'button';
+      soundBtn.className = sounds[i] ? 'cd-track__sound has-sound' : 'cd-track__sound';
+      soundBtn.textContent = sounds[i] ? (sounds[i].recorded ? '🎙' : '♪') : '＋♪';
+      soundBtn.setAttribute('aria-label', sounds[i] ? `Change the sound of ${names[i]} (${sounds[i].name})` : `Add a sound to ${names[i]}`);
+      soundBtn.addEventListener('click', () => { close(); onSound(i); });
+      li.append(soundBtn);
+    } else if (sounds[i]) {
+      name.textContent = `♪ ${names[i]}`;
+    }
     return li;
   }));
   const fillBtn = $('.cd-tracks__fill');
