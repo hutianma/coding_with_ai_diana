@@ -18,6 +18,10 @@ export const TRACK_SECONDS = 6; // how long each track "plays"
 
 // The track you were on in each player (so it's still there when the player is drawn again)
 const lastTrack = new Map();
+// A player that was playing when it was taken off the screen: { elapsed, at (when) }. Drawn
+// again straight away (e.g. a friend's change came in), it plays on; later, it doesn't.
+const wasPlaying = new Map();
+const PLAY_ON_MS = 2000;
 
 const pad2 = (n) => String(n).padStart(2, '0');
 
@@ -51,6 +55,8 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
   let playing = false;
   let timer = 0;
   let elapsed = 0; // seconds into this track
+  const names = tracks.map((t) => trackName(t, things)); // (worked out once)
+  let drawnTrack = -1; // the track whose picture is shown under the player
 
   const view = document.createElement('div');
   view.className = fadeIn ? 'cd-view' : 'cd-view cd-view--still';
@@ -118,7 +124,7 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
     const track = tracks[at];
     const total = tracks.length;
     $('.cd-player__number').textContent = total ? `${pad2(at + 1)}/${pad2(total)}` : '--/--';
-    $('.cd-player__name').textContent = track ? trackName(track, things) : 'No tracks';
+    $('.cd-player__name').textContent = track ? names[at] : 'No tracks';
     $('.cd-player__time').textContent = `${playing ? '▶' : '❚❚'} 0:${pad2(Math.floor(elapsed))}`;
     $('.cd-player__bar span').style.width = `${(elapsed / TRACK_SECONDS) * 100}%`;
     body.classList.toggle('is-playing', playing);
@@ -126,12 +132,12 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
     playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
     for (const b of [playBtn, $('.cd-player__prev'), $('.cd-player__next')]) b.disabled = !total;
     nowBtn.hidden = !track;
-    if (track) {
-      const name = trackName(track, things);
+    if (track && drawnTrack !== at) { // (only when the track changes, not every tick)
+      drawnTrack = at;
       $('.cd-now__number').textContent = `Track ${at + 1}`;
-      $('.cd-now__name').textContent = name;
+      $('.cd-now__name').textContent = names[at];
       $('.cd-now__picture').replaceChildren(trackPicture(track, things) ?? '');
-      nowBtn.setAttribute('aria-label', `Track ${at + 1}: ${name}. Look at it`);
+      nowBtn.setAttribute('aria-label', `Track ${at + 1}: ${names[at]}. Look at it`);
     }
     if (!total) hint.textContent = 'No tracks yet! Tap ＋ Fill to put cards and merch in.';
     else hint.textContent = playing ? `Playing · ${plural(total, 'track')}` : `Press ▶ to play · ${plural(total, 'track')}`;
@@ -189,7 +195,7 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
     cd, name: player.name, letters, things, from: bookletBtn, onNewLetter, onEditLetter,
   }));
   $('.cd-actions__tracks').addEventListener('click', () => openTrackList({
-    tracks, things, at, onPick: (i) => { go(i); play(); }, onArrange,
+    tracks, names, things, at, onPick: (i) => { go(i); play(); }, onArrange,
   }));
   const fillBtn = $('.cd-actions__fill');
   fillBtn.hidden = !onArrange;
@@ -204,6 +210,12 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
 
   root.replaceChildren(view);
   show();
+  const before = wasPlaying.get(player.id);
+  wasPlaying.delete(player.id);
+  if (before && Date.now() - before.at < PLAY_ON_MS && tracks.length) {
+    elapsed = before.elapsed;
+    play();
+  }
 
   return {
     get page() { return 0; },
@@ -213,6 +225,7 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
     get track() { return at; },
     get playing() { return playing; },
     destroy() {
+      if (playing) wasPlaying.set(player.id, { elapsed, at: Date.now() });
       clearInterval(timer);
       view.remove();
     },
@@ -220,7 +233,7 @@ export function mountCd(root, player, { toolbarEnd = null, notice = null, fadeIn
 }
 
 // ☰ Tracks: the track list. Tap one to play it.
-function openTrackList({ tracks, things, at, onPick, onArrange = null }) {
+function openTrackList({ tracks, names, things, at, onPick, onArrange = null }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'workshop cd-tracks';
   dialog.setAttribute('aria-labelledby', 'cd-tracks-title');
@@ -254,7 +267,7 @@ function openTrackList({ tracks, things, at, onPick, onArrange = null }) {
     picture.append(trackPicture(track, things) ?? '');
     const name = document.createElement('span');
     name.className = 'cd-track__name';
-    name.textContent = trackName(track, things);
+    name.textContent = names[i];
     btn.append(number, picture, name);
     if (i === at) btn.setAttribute('aria-current', 'true');
     btn.addEventListener('click', () => { close(); onPick(i); });

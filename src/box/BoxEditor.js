@@ -155,6 +155,7 @@ export function openBoxEditor({ box, onSave, isNew = false, cards = {} }) {
   // A CD's album art: none, a copy of one of your cards' fronts, or your own photo (made
   // smaller). The disc can show it (once there's art).
   let lastArt = draft.cover.art ?? null; // the art chosen last (still a choice after None)
+  let artChoices = 0; // counts each choice, so a photo still being made can tell it came too late
   function showArt() {
     if (!cd) return;
     check('art', draft.cover.art ? 'picture' : '');
@@ -166,6 +167,7 @@ export function openBoxEditor({ box, onSave, isNew = false, cards = {} }) {
     check('disc', draft.cover.disc);
   }
   function useArt(picture) {
+    artChoices += 1;
     madeArt.add(picture);
     lastArt = picture;
     draft.cover.art = picture;
@@ -192,11 +194,13 @@ export function openBoxEditor({ box, onSave, isNew = false, cards = {} }) {
       if (!file || busy) return;
       setBusy(true);
       showError('');
+      const asked = artChoices; // (something else chosen meanwhile: that wins)
       let img;
       try {
         img = await loadImage(file);
         const photo = await shrinkSource(img);
-        if (dialog.isConnected) useArt(photo);
+        if (dialog.isConnected && artChoices === asked) useArt(photo);
+        else releaseImage(photo);
       } catch {
         showError("Couldn't use that photo. Try another one.");
       } finally {
@@ -210,6 +214,7 @@ export function openBoxEditor({ box, onSave, isNew = false, cards = {} }) {
   dialog.addEventListener('change', (event) => {
     const { name, value } = event.target;
     if (name === 'art') {
+      artChoices += 1;
       draft.cover.art = value ? lastArt : null;
       showArt();
     }

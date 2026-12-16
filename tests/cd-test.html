@@ -191,6 +191,14 @@ try {
   items[1].click();
   await wait(100);
   check('tapping a track plays it', !dialog('.cd-tracks') && screen().startsWith('02/02') && $('.cd-player').classList.contains('is-playing'));
+  // Something redraws it while it's playing (e.g. a friend's change came in): it plays on
+  const picture = $('.cd-now__picture .card');
+  await wait(1100);
+  check('while it plays, the picture under it isn\'t drawn again every tick', $('.cd-now__picture .card') === picture);
+  $('.toolbar__edit').click();
+  await until(() => dialog('.box-editor'));
+  await save('.box-editor');
+  check('drawn again while playing (after saving its look): still playing, the same track', $('.cd-player').classList.contains('is-playing') && screen().startsWith('02/02'), screen());
   $('.cd-player__play').click();
 
   // Letters: the booklet
@@ -221,6 +229,12 @@ try {
   book.querySelector('.cd-booklet__prev').click();
   await wait(700);
   check('‹ goes back', /Letter 1 of 2/.test(book.querySelector('.cd-booklet__where').textContent) && book.querySelectorAll('.cd-booklet__page').length === 1);
+  book.querySelector('.cd-booklet__next').click(); await wait(700);
+  book.querySelector('.cd-booklet__prev').click(); await wait(80);
+  book.querySelector('.cd-booklet__prev').click(); await wait(80);
+  book.querySelector('.cd-booklet__next').click(); await wait(700);
+  const topPage = [...book.querySelectorAll('.cd-booklet__page')];
+  check('turning pages quickly: only the page you\'re on is left (none stuck on top)', topPage.length === 1 && /Letter 1 of 2/.test(book.querySelector('.cd-booklet__where').textContent), String(topPage.length));
   book.querySelector('.cd-booklet__edit').click();
   await until(() => dialog('.journal-editor'));
   check('✎ Edit opens that letter', /Edit letter/.test(dialog('.journal-editor').querySelector('#journal-editor-title').textContent));

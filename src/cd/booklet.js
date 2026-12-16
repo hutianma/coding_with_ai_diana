@@ -77,12 +77,13 @@ export function openBooklet({ cd, name, letters, things, from = null, onNewLette
     const old = current;
     const next = drawPage(to);
     current = next;
-    if (reducedMotion.matches || !old) {
-      old?.remove();
-      book.append(next);
+    // (a page still turning from before is done: only the one you're on stays)
+    book.replaceChildren(old);
+    old.classList.remove('is-leaving', 'is-coming');
+    if (reducedMotion.matches) {
+      book.replaceChildren(next);
     } else {
       // Forward: the old page turns away on top of the new one. Back: the new one turns in.
-      book.querySelectorAll('.is-leaving, .is-coming').forEach((el) => el.remove());
       if (forward) {
         book.prepend(next);
         old.classList.add('is-leaving');
