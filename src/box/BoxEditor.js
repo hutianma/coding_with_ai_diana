@@ -1,34 +1,44 @@
 // Decorate a box: its name (on the shipping label), the cardboard's color, the tape,
 // stickers, and what the bottom inside is lined with. A live preview at the top; Save keeps it, Cancel doesn't.
 // A gacha machine is decorated here too: its name (on the name plate), the stand's color and
-// stickers.
+// stickers. And a CD player: its name, color, album art (a copy of one of your cards, or your
+// own photo), what's printed on the disc, and stickers (on the album).
 import { decorateBox, outsideOf, BOX_COLORS, BOX_TAPES, BOX_FILLS } from './BoxDesign.js';
 import { GACHA_COLORS } from '../gacha/GachaDesign.js';
-import { isGacha } from '../storage/collection.js';
+import { CD_COLORS, DISC_PRINTS } from '../cd/CdDesign.js';
+import { isGacha, isCd } from '../storage/collection.js';
+import { createCard } from '../cards/Card.js';
+import { loadImage, unloadImage, shrinkSource } from '../workshop/imageTools.js';
 import { createStickerLayer } from '../decor/StickerLayer.js';
 import { createStickerPalette } from '../decor/stickerPalette.js';
 import { addEditorTabs } from '../decor/editorTabs.js';
 import { stickerImages } from '../decor/stickers.js';
-import { releaseImage } from '../cards/imageUrls.js';
+import { imageUrl, releaseImage } from '../cards/imageUrls.js';
 import { colorWheel, showColor, onColorWheel } from '../decor/colorWheel.js';
 
 const NAME_MAX = 40;
 
 // box: the box to decorate (not changed). onSave({ name, cover }) must save it (and may
 // throw). isNew: a box that's being made. (Deleting it: 🗑 Delete on the shelf.)
-export function openBoxEditor({ box, onSave, isNew = false }) {
+// cards: { id: card }, to choose a CD's album art from.
+export function openBoxEditor({ box, onSave, isNew = false, cards = {} }) {
   const gacha = isGacha(box);
+  const cd = isCd(box);
   const start = outsideOf(box);
-  const word = gacha ? 'machine' : 'box';
+  const word = gacha ? 'machine' : cd ? 'CD' : 'box';
   const draft = { name: box.name, cover: { ...start, stickers: start.stickers.map((s) => ({ ...s })) } };
-  const startImages = new Set(stickerImages(start.stickers));
+  // (pictures that may need letting go when it closes: stickers' and a CD's album art)
+  const imagesOf = (cover) => [...stickerImages(cover.stickers), ...(cover.art instanceof Blob ? [cover.art] : [])];
+  const startImages = new Set(imagesOf(start));
+  const madeArt = new Set(); // album art made while it's open (copies of cards, your photos)
+  const cardList = Object.values(cards).filter((c) => c.front instanceof Blob).sort((a, b) => a.createdAt - b.createdAt);
 
   const dialog = document.createElement('dialog');
-  dialog.className = gacha ? 'workshop cover-editor box-editor box-editor--gacha' : 'workshop cover-editor box-editor';
+  dialog.className = `workshop cover-editor box-editor${gacha ? ' box-editor--gacha' : ''}${cd ? ' box-editor--cd' : ''}`;
   dialog.setAttribute('aria-labelledby', 'box-editor-title');
   dialog.innerHTML = `
     <header class="workshop__header">
-      <h2 id="box-editor-title" class="workshop__title">${isNew ? (gacha ? 'New gacha machine' : 'New box') : `Decorate the ${word}`}</h2>
+      <h2 id="box-editor-title" class="workshop__title">${isNew ? (gacha ? 'New gacha machine' : cd ? 'New CD player' : 'New box') : `Decorate the ${word}`}</h2>
       <button class="workshop__close" type="button" aria-label="Close">✕</button>
     </header>
     <div class="cover-editor__body">
@@ -37,12 +47,35 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
         <div class="cover-editor__sticker-tools"></div>
       </div>
       <div class="cover-editor__controls">
-        <section class="cover-editor__panel" data-tab="${gacha ? 'Machine' : 'Box'}">
+        <section class="cover-editor__panel" data-tab="${gacha ? 'Machine' : cd ? 'CD' : 'Box'}">
           <label class="workshop__text">
-            <span>Name <small>(on the ${gacha ? 'name plate' : 'label'})</small></span>
+            <span>Name <small>(on the ${gacha ? 'name plate' : cd ? 'album' : 'label'})</small></span>
             <input type="text" name="name" maxlength="${NAME_MAX}" autocomplete="off">
           </label>
-          ${gacha ? `<fieldset class="swatches">
+          ${cd ? `<fieldset class="swatches">
+            <legend>Player</legend>
+            ${CD_COLORS.map((c) => `
+              <label class="swatch" style="--swatch:${c.value}">
+                <input type="radio" name="color" value="${c.value}">
+                <span class="visually-hidden">${c.name}</span>
+              </label>`).join('')}
+            ${colorWheel('color')}
+          </fieldset>
+          <fieldset class="patterns box-editor__art">
+            <legend>Album art</legend>
+            <label class="pattern"><input type="radio" name="art" value=""><span>None</span></label>
+            <label class="pattern box-editor__art-chosen" hidden><input type="radio" name="art" value="picture"><span>Chosen</span></label>
+            <label class="workshop__secondary box-editor__photo-button">
+              ＋ Your photo
+              <input type="file" accept="image/*" class="visually-hidden" name="art-photo">
+            </label>
+            <div class="box-editor__art-cards" role="group" aria-label="Or one of your cards"></div>
+          </fieldset>
+          <fieldset class="patterns">
+            <legend>Disc</legend>
+            ${DISC_PRINTS.map((d) => `
+              <label class="pattern"><input type="radio" name="disc" value="${d.value}"><span>${d.name}</span></label>`).join('')}
+          </fieldset>` : gacha ? `<fieldset class="swatches">
             <legend>Machine</legend>
             ${GACHA_COLORS.map((c) => `
               <label class="swatch" style="--swatch:${c.value}">
@@ -118,15 +151,76 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
   });
   check('tape', draft.cover.tape);
   check('fill', draft.cover.fill);
+
+  // A CD's album art: none, a copy of one of your cards' fronts, or your own photo (made
+  // smaller). The disc can show it (once there's art).
+  let lastArt = draft.cover.art ?? null; // the art chosen last (still a choice after None)
+  function showArt() {
+    if (!cd) return;
+    check('art', draft.cover.art ? 'picture' : '');
+    $('.box-editor__art-chosen').hidden = !lastArt;
+    if (lastArt) $('.box-editor__art-chosen').style.setProperty('--art', `url("${imageUrl(lastArt)}")`);
+    const artDisc = dialog.querySelector('input[name="disc"][value="art"]');
+    artDisc.disabled = !draft.cover.art;
+    if (draft.cover.disc === 'art' && !draft.cover.art) draft.cover.disc = 'silver';
+    check('disc', draft.cover.disc);
+  }
+  function useArt(picture) {
+    madeArt.add(picture);
+    lastArt = picture;
+    draft.cover.art = picture;
+    draft.cover.disc = 'art'; // (new art: on the disc too, to start with)
+    showArt();
+    drawDesign();
+  }
+  if (cd) {
+    const cardsBox = $('.box-editor__art-cards');
+    if (!cardList.length) cardsBox.hidden = true;
+    cardsBox.append(...cardList.map((card) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'box-editor__art-card';
+      btn.setAttribute('aria-label', `Use this card as the album art`);
+      btn.append(createCard(card));
+      // (a copy of the picture, so the album keeps it even if the card is changed or deleted)
+      btn.addEventListener('click', () => useArt(new Blob([card.front], { type: card.front.type })));
+      return btn;
+    }));
+    $('input[name="art-photo"]').addEventListener('change', async (event) => {
+      const file = event.target.files?.[0];
+      event.target.value = ''; // (the same photo can be picked again)
+      if (!file || busy) return;
+      setBusy(true);
+      showError('');
+      let img;
+      try {
+        img = await loadImage(file);
+        const photo = await shrinkSource(img);
+        if (dialog.isConnected) useArt(photo);
+      } catch {
+        showError("Couldn't use that photo. Try another one.");
+      } finally {
+        if (img) unloadImage(img);
+        setBusy(false);
+      }
+    });
+    showArt();
+  }
+
   dialog.addEventListener('change', (event) => {
     const { name, value } = event.target;
+    if (name === 'art') {
+      draft.cover.art = value ? lastArt : null;
+      showArt();
+    }
+    if (name === 'disc') draft.cover.disc = value;
     if (name === 'color') draft.cover.color = value;
     if (name === 'tape') draft.cover.tape = value;
     if (name === 'fill') draft.cover.fill = value;
     drawDesign();
   });
 
-  const tabs = addEditorTabs(dialog, { label: gacha ? 'Machine settings' : 'Box settings' });
+  const tabs = addEditorTabs(dialog, { label: gacha ? 'Machine settings' : cd ? 'CD settings' : 'Box settings' });
 
   function showError(message) {
     errorEl.textContent = message;
@@ -136,11 +230,11 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
     busy = value;
     dialog.querySelectorAll('.workshop__footer button').forEach((b) => { b.disabled = value; });
   }
-  // Let go of sticker images that are no longer used: after Save, the ones taken off; after
+  // Let go of pictures that are no longer used: after Save, the ones taken off; after
   // Cancel, the ones added now
   function close(saved = false) {
-    const kept = new Set(stickerImages(saved ? draft.cover.stickers : start.stickers));
-    for (const image of new Set([...startImages, ...stickerImages(draft.cover.stickers)])) if (!kept.has(image)) releaseImage(image);
+    const kept = new Set(imagesOf(saved ? draft.cover : start));
+    for (const image of new Set([...startImages, ...madeArt, ...imagesOf(draft.cover)])) if (!kept.has(image)) releaseImage(image);
     tabs.stop();
     dialog.close();
     dialog.remove();
