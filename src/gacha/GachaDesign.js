@@ -68,20 +68,26 @@ const MAX_SHOWN = 40; // (more than this and the dome is simply full)
 // jumbled. Returns { x, y, d, r } in % of the dome (x, y: the middle; d: the size).
 export function pileSpots(n) {
   const count = Math.min(n, MAX_SHOWN);
-  const d = count <= 6 ? 25 : count <= 12 ? 21 : count <= 20 ? 17.5 : count <= 30 ? 15 : 13;
+  // (smaller capsules when there are more, until they all fit)
+  let size = count <= 6 ? 25 : count <= 12 ? 21 : count <= 20 ? 17.5 : count <= 30 ? 15 : 13;
+  let spots = pile(count, size);
+  while (spots.length < count && size > 8) spots = pile(count, --size);
+  return spots;
+}
+
+function pile(count, d) {
   const R = 50 - 4 - d / 2; // (the glass is a little thick)
   const spots = [];
   const jitter = (k) => (Math.sin(k * 12.9898) * 43758.5453) % 1; // (-1 to 1, the same every time)
-  for (let row = 0; spots.length < count && row < 20; row++) {
-    const y = 50 + R * 0.84 - row * d * 0.86; // (each row sits in the dips of the one below; the
-    // lowest is above the ring the dome stands in)
+  // Each row sits in the dips of the one below; the lowest is above the ring the dome stands in
+  for (let row = 0, y = 50 + R * 0.84; spots.length < count && y >= 50 - R; row++, y -= d * 0.86) {
     const half = Math.sqrt(Math.max(0, R * R - (y - 50) ** 2)); // (how wide the dome is there)
     const across = Math.floor((2 * half) / d) + 1;
     const shift = row % 2 && (across - 1) * d + d / 2 <= 2 * half ? d / 4 : 0;
     for (let i = 0; i < across && spots.length < count; i++) {
       const k = spots.length + 1;
       const x = 50 - ((across - 1) * d) / 2 + i * d + shift;
-      spots.push({ x: x + jitter(k) * 1.5, y: y + jitter(k + 7) * 1.2, d, r: Math.round(jitter(k + 3) * 180) });
+      spots.push({ x: x + jitter(k) * 1.2, y: y + jitter(k + 7) * 1, d, r: Math.round(jitter(k + 3) * 180) });
     }
   }
   return spots;
