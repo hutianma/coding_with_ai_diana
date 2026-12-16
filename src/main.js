@@ -6,7 +6,7 @@ import { mountShelf } from './binder/Warehouse.js';
 import { loadCollection, newBinder, newBox, isBox, isBook, floorOf, lettersOf, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
 import { mountBox } from './box/Box.js';
 import { openBoxEditor } from './box/BoxEditor.js';
-import { countThings } from './box/BoxDesign.js';
+import { countThings, floorToShow } from './box/BoxDesign.js';
 import { openJournalEditor } from './journal/JournalEditor.js';
 import { newJournalPage } from './journal/JournalPage.js';
 import { openCoverEditor } from './binder/CoverEditor.js';
@@ -456,12 +456,13 @@ async function start() {
   // Put things in the box and move them around (the bottom of the box is a journal page)
   function arrangeBox() {
     openJournalEditor({
-      page: floorOf(binder),
+      page: floorToShow(binder),
       box: 'bottom',
       cards,
       merch,
       onSave: async (page) => {
-        await saveJournalPage(binder, page);
+        // (shown on the box's lining, but the bottom itself keeps its own paper)
+        await saveJournalPage(binder, { ...page, paper: floorOf(binder).paper });
         show(1);
       },
     });

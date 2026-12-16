@@ -36,9 +36,13 @@
 .card {
   position: absolute;
   inset: 4%;
-  border-radius: 5px;
+  /* Rounded like a real photocard (the same curve across and down: it's 55 × 85) */
+  border-radius: 6.5% / 4.2%;
   overflow: hidden;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  isolation: isolate;
+  /* A hairline edge, the white core of the card just showing along one side (it has a
+     little thickness), and a shadow right under it */
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0.4px 0.8px 0 rgba(246, 242, 236, 0.95), 0.8px 1.4px 2px rgba(0, 0, 0, 0.2);
   container-type: inline-size; /* lets the number scale with the card size */
 }
 

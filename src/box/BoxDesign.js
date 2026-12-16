@@ -1,11 +1,12 @@
 // The outside of a box, seen from above: corrugated cardboard (in a few colors), the two
 // flaps meeting in the middle under a strip of packing tape with a tear-here line, a
 // shipping label with the box's name, and your stickers. Saved as binder.cover:
-// { color, tape, stickers } (settings, not a picture), so it can always be edited again.
+// { color, tape, stickers, fill } (settings, not a picture), so it can always be edited
+// again. fill: what the bottom inside is lined with.
 // Drawn here in CSS (box.css); nothing is a picture of a real box.
 import { createSticker } from '../decor/stickers.js';
 import { plural } from '../binder/layout.js';
-import { lettersOf } from '../storage/collection.js';
+import { lettersOf, floorOf } from '../storage/collection.js';
 
 export const BOX_COLORS = [
   { value: '#c69a6b', name: 'Kraft' },
@@ -23,8 +24,15 @@ export const BOX_TAPES = [
   { value: 'stripes', name: 'Washi stripes' },
 ];
 
+// What the bottom inside is lined with (each is a hidden journal paper: journal.css / box.css)
+export const BOX_FILLS = [
+  { value: 'crinkle', name: 'Crinkle paper', paper: 'crinkle' },
+  { value: 'bubble', name: 'Bubble wrap', paper: 'bubble' },
+  { value: 'bare', name: 'Nothing', paper: 'cardboard' },
+];
+
 export function defaultBoxCover() {
-  return { color: BOX_COLORS[0].value, tape: 'kraft', stickers: [] };
+  return { color: BOX_COLORS[0].value, tape: 'kraft', stickers: [], fill: 'crinkle' };
 }
 
 // The box's outside, filling in anything missing
@@ -33,7 +41,14 @@ export function boxOf(binder) {
   if (typeof cover.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(cover.color)) cover.color = BOX_COLORS[0].value;
   if (!BOX_TAPES.some((t) => t.value === cover.tape)) cover.tape = 'kraft';
   if (!Array.isArray(cover.stickers)) cover.stickers = [];
+  if (!BOX_FILLS.some((f) => f.value === cover.fill)) cover.fill = 'crinkle';
   return cover;
+}
+
+// The bottom of the box (a journal page), on the lining chosen for it
+export function floorToShow(binder) {
+  const fill = boxOf(binder).fill;
+  return { ...floorOf(binder), paper: BOX_FILLS.find((f) => f.value === fill).paper };
 }
 
 // How many things are in a box (cards and merch on its bottom, and letters)

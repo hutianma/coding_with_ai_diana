@@ -13,6 +13,7 @@
 <script type="module">
 import { newBinder, saveNewBinder, placeInNextPocket, moveCard, deleteBinder, deleteCard, findCard } from '/src/storage/collection.js';
 import { getAll } from '/src/storage/db.js';
+import { NOISES, seamless } from '/src/decor/noiseBitmaps.js';
 import { countCards } from '/src/binder/layout.js';
 
 const out = document.getElementById('out');
@@ -172,8 +173,20 @@ try {
     || nextBinder.getAnimations({ subtree: true }).some((a) => a.effect.pseudoElement === '::after' && a.transitionProperty === 'opacity'); // (still fading in)
   check('the others step into the shade with a dark layer, not a filter (and no filter fades)', shaded()
     && win.getComputedStyle(nextBinder).filter === 'none' && !/filter/.test(win.getComputedStyle(nextBinder).transitionProperty), win.getComputedStyle(nextBinder, '::after').opacity + ' ' + nextBinder.getAnimations({ subtree: true }).map((a) => `${a.effect.pseudoElement}:${a.transitionProperty}`) + ' ' + win.getComputedStyle(nextBinder).transitionProperty);
-  const noises = ['grain', 'sparkle', 'sparkle-tint', 'frost', 'blotch', 'fleck', 'thread'].map((n) => win.getComputedStyle(doc.documentElement).getPropertyValue(`--noise-${n}`));
-  check('the noise textures have been turned into plain pictures', noises.every((v) => /^url\("blob:/.test(v.trim())), noises.map((v) => v.trim().slice(0, 16)).join());
+  const noises = NOISES.map((n) => win.getComputedStyle(doc.documentElement).getPropertyValue(`--noise-${n}`));
+  check('the noise textures (leather grain, linen threads and paper fibers too) have been turned into plain pictures', NOISES.length === 10 && ['pebble', 'thread-v', 'fiber'].every((n) => NOISES.includes(n))
+    && noises.every((v) => /^url\("blob:/.test(v.trim())), noises.map((v) => v.trim().slice(0, 16)).join());
+  {
+    // A tile going smoothly from dark to light, left to right: side by side, light meets dark
+    // (a seam). Blended, its edges match and its middle stays as it was.
+    const c = document.createElement('canvas'); c.width = 40; c.height = 40;
+    const g = c.getContext('2d');
+    for (let x = 0; x < 40; x++) { g.fillStyle = `rgb(${Math.round((x / 39) * 255)},0,0)`; g.fillRect(x, 0, 1, 40); }
+    const before = g.getImageData(20, 5, 1, 1).data[0];
+    seamless(g, 40, 40);
+    const px = (x, y) => g.getImageData(x, y, 1, 1).data[0];
+    check('…and their edges are blended so the tiles meet without a seam', Math.abs(px(0, 5) - px(39, 5)) < 20 && px(20, 5) === before, `${px(0, 5)} ${px(39, 5)} ${px(20, 5)} ${before}`);
+  }
   doc.querySelector('.shelf').click();
   check('tapping beside it puts it back (and the other one stands up again)', !doc.querySelector('.shelf__slot.is-out') && binderNamed('My Photocards').getAttribute('aria-label').startsWith('Take out:') && doc.querySelector('.shelf__move').hidden
     && !doc.querySelector('.shelf__slot.is-leaning'));

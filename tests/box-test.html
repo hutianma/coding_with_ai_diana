@@ -12,7 +12,7 @@
 <pre id="out">running…</pre>
 <script type="module">
 import { newBox, newBinder, isBox, floorOf, lettersOf, homeBinder, placeInNextPocket, tossedIn } from '/src/storage/collection.js';
-import { boxOf, decorateBox, countThings, BOX_TAPES } from '/src/box/BoxDesign.js';
+import { boxOf, decorateBox, countThings, floorToShow, BOX_TAPES } from '/src/box/BoxDesign.js';
 import { renumber } from '/src/gift/giftFile.js';
 
 const out = document.getElementById('out');
@@ -67,6 +67,8 @@ try {
   check('the outside starts as kraft cardboard with paper tape; odd values are fixed', boxOf(box).color === '#c69a6b' && boxOf(box).tape === 'kraft'
     && boxOf({ cover: { color: 'red;}', tape: 'neon', stickers: 'x' } }).color === '#c69a6b' && boxOf({ cover: { tape: 'neon' } }).tape === 'kraft'
     && Array.isArray(boxOf({ cover: { stickers: 'x' } }).stickers) && BOX_TAPES.length === 5);
+  check('the bottom inside starts with crinkle paper; it can be bubble wrap or nothing (odd values are fixed)', boxOf(box).fill === 'crinkle' && boxOf({ cover: { fill: 'gold' } }).fill === 'crinkle'
+    && floorToShow({ ...box, cover: { fill: 'bubble' } }).paper === 'bubble' && floorToShow({ ...box, cover: { fill: 'bare' } }).paper === 'cardboard' && floorToShow(box).paper === 'crinkle');
   const face = decorateBox(document.createElement('div'), { name: '<b>Tour</b>', cover: { color: '#f2b8cc', tape: 'fragile', stickers: [{ id: 's', kind: 'builtin', name: 'fragile', x: 0.3, y: 0.3, scale: 1, rotation: 0 }] } }, { count: '2 things' });
   check('the outside: the tape, a label with the name (as plain text) and how many things, stickers', face.classList.contains('box-face--tape-fragile')
     && face.querySelector('.box-face__name').textContent === '<b>Tour</b>' && !face.querySelector('b') && face.querySelector('.box-face__count').textContent === '2 things'
@@ -75,6 +77,19 @@ try {
   floorOf(full).items.push(tossedIn({ kind: 'card', cardId: 'c1' }), tossedIn({ kind: 'merch', merchId: 'm1' }, 1), tossedIn({ kind: 'builtin', name: 'heart' }, 2));
   full.pages.push({ id: 'l1', kind: 'journal', paper: 'lined', items: [] });
   check('counting what\'s in a box: cards, merch and letters (not stickers)', countThings(full) === 3 && lettersOf(full).length === 1);
+  {
+    // 15 letters clipped in the lid: each in its own spot, so each shows a bit to tap
+    const { mountBox } = await import('/src/box/Box.js');
+    const many = newBox({ name: 'Letters' });
+    for (let i = 0; i < 15; i++) many.pages.push({ id: `l${i}`, kind: 'journal', paper: 'lined', items: [] });
+    const holder = document.createElement('div');
+    document.body.append(holder);
+    const shown = mountBox(holder, many, { fadeIn: false });
+    const spots = [...holder.querySelectorAll('.box-flap--top .box-letter')].map((l) => `${l.style.left} ${l.style.top}`);
+    check('many letters in the lid: each in a different spot', spots.length === 15 && new Set(spots).size === 15, spots.join(' | '));
+    shown.destroy();
+    holder.remove();
+  }
   const t1 = tossedIn({ kind: 'card', cardId: 'a' }, 0);
   const t2 = tossedIn({ kind: 'card', cardId: 'b' }, 1);
   check('things tossed in land in different spots on the bottom, a little turned', t1.x !== t2.x && t1.x > 0.15 && t1.x < 0.85 && t1.y > 0.15 && t1.y < 0.85 && Math.abs(t1.rotation) <= 15);
@@ -116,6 +131,8 @@ try {
   nameInput.value = 'Tour <b>box</b>'; nameInput.dispatchEvent(new win.Event('input'));
   ed.querySelector('input[name="color"][value="#f2b8cc"]').click();
   ed.querySelector('input[name="tape"][value="fragile"]').click();
+  check('…and what the inside is lined with (crinkle paper to start)', ed.querySelectorAll('input[name="fill"]').length === 3 && ed.querySelector('input[name="fill"]:checked')?.value === 'crinkle');
+  ed.querySelector('input[name="fill"][value="bubble"]').click();
   ed.querySelector('[data-sticker="thisSideUp"]').click();
   check('the preview shows the name, the color and the tape', ed.querySelector('.box-face__name').textContent === 'Tour <b>box</b>'
     && ed.querySelector('.box-editor__design').classList.contains('box-face--tape-fragile') && ed.querySelector('.box-editor__design').style.getPropertyValue('--box-color') === '#f2b8cc'
@@ -132,6 +149,7 @@ try {
   doc.querySelector('.box-actions__open').click();
   await until(() => isOpen(), 3000);
   check('✂ Open tears the tape and the flaps open', isOpen() && scene().style.getPropertyValue('--tear') === '1.000' && !doc.querySelector('.box-inside').inert);
+  check('…inside, the bottom is lined with bubble wrap', !!doc.querySelector('.box-floor .journal-paper--bubble'));
   check('open: Arrange, Letter and Close box; no ✎ Edit (that\'s for the outside)', doc.querySelector('.box-actions__closed').hidden && !doc.querySelector('.box-actions__opened').hidden
     && doc.querySelector('.toolbar__edit').hidden);
   check('an empty box says how to put things in', /Arrange/.test(doc.querySelector('.box-empty')?.textContent ?? ''));
@@ -141,13 +159,19 @@ try {
   await until(() => dialog('.journal-editor'));
   const je = dialog('.journal-editor');
   check('✎ Arrange: fill the box with your things (no paper to choose)', je.querySelector('#journal-editor-title').textContent === 'Fill the box'
-    && !je.querySelector('input[name="paper"]') && je.querySelector('.workshop__primary').textContent === 'Save box' && !!je.querySelector('[data-list="cards"] .journal-editor__thing'));
+    && !je.querySelector('input[name="paper"]') && je.querySelector('.workshop__primary').textContent === 'Save box' && !!je.querySelector('[data-list="cards"] .journal-editor__thing')
+    && !!je.querySelector('.journal-paper--bubble'));
   je.querySelector('[data-list="cards"] .journal-editor__thing').click();
   je.querySelector('[data-sticker="heart"]').click();
   je.querySelector('.workshop__primary').click();
   await until(() => !dialog('.journal-editor') && floorPieces().length === 2, 5000);
   check('saved: the card and a sticker lie in the box, which stays open', floorPieces().length === 2 && isOpen() && !!doc.querySelector('.box-floor .card[data-card-id]'));
   check('…and the label says 1 thing', doc.querySelector('.box-flap .box-face__count').textContent === '1 thing');
+  {
+    const db = await win.eval("import('/src/storage/collection.js')");
+    const saved = (await db.loadCollection()).binders.find((b) => b.shape === 'box');
+    check('…the bottom keeps its own paper (the bubble wrap is the box\'s setting, not saved on the page)', saved && db.floorOf(saved).paper === 'crinkle' && saved.cover.fill === 'bubble', saved && db.floorOf(saved).paper);
+  }
   doc.querySelector('.box-floor .card[data-card-id]').click();
   await until(() => doc.querySelector('.viewer__close'));
   check('tapping the card picks it up', !!doc.querySelector('.viewer__close'));
@@ -165,6 +189,9 @@ try {
   le.querySelector('.workshop__primary').click();
   await until(() => !dialog('.journal-editor') && doc.querySelector('.box-letter'), 5000);
   check('the letter lies folded in the box (2 things now)', doc.querySelectorAll('.box-letter').length === 1 && doc.querySelector('.box-flap .box-face__count').textContent === '2 things');
+  const lid = doc.querySelector('.box-flap--top');
+  check('…clipped inside the lid with a paperclip, and the lid lies back flat (so it\'s sharp, not tilted)', !!lid.querySelector('.box-flap__back .box-letter .box-letter__clip')
+    && !lid.hasAttribute('aria-hidden') && /matrix3d\(1, 0, 0, 0, 0, -1/.test(win.getComputedStyle(lid).transform));
   doc.querySelector('.box-letter').click();
   await until(() => dialog('.letter-view'));
   check('tapping it unfolds it', /See you at the concert/.test(dialog('.letter-view').querySelector('.letter-view__paper').textContent) && !!dialog('.letter-view').querySelector('.letter-view__edit'));
@@ -177,7 +204,7 @@ try {
 
   // Close, then pull the tab
   doc.querySelector('.box-actions__close').click();
-  check('Close box: closed and taped up again', !isOpen() && (scene().style.getPropertyValue('--tear') === '0.000') && doc.querySelector('.box-inside').inert);
+  check('Close box: closed and taped up again (the letters can\'t be reached either)', !isOpen() && (scene().style.getPropertyValue('--tear') === '0.000') && doc.querySelector('.box-inside').inert && doc.querySelector('.box-letters').inert);
   const r = scene().getBoundingClientRect();
   const pe = (type, y, x = r.left + r.width / 2) => scene().dispatchEvent(new win.PointerEvent(type, { bubbles: true, pointerId: 7, isPrimary: true, pointerType: 'touch', clientX: x, clientY: y }));
   pe('pointerdown', r.top + 10); pe('pointermove', r.top + 10 + r.height * 0.25);
@@ -246,6 +273,7 @@ try {
   doc.querySelector('.toolbar__edit').click();
   await until(() => dialog('.box-editor'));
   check('decorating the box again: it shows the saved settings (Delete is on the shelf, not here)', dialog('.box-editor').querySelector('input[name="tape"]:checked')?.value === 'fragile'
+    && dialog('.box-editor').querySelector('input[name="fill"]:checked')?.value === 'bubble'
     && !dialog('.box-editor').querySelector('.box-editor__delete') && !/Delete/.test(dialog('.box-editor').textContent));
   dialog('.box-editor').querySelector('.box-editor__cancel').click(); await wait(300);
   doc.querySelector('.toolbar__shelf').click();

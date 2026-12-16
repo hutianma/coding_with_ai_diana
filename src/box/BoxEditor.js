@@ -1,6 +1,6 @@
-// Decorate the outside of a box: its name (on the shipping label), the cardboard's color,
-// the tape, and stickers. A live preview at the top; Save keeps it, Cancel doesn't.
-import { decorateBox, boxOf, BOX_COLORS, BOX_TAPES } from './BoxDesign.js';
+// Decorate a box: its name (on the shipping label), the cardboard's color, the tape,
+// stickers, and what the bottom inside is lined with. A live preview at the top; Save keeps it, Cancel doesn't.
+import { decorateBox, boxOf, BOX_COLORS, BOX_TAPES, BOX_FILLS } from './BoxDesign.js';
 import { createStickerLayer } from '../decor/StickerLayer.js';
 import { createStickerPalette } from '../decor/stickerPalette.js';
 import { addEditorTabs } from '../decor/editorTabs.js';
@@ -48,6 +48,11 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
             ${BOX_TAPES.map((t) => `
               <label class="pattern"><input type="radio" name="tape" value="${t.value}"><span>${t.name}</span></label>`).join('')}
           </fieldset>
+          <fieldset class="patterns">
+            <legend>Inside <small>(what the bottom is lined with)</small></legend>
+            ${BOX_FILLS.map((f) => `
+              <label class="pattern"><input type="radio" name="fill" value="${f.value}"><span>${f.name}</span></label>`).join('')}
+          </fieldset>
         </section>
         <section class="cover-editor__panel" data-tab="Stickers">
           <fieldset class="cover-editor__stickers">
@@ -92,10 +97,12 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
   };
   check('color', draft.cover.color);
   check('tape', draft.cover.tape);
+  check('fill', draft.cover.fill);
   dialog.addEventListener('change', (event) => {
     const { name, value } = event.target;
     if (name === 'color') draft.cover.color = value;
     if (name === 'tape') draft.cover.tape = value;
+    if (name === 'fill') draft.cover.fill = value;
     drawDesign();
   });
 
