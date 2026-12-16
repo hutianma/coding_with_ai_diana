@@ -191,7 +191,8 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
     };
     startLoop();
   });
-  stage.addEventListener('pointerleave', () => {
+  stage.addEventListener('pointerleave', (event) => {
+    if (event.pointerType !== 'mouse') return; // (a finger lifting: the phone's tilt stays)
     target = { x: 0, y: 0 };
     startLoop();
   });
@@ -202,12 +203,15 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
   // From the orientation sensor (smooth): each reading is compared with the one before, as
   // a turn around the screen's axes. (Only if there's none: from the motion sensor.)
   const SETTLE_SECONDS = 1.2; // how slowly it drifts back to straight, once the phone is still
+  const TURNING_SETTLE_SECONDS = 5; // …and while it's turning (slowly: so a shaky hand can't add up)
   const STILL_MS = 200; // the phone counts as still after this long without turning
   const TURN_GAIN = 1.3; // how much the card turns for each degree the phone turns
+  const MAX_TURN = MAX_TILT / TURN_GAIN; // turning the phone further doesn't turn the card further
   let lastTurn = null; // the last orientation reading: { m: its matrix, alpha }
   let turned = { x: 0, y: 0 }; // how far the phone has turned lately (degrees, fading)
   let orientationAt = -Infinity; // when the last orientation reading came (performance.now)
-  let turningAt = -Infinity; // when the phone last really turned (more than sensor jitter)
+  let turningAt = -Infinity; // when the phone last really turned (more than a hand's tremble)
+  let turnRate = 0; // how fast it's turning, smoothed (degrees per reading)
   // (the motion sensor steers it only while the orientation sensor isn't sending readings)
   const orientationLive = () => performance.now() - orientationAt < 500;
   const tiltTarget = () => ({ x: clamp((turned.y * TURN_GAIN) / MAX_TILT), y: clamp((turned.x * TURN_GAIN) / MAX_TILT) });
@@ -215,6 +219,8 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
   const onScreenTurn = () => {
     lastTurn = null;
     turned = { x: 0, y: 0 };
+    target = tiltTarget();
+    startLoop();
   };
   screen.orientation?.addEventListener('change', onScreenTurn);
   addEventListener('orientationchange', onScreenTurn);
@@ -232,16 +238,20 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
       sendGravity(clamp(Math.sin(event.gamma * rad)), clamp(Math.sin(event.beta * rad)));
     }
     if (usingMouse) return;
-    // (no compass direction in this reading: keep the last one, so it isn't a sudden turn)
-    const alpha = event.alpha ?? lastTurn?.alpha ?? 0;
+    // (no compass direction in this reading: keep the last one, so it isn't a sudden turn;
+    // none yet: wait for a reading that has one)
+    const alpha = event.alpha ?? lastTurn?.alpha;
+    if (alpha == null) return;
+    tiltBase = tiltNow = null; // (the motion sensor starts afresh if it takes over again)
     const m = orientationMatrix(alpha, event.beta, event.gamma);
     if (lastTurn) {
       const d = turnBetween(lastTurn.m, m);
       // (a jump this big between two readings isn't a turn of the hand: a glitchy reading)
       if (Math.abs(d.x) < 25 && Math.abs(d.y) < 25) {
-        turned.x += d.x;
-        turned.y += d.y;
-        if (Math.abs(d.x) + Math.abs(d.y) > 0.06) turningAt = performance.now();
+        turned.x = Math.max(-MAX_TURN, Math.min(MAX_TURN, turned.x + d.x));
+        turned.y = Math.max(-MAX_TURN, Math.min(MAX_TURN, turned.y + d.y));
+        turnRate = turnRate * 0.8 + (Math.abs(d.x) + Math.abs(d.y)) * 0.2;
+        if (turnRate > 0.05) turningAt = performance.now();
       }
     }
     lastTurn = { m, alpha };
@@ -339,10 +349,11 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
   function step() {
     frame = 0;
     // The phone's turn fades away by time once you keep still: the card drifts back to straight
-    // (while you're turning, it doesn't: it keeps up with the phone)
+    // (while you're turning, only very slowly: it keeps up with the phone)
     const now = performance.now();
-    if (!usingMouse && (turned.x || turned.y) && now - turningAt > STILL_MS) {
-      const keep = Math.exp(-Math.min(Math.max(now - (lastStep ?? now), 0), 200) / 1000 / SETTLE_SECONDS);
+    if (!usingMouse && (turned.x || turned.y)) {
+      const settle = now - turningAt > STILL_MS ? SETTLE_SECONDS : TURNING_SETTLE_SECONDS;
+      const keep = Math.exp(-Math.min(Math.max(now - (lastStep ?? now), 0), 200) / 1000 / settle);
       turned.x *= keep;
       turned.y *= keep;
       if (Math.abs(turned.x) + Math.abs(turned.y) < 0.05) turned = { x: 0, y: 0 };

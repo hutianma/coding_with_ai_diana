@@ -124,6 +124,19 @@ try {
   check('top tipped away → up (and not sideways)', myNow() < 30 && Math.abs(mxNow() - 50) < 10, `${mxNow()} / ${myNow()}`);
   await wait(5000); // …and no more readings come (some phones only send them on a change)
   check('even when the readings stop, it settles back to straight', Math.abs(mxNow() - 50) < 6 && Math.abs(myNow() - 50) < 6, `${mxNow()} / ${myNow()}`);
+  for (let i = 0; i < 5; i++) { orient(0, 80, 0); await wait(16); }
+  for (let g = 2; g <= 40; g += 2) { orient(0, 80, g); await wait(16); } // turned far right (40°)
+  await wait(100);
+  const mxFar = mxNow();
+  for (let g = 38; g >= 30; g -= 2) { orient(0, 80, g); await wait(16); } // …and back a little
+  await wait(100);
+  check('turned far, then back a little → it comes back straight away (no turn to "pay back" first)', mxFar > 90 && mxNow() < mxFar - 15, `${mxFar} → ${mxNow()}`);
+  const stageEl = doc.querySelector('.viewer__stage');
+  const mxBeforeTap = mxNow();
+  stageEl.dispatchEvent(new win.PointerEvent('pointerleave', { pointerType: 'touch' }));
+  await wait(50);
+  check('a finger lifting off doesn\'t snap the phone\'s tilt back to straight', Math.abs(mxNow() - mxBeforeTap) < 8, `${mxBeforeTap} → ${mxNow()}`);
+  await wait(5000);
 
   // Tilt with the mouse (computers)
   doc.querySelector('.viewer__stage').dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: r.right - 5, clientY: r.top + 5 }));
