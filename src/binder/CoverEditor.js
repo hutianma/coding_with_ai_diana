@@ -1,17 +1,18 @@
-// Design your binder's cover: start from a template if you like, then name and font,
-// material, color, pattern and border, a window with one of your cards, and stickers. A live preview at the top; Save keeps it, Cancel doesn't.
+// Design your binder's cover: name and font (or a magazine cover), the binder's parts (a
+// button strap, metal corners, shoelaces, earphones, a belt, a zipper), material, color,
+// background (your photo or a scene), pattern and border, a window with one of your cards,
+// and stickers. A live preview at the top; Save keeps it, Cancel doesn't.
 import {
   decorateCover, coverOf, placeTitle, placeMagazine, magShiftOf, isMagazine, magazineLines,
-  MATERIALS, COVER_COLORS, COVER_PATTERNS, COVER_BORDERS, FONTS, WINDOW_SHAPES, TITLE_SIZE, TITLE_STYLES, MAGAZINE_STYLES, LINE_MAX,
+  MATERIALS, COVER_COLORS, COVER_PATTERNS, COVER_BORDERS, FONTS, WINDOW_SHAPES, TITLE_SIZE, MAGAZINE_STYLES, LINE_MAX, COVER_PARTS, COVER_SCENES,
 } from './CoverDesign.js';
-import { COVER_TEMPLATES, templateCover } from './coverTemplates.js';
-import { currentTheme } from '../decor/theme.js';
 import { createStickerLayer } from '../decor/StickerLayer.js';
 import { createStickerPalette } from '../decor/stickerPalette.js';
 import { addEditorTabs } from '../decor/editorTabs.js';
 import { stickerImages } from '../decor/stickers.js';
 import { imageUrl, releaseImage } from '../cards/imageUrls.js';
 import { countCards, plural } from './layout.js';
+import { loadImage, unloadImage, shrinkSource } from '../workshop/imageTools.js';
 
 const NAME_MAX = 40;
 
@@ -26,14 +27,16 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
   const draft = {
     name: binder.name,
     layout: binder.layout ?? '2x2',
-    cover: { ...start, title: { ...start.title }, window: startWindow, stickers: start.stickers.map((s) => ({ ...s })) },
+    cover: {
+      ...start, title: { ...start.title }, window: startWindow, stickers: start.stickers.map((s) => ({ ...s })),
+      parts: { ...start.parts }, background: start.background ? { ...start.background } : null,
+    },
   };
   const cardCount = plural(binder.pages ? countCards(binder) : 0, 'card');
-  const startImages = new Set(stickerImages(start.stickers));
-  const droppedImages = new Set(); // your own sticker images a template took off the cover
-  // Templates (the Christmas ones first at Christmas)
-  const christmasFirst = currentTheme() === 'christmas';
-  const templates = [...COVER_TEMPLATES].sort((a, b) => (christmasFirst ? !!b.christmas - !!a.christmas : 0));
+  // Your own pictures on the cover: sticker images and a background photo
+  const imagesOf = (cover) => [...stickerImages(cover.stickers), ...(cover.background?.kind === 'photo' ? [cover.background.image] : [])];
+  const startImages = new Set(imagesOf(start));
+  const droppedImages = new Set(); // background photos you've since swapped for another
 
   const dialog = document.createElement('dialog');
   dialog.className = 'workshop cover-editor';
@@ -49,17 +52,6 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
         <div class="cover-editor__sticker-tools"></div>
       </div>
       <div class="cover-editor__controls">
-        <section class="cover-editor__panel" data-tab="Templates">
-          <fieldset class="cover-editor__templates">
-            <legend>Templates <small>(tap one to start from it)</small></legend>
-            <div class="cover-editor__template-row">
-              ${templates.map((t) => `
-                <button type="button" class="cover-template" data-template="${t.value}" aria-label="${t.name} template">
-                  <span class="cover-template__cover"></span><span class="cover-template__name">${t.name}</span>
-                </button>`).join('')}
-            </div>
-          </fieldset>
-        </section>
         <section class="cover-editor__panel" data-tab="Title">
           <label class="workshop__text">
             <span>Name</span>
@@ -75,11 +67,6 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
             <span>Title size</span>
             <input type="range" name="title-size" min="${TITLE_SIZE.min}" max="${TITLE_SIZE.max}" step="0.05">
           </label>
-          <fieldset class="patterns cover-editor__title-styles">
-            <legend>Title style</legend>
-            ${TITLE_STYLES.map((t) => `
-              <label class="pattern"><input type="radio" name="titleStyle" value="${t.value}"><span>${t.name}</span></label>`).join('')}
-          </fieldset>
           <fieldset class="patterns fonts">
             <legend>Font <small class="cover-editor__font-note">(the magazine style picks its own)</small></legend>
             ${FONTS.map((f) => `
@@ -87,6 +74,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
           </fieldset>
           <fieldset class="patterns cover-editor__magazines">
             <legend>Magazine cover <small>(your window card becomes the cover photo)</small></legend>
+            <label class="pattern"><input type="radio" name="titleStyle" value="simple"><span>None</span></label>
             ${MAGAZINE_STYLES.map((t) => `
               <label class="pattern"><input type="radio" name="titleStyle" value="${t.value}"><span>${t.name}</span></label>`).join('')}
           </fieldset>
@@ -100,6 +88,23 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
               <input type="text" name="headline" maxlength="${LINE_MAX}" autocomplete="off">
             </label>
           </div>
+        </section>
+        <section class="cover-editor__panel" data-tab="Parts">
+          <fieldset class="cover-editor__parts">
+            <legend>Parts <small>(tap to put on or take off, as many as you like)</small></legend>
+            <div class="cover-parts">
+              ${COVER_PARTS.map((p) => `
+                <button type="button" class="cover-part-choice" data-part="${p.value}" aria-pressed="false">
+                  <span class="cover-part-choice__cover"></span><span class="cover-part-choice__name">${p.name}</span>
+                </button>`).join('')}
+            </div>
+            ${COVER_PARTS.map((p) => `
+              <fieldset class="patterns cover-part-colors" data-part-colors="${p.value}" hidden>
+                <legend>${p.name}</legend>
+                ${p.colors.map((c) => `
+                  <label class="pattern"><input type="radio" name="part-${p.value}" value="${c.value}"><span>${c.name}</span></label>`).join('')}
+              </fieldset>`).join('')}
+          </fieldset>
         </section>
         <section class="cover-editor__panel" data-tab="Look">
           <fieldset class="patterns">
@@ -118,8 +123,19 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
               <input type="color" name="custom-color" aria-label="Any color">
             </label>
           </fieldset>
+          <fieldset class="patterns cover-editor__backgrounds">
+            <legend>Background <small>(on clear plastic: the sheet inside)</small></legend>
+            <label class="pattern"><input type="radio" name="background" value=""><span>None</span></label>
+            <label class="pattern cover-editor__photo-choice" hidden><input type="radio" name="background" value="photo"><span>Your photo</span></label>
+            ${COVER_SCENES.map((b) => `
+              <label class="pattern"><input type="radio" name="background" value="${b.value}"><span>${b.name}</span></label>`).join('')}
+            <label class="workshop__secondary cover-editor__photo-button">
+              ＋ Your photo
+              <input type="file" accept="image/*" class="visually-hidden" name="background-photo">
+            </label>
+          </fieldset>
           <fieldset class="patterns cover-editor__patterns">
-            <legend>Pattern <small class="cover-editor__pattern-note">(not on fur)</small></legend>
+            <legend>Pattern</legend>
             ${COVER_PATTERNS.map((p) => `
               <label class="pattern"><input type="radio" name="pattern" value="${p.value}"><span>${p.label}</span></label>`).join('')}
           </fieldset>
@@ -279,10 +295,7 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
     if (input) input.checked = true;
     else dialog.querySelectorAll(`input[name="${name}"]`).forEach((i) => { i.checked = false; });
   }
-  // Fur hides patterns: the choice waits until another material
-  const patternBox = $('.cover-editor__patterns');
-  const markPatternBox = () => { patternBox.disabled = draft.cover.material === 'furry'; };
-  // Show the draft's settings in the controls (at the start, and after a template)
+  // Show the draft's settings in the controls
   function showSettings() {
     check('font', draft.cover.font);
     check('titleStyle', draft.cover.titleStyle);
@@ -293,7 +306,8 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
     check('color', draft.cover.color);
     check('pattern', draft.cover.pattern);
     check('border', draft.cover.border);
-    markPatternBox();
+    showBackground();
+    showParts();
     $('input[name="title-size"]').value = draft.cover.title.size;
     $('input[name="custom-color"]').value = toHex(draft.cover.color);
   }
@@ -309,6 +323,60 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
     $('.fonts').disabled = magazine;
     $('.window-shapes').hidden = !draft.cover.window || magazine;
   }
+  // Parts: each a button showing a little cover with just that part; pressed = on. When
+  // it's on, its colors show under the buttons.
+  function showParts() {
+    for (const button of dialog.querySelectorAll('.cover-part-choice')) {
+      const part = button.dataset.part;
+      const on = part in draft.cover.parts;
+      button.setAttribute('aria-pressed', String(on));
+      dialog.querySelector(`[data-part-colors="${part}"]`).hidden = !on;
+      if (on) check(`part-${part}`, draft.cover.parts[part]);
+    }
+  }
+  for (const button of dialog.querySelectorAll('.cover-part-choice')) {
+    const part = COVER_PARTS.find((p) => p.value === button.dataset.part);
+    decorateCover(button.querySelector('.cover-part-choice__cover'), { name: '', cover: { material: 'pastel', color: '#e6e0ec', parts: { [part.value]: part.colors[0].value } } });
+    button.addEventListener('click', () => {
+      if (part.value in draft.cover.parts) delete draft.cover.parts[part.value];
+      else draft.cover.parts[part.value] = part.colors[0].value;
+      showParts();
+      drawDesign();
+    });
+  }
+
+  // Background: none, a scene, or your photo (made smaller, kept on this phone like your
+  // cards). The last photo you picked stays a choice while the editor is open.
+  let lastPhoto = draft.cover.background?.kind === 'photo' ? draft.cover.background.image : null;
+  function showBackground() {
+    const bg = draft.cover.background;
+    $('.cover-editor__photo-choice').hidden = !lastPhoto;
+    check('background', !bg ? '' : bg.kind === 'photo' ? 'photo' : bg.value);
+  }
+  $('input[name="background-photo"]').addEventListener('change', async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = ''; // (the same photo can be picked again)
+    if (!file || busy) return;
+    setBusy(true);
+    showError('');
+    let img;
+    try {
+      img = await loadImage(file);
+      const photo = await shrinkSource(img);
+      if (!dialog.isConnected) return;
+      if (lastPhoto && lastPhoto !== photo) droppedImages.add(lastPhoto);
+      lastPhoto = photo;
+      draft.cover.background = { kind: 'photo', image: photo };
+      showBackground();
+      drawDesign();
+    } catch {
+      showError("Couldn't use that photo. Try another one.");
+    } finally {
+      if (img) unloadImage(img);
+      setBusy(false);
+    }
+  });
+
   check('layout', draft.layout);
   check('shape', draft.cover.window?.shape ?? 'rounded');
   showSettings();
@@ -322,7 +390,13 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
     const { name, value } = event.target;
     if (name === 'layout') draft.layout = value;
     if (name === 'font') draft.cover.font = value;
-    if (name === 'material') { draft.cover.material = value; markPatternBox(); }
+    if (name === 'material') draft.cover.material = value;
+    if (name === 'background') {
+      if (!value) draft.cover.background = null;
+      else if (value !== 'photo') draft.cover.background = { kind: 'scene', value };
+      else if (lastPhoto) draft.cover.background = { kind: 'photo', image: lastPhoto };
+    }
+    if (name.startsWith('part-')) draft.cover.parts[name.slice(5)] = value;
     if (name === 'pattern') draft.cover.pattern = value;
     if (name === 'border') draft.cover.border = value;
     if (name === 'titleStyle') {
@@ -401,27 +475,11 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
     $('.window-shapes').hidden = !draft.cover.window || isMagazine(draft.cover);
   }
 
-  // Templates: each shown as a small cover; tapping one puts its look on this cover (the
-  // name, window card and pockets stay)
-  for (const button of dialog.querySelectorAll('.cover-template')) {
-    decorateCover(button.querySelector('.cover-template__cover'), { name: 'Bias', cover: templateCover(button.dataset.template) });
-    button.addEventListener('click', () => {
-      if (busy) return; // not while saving
-      const { stickers, ...look } = templateCover(button.dataset.template);
-      for (const image of stickerImages(draft.cover.stickers)) droppedImages.add(image);
-      Object.assign(draft.cover, look);
-      delete draft.cover.magShift; // a template's magazine name sits where its style puts it
-      stickerLayer.replaceAll(stickers);
-      showSettings();
-      drawDesign();
-    });
-  }
-
   // Stickers
   $('.cover-editor__palette').replaceWith(createStickerPalette(stickerLayer, { setBusy, showError, isOpen: () => dialog.isConnected }));
 
   // ---------- Tabs (phones) ----------
-  // The groups: Templates, Title, Look, Window, Stickers
+  // The groups: Title, Parts, Look, Window, Stickers
   const tabs = addEditorTabs(dialog, { label: 'Cover settings' });
 
   // ---------- Save / cancel ----------
@@ -435,11 +493,11 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
     dialog.querySelectorAll('.workshop__footer button').forEach((b) => { b.disabled = value; });
   }
 
-  // Let go of sticker images that are no longer used (to free memory): after Save, the
-  // ones taken off the cover; after Cancel, the ones added in this session
+  // Let go of your pictures that are no longer used (to free memory): after Save, the ones
+  // taken off the cover; after Cancel, the ones added in this session
   function close(saved = false) {
-    const kept = new Set(stickerImages(saved ? draft.cover.stickers : start.stickers));
-    const all = new Set([...startImages, ...droppedImages, ...stickerImages(draft.cover.stickers)]);
+    const kept = new Set(imagesOf(saved ? draft.cover : start));
+    const all = new Set([...startImages, ...droppedImages, ...imagesOf(draft.cover)]);
     for (const image of all) if (!kept.has(image)) releaseImage(image);
     tabs.stop();
     dialog.close();
@@ -452,7 +510,11 @@ export function openCoverEditor({ binder, cards = {}, onSave, isNew = false }) {
     showError('');
     try {
       // A copy, so later changes in this (closing) editor can't reach the saved cover
-      const cover = { ...draft.cover, title: { ...draft.cover.title }, window: draft.cover.window ? { ...draft.cover.window } : null, stickers: draft.cover.stickers.map((s) => ({ ...s })) };
+      const cover = {
+        ...draft.cover, title: { ...draft.cover.title }, window: draft.cover.window ? { ...draft.cover.window } : null,
+        stickers: draft.cover.stickers.map((s) => ({ ...s })), parts: { ...draft.cover.parts },
+        background: draft.cover.background ? { ...draft.cover.background } : null,
+      };
       await onSave({ name: draft.name.trim() || binder.name, cover, layout: draft.layout });
       close(true);
     } catch (err) {

@@ -138,8 +138,8 @@ export class PageFlip {
     leaf.el.style.zIndex = this.zTurning;
     leaf.el.style.visibility = 'visible';
     leaf.el.style.willChange = 'transform'; // only the turning leaf gets its own GPU layer
-    // While a page turns, expensive effects (blur behind a frosted cover, blend modes,
-    // sticker shadows) are switched off, so phones can keep up (see binder.css)
+    // While a page turns, expensive effects (blend modes, sticker shadows) are switched
+    // off, so phones can keep up
     this.el.classList.add('is-turning');
     return leaf;
   }

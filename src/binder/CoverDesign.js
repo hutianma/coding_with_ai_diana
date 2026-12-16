@@ -1,25 +1,23 @@
-// A binder's cover: material, color and pattern, the title (its font and style: plain, on
-// washi tape, a sticker, torn paper… or a whole magazine cover), a window showing one of
+// A binder's cover: material, color and pattern, the title (its font, or a whole magazine
+// cover), a window showing one of
 // your cards (on a magazine cover: the cover photo), a border, and stickers. Saved as binder.cover (settings, not a picture), so it can always
 // be edited again.
 import { imageUrl } from '../cards/imageUrls.js';
 import { createSticker } from '../decor/stickers.js';
-import { furTexture, FUR_TILE_CSS } from './furTexture.js';
+import { prepareKraft } from '../decor/paperTextures.js';
 import { PATTERNS, PAPER_PATTERNS, patternBackground } from '../decor/patterns.js';
 
 export const MATERIALS = [
   { value: 'pastel', name: 'Pastel' },
   { value: 'pu', name: 'Matte leather' },
   { value: 'glitter', name: 'Glitter' },
-  { value: 'furry', name: 'Furry' },
-  { value: 'frosted', name: 'Frosted' },
-  { value: 'pearl', name: 'Pearl' },
   { value: 'kraft', name: 'Kraft paper' },
   { value: 'linen', name: 'Linen' },
+  { value: 'clear', name: 'Clear plastic' },
 ];
 
-// Materials that were renamed (covers saved before keep working)
-const RENAMED = { leather: 'pu', clear: 'frosted' };
+// Materials that were renamed or taken away (covers saved before get the nearest one)
+const RENAMED = { leather: 'pu', frosted: 'clear', furry: 'linen', pearl: 'pastel' };
 
 export const COVER_COLORS = [
   { value: '#f2b8cc', name: 'Pink' },
@@ -59,19 +57,17 @@ export const WINDOW_SHAPES = [
   { value: 'arch', name: 'Arch' },
 ];
 
-// Patterns over the cover (patterns.js), and paper patterns only covers have. Not on fur (it
-// would hide them).
+// Patterns over the cover (patterns.js), and paper patterns only covers have
 export const COVER_PATTERNS = [...PATTERNS, ...PAPER_PATTERNS];
-export const patternShows = (cover) => cover.pattern !== 'plain' && cover.material !== 'furry';
+export const patternShows = (cover) => cover.pattern !== 'plain';
 
-// The pattern's color, judged by how the cover looks (frosted: the color is mostly white):
+// The pattern's color, judged by how the cover looks:
 // soft white on a dark cover; white bands for gingham and stripes (like real gingham, the
 // color and white) unless the cover is nearly white already; otherwise a deeper shade.
 function patternInk(hex, pattern, material) {
   const n = parseInt(String(hex).replace('#', ''), 16);
   if (Number.isNaN(n)) return 'rgba(74, 42, 58, 0.18)';
-  let rgb = [16, 8, 0].map((shift) => (n >> shift) & 255);
-  if (material === 'frosted') rgb = rgb.map((c) => c * 0.3 + 255 * 0.7);
+  const rgb = [16, 8, 0].map((shift) => (n >> shift) & 255);
   const light = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
   const bands = ['gingham', 'stripes', 'checker', 'plaid'].includes(pattern);
   if (light < 120) return 'rgba(255, 255, 255, 0.22)';
@@ -86,27 +82,54 @@ export const COVER_BORDERS = [
   { value: 'washi', name: 'Washi tape' },
   { value: 'stitch', name: 'Stitched' },
   { value: 'lace', name: 'Lace' },
-  { value: 'corners', name: 'Gold corners' },
 ];
 
-// How the title looks. Journal styles: the title on something (tape, a sticker, paper…),
-// placed and dragged like before. Magazine styles: the whole cover becomes a magazine (the
-// window card as its photo, the name as its masthead, small lines of text around it).
-export const TITLE_STYLES = [
-  { value: 'simple', name: 'Simple' },
-  { value: 'washi', name: 'Washi stripes' },
-  { value: 'washiDots', name: 'Washi dots' },
-  { value: 'washiGingham', name: 'Washi gingham' },
-  { value: 'labelMaker', name: 'Label maker' },
-  { value: 'nameSticker', name: 'Name sticker' },
-  { value: 'tornPaper', name: 'Torn paper' },
-  { value: 'letters', name: 'Letter stickers' },
-  { value: 'ribbon', name: 'Ribbon' },
-  { value: 'puffy', name: 'Puffy' },
-  { value: 'stamp', name: 'Stamp' },
-  { value: 'kraftTag', name: 'Kraft tag' },
+// Parts of the binder itself (not printed on it): a strap with a button, metal corners,
+// shoelaces, earphones wound round it, a belt, a zipper. Any of them, each in one of its
+// colors. Saved as cover.parts: { strap: '#7a4a2e', corners: 'gold', … } (no key: not on).
+const LEATHERS = [{ value: '#7a4a2e', name: 'Brown' }, { value: '#2b2326', name: 'Black' }, { value: '#e9dcc8', name: 'Cream' }, { value: '#e8a6bd', name: 'Pink' }];
+const METALS = [{ value: 'gold', name: 'Gold' }, { value: 'silver', name: 'Silver' }, { value: 'rose', name: 'Rose gold' }];
+export const COVER_PARTS = [
+  { value: 'strap', name: 'Button strap', colors: LEATHERS },
+  { value: 'corners', name: 'Metal corners', colors: METALS },
+  { value: 'laces', name: 'Shoelaces', colors: [{ value: '#ffffff', name: 'White' }, { value: '#2b2326', name: 'Black' }, { value: '#f29bbb', name: 'Pink' }, { value: '#8fd8bf', name: 'Mint' }, { value: '#b9a3f0', name: 'Lilac' }, { value: '#ffd75e', name: 'Yellow' }] },
+  { value: 'earphones', name: 'Earphones', colors: [{ value: '#f7f7f5', name: 'White' }, { value: '#2b2326', name: 'Black' }, { value: '#f6b8cd', name: 'Pink' }, { value: '#c9b6ff', name: 'Lilac' }] },
+  { value: 'belt', name: 'Belt', colors: LEATHERS },
+  { value: 'zipper', name: 'Zipper', colors: METALS },
 ];
 
+// The parts that are on, each with a color it can have (the first, if it's not one of them)
+export function partsOf(cover) {
+  const parts = {};
+  for (const part of COVER_PARTS) {
+    const color = cover.parts?.[part.value];
+    if (color == null) continue;
+    parts[part.value] = part.colors.some((c) => c.value === color) ? color : part.colors[0].value;
+  }
+  return parts;
+}
+
+// A background under the pattern: your own photo ({ kind: 'photo', image: Blob }), or one of
+// these ({ kind: 'scene', value }). On clear plastic it's the sheet slid in behind.
+export const COVER_SCENES = [
+  { value: 'clouds', name: 'Clouds' },
+  { value: 'stars', name: 'Starry night' },
+  { value: 'sunset', name: 'Sunset' },
+  { value: 'rainbow', name: 'Rainbow' },
+  { value: 'newspaper', name: 'Newspaper' },
+  { value: 'confetti', name: 'Confetti' },
+];
+
+export function backgroundOf(cover) {
+  const bg = cover.background;
+  if (bg?.kind === 'photo' && bg.image instanceof Blob) return { kind: 'photo', image: bg.image };
+  if (bg?.kind === 'scene' && COVER_SCENES.some((s) => s.value === bg.value)) return { kind: 'scene', value: bg.value };
+  return null;
+}
+
+// The title: plain words (in a soft box), or the whole cover becomes a magazine (the window
+// card as its photo, the name as its masthead, small lines of text around it). (Covers made
+// with the title on tape, a sticker, torn paper… show it plain now.)
 export const MAGAZINE_STYLES = [
   { value: 'magFashion', name: 'Fashion' },
   { value: 'magBold', name: 'Bold' },
@@ -120,7 +143,6 @@ export const MAGAZINE_STYLES = [
 
 export const isMagazine = (cover) => MAGAZINE_STYLES.some((m) => m.value === cover.titleStyle);
 export const LINE_MAX = 40; // a magazine's small lines
-const LETTERS_MAX = 14; // longer names don't fit as letter stickers (they go on a name sticker)
 
 // The characters you see (an emoji or an accented letter is one, even if made of several)
 function graphemes(text) {
@@ -158,7 +180,7 @@ export const TITLE_SIZE = { min: 0.6, max: 1.8 };
 export function defaultCover(color = COVER_COLORS[0].value) {
   return {
     material: 'pastel', color, pattern: 'plain', border: 'none', font: 'rounded', titleStyle: 'simple', issue: '', headline: '',
-    title: { ...DEFAULT_TITLE }, window: null, stickers: [],
+    title: { ...DEFAULT_TITLE }, window: null, stickers: [], parts: {}, background: null,
   };
 }
 
@@ -168,8 +190,12 @@ export function coverOf(binder) {
   cover.material = RENAMED[cover.material] ?? cover.material;
   if (!MATERIALS.some((m) => m.value === cover.material)) cover.material = 'pastel';
   if (!COVER_PATTERNS.some((p) => p.value === cover.pattern)) cover.pattern = 'plain';
+  // Gold corners used to be a border: now they're a part
+  if (cover.border === 'corners') cover.parts = { corners: 'gold', ...(cover.parts ?? {}) };
   if (!COVER_BORDERS.some((b) => b.value === cover.border)) cover.border = 'none';
-  if (!TITLE_STYLES.some((t) => t.value === cover.titleStyle) && !isMagazine(cover)) cover.titleStyle = 'simple';
+  cover.parts = partsOf(cover);
+  cover.background = backgroundOf(cover);
+  if (!isMagazine(cover)) cover.titleStyle = 'simple';
   // Covers saved before the title could move: above the window if there is one
   const startY = binder.cover?.window && !binder.cover?.title ? 0.1 : DEFAULT_TITLE.y;
   cover.title = { ...DEFAULT_TITLE, y: startY, ...(cover.title ?? {}) };
@@ -187,10 +213,7 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
   const cover = coverOf(binder);
   el.classList.add('cover-design', `cover-design--${cover.material}`);
   el.style.setProperty('--cover-color', cover.color);
-  if (cover.material === 'furry') {
-    el.style.setProperty('--fur', furTexture(cover.color));
-    el.style.setProperty('--fur-size', `${FUR_TILE_CSS}px`);
-  }
+  if (cover.material === 'kraft') prepareKraft();
   el.classList.toggle('cover-design--dark', isDark(cover.color));
 
   const windowCard = cover.window ? cards[cover.window.cardId] : null;
@@ -205,6 +228,7 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
   placeTitle(label, cover.title);
 
   const parts = [];
+  if (cover.background) parts.push(coverBackground(cover.background));
   // The pattern (sized by the cover's width, so it looks the same on a small or big cover)
   if (patternShows(cover)) {
     const pattern = document.createElement('span');
@@ -231,17 +255,61 @@ export function decorateCover(el, binder, cards = {}, { count = null } = {}) {
   stickers.className = 'cover-design__stickers';
   stickers.append(...cover.stickers.map(createSticker));
   parts.push(stickers);
+  if (Object.keys(cover.parts).length) parts.push(coverParts(cover.parts));
 
   el.prepend(...parts);
   return el;
 }
 
-// The border: washi tape along each side, stitching, a lace edge, or gold corners (drawn in CSS)
+// The background: your photo (filling the cover) or a scene drawn in CSS
+function coverBackground(bg) {
+  const el = document.createElement('span');
+  el.className = `cover-design__background cover-design__background--${bg.kind === 'photo' ? 'photo' : bg.value}`;
+  el.setAttribute('aria-hidden', 'true');
+  if (bg.kind === 'photo') {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.draggable = false;
+    img.src = imageUrl(bg.image);
+    el.append(img);
+  }
+  return el;
+}
+
+// The binder's parts, on top of everything (drawn in CSS: decor.css). Each is a few pieces.
+const PART_PIECES = {
+  strap: ['band', 'button'],
+  corners: ['tl', 'tr', 'br', 'bl'],
+  laces: ['eyelets', 'bow'],
+  earphones: ['wire', 'wire2', 'cord', 'bud', 'bud2'],
+  belt: ['band', 'buckle', 'tip'],
+  zipper: ['top', 'side', 'bottom', 'pull'],
+};
+function coverParts(parts) {
+  const layer = document.createElement('span');
+  layer.className = 'cover-design__parts';
+  layer.setAttribute('aria-hidden', 'true');
+  for (const [part, color] of Object.entries(parts)) {
+    const el = document.createElement('span');
+    el.className = `cover-part cover-part--${part}`;
+    if (color.startsWith('#')) el.style.setProperty('--part', color);
+    else el.classList.add(`cover-part--${color}`); // a metal: gold, silver, rose
+    el.append(...PART_PIECES[part].map((piece) => {
+      const bit = document.createElement('span');
+      bit.className = `cover-part__${piece}`;
+      return bit;
+    }));
+    layer.append(el);
+  }
+  return layer;
+}
+
+// The border: washi tape along each side, stitching, or a lace edge (drawn in CSS)
 function coverBorder(border) {
   const el = document.createElement('span');
   el.className = `cover-design__border cover-design__border--${border}`;
   el.setAttribute('aria-hidden', 'true');
-  const pieces = { washi: ['top', 'right', 'bottom', 'left'], corners: ['tl', 'tr', 'br', 'bl'] }[border] ?? [];
+  const pieces = border === 'washi' ? ['top', 'right', 'bottom', 'left'] : [];
   el.append(...pieces.map((side) => {
     const piece = document.createElement('span');
     piece.className = `cover-design__border-piece cover-design__border-piece--${side}`;
@@ -250,19 +318,13 @@ function coverBorder(border) {
   return el;
 }
 
-// A journal-style title: the name (and the card count) on tape, a sticker, paper…
+// The plain title: the name (and the card count)
 function journalTitle(label, name, cover, count) {
-  let style = cover.titleStyle;
-  if (style === 'letters' && graphemes(name).length > LETTERS_MAX) style = 'nameSticker';
-  label.classList.add(`cover-design__label--${style}`);
+  label.classList.add('cover-design__label--simple');
   const title = document.createElement('span');
   title.className = 'cover-design__title';
-  if (style !== 'labelMaker') title.style.fontFamily = fontCss(cover.font); // a label maker has its own letters
-  if (style === 'letters') {
-    spellOut(title, name, 'cover-design__letter', 'cover-design__letter--space'); // each letter its own little sticker
-  } else {
-    title.textContent = name; // plain text, never HTML
-  }
+  title.style.fontFamily = fontCss(cover.font);
+  title.textContent = name; // plain text, never HTML
   label.append(title);
   if (count) {
     const small = document.createElement('span');
