@@ -76,8 +76,9 @@ export function mixColor(color, toward, t) {
   return `#${a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
 }
 
-// A light color (shows up badly on white), from its #rrggbb
-export function isLight(color) {
+// A light color (shows up badly on white), from its #rrggbb. over: how bright (0–255) counts
+// as light; higher means only the palest colors.
+export function isLight(color, over = 200) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-  return 0.299 * r + 0.587 * g + 0.114 * b > 200;
+  return 0.299 * r + 0.587 * g + 0.114 * b > over;
 }

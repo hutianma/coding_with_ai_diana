@@ -84,6 +84,10 @@ try {
   check('gift wrapping keeps any paper and ribbon color', wrap.color === '#abcdef' && wrap.ribbon === '#010203');
   check('gift wrapping: junk colors become the defaults', wrapOf({ color: 'red;', ribbon: 7 }).color === wrapOf().color && wrapOf({ ribbon: 7 }).ribbon === wrapOf().ribbon);
 
+  const { createGiftBox } = await import('/src/gift/giftBox.js');
+  const inkOn = (color) => createGiftBox({ color, pattern: 'dots', ribbon: '#e05a6d' }).style.getPropertyValue('--paper');
+  const pink = /244, 182, 200|#f4b6c8/i;
+  check('a pale wrapping paper from the wheel gets a pink pattern (white wouldn\'t show)', pink.test(inkOn('#fffdf8')) && !pink.test(inkOn('#3366ff')), inkOn('#fffdf8').slice(0, 160));
   const { itaBagOf } = await import('/src/merch/ItaBag.js');
   const bag = itaBagOf({ color: '#0a0b0c', insert: { color: '#fedcba', pattern: 'dots' } });
   check('an ita bag keeps any bag and insert color', bag.color === '#0a0b0c' && bag.insert.color === '#fedcba');

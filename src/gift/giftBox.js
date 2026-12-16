@@ -7,6 +7,7 @@
 //   <div class="gift-box__lid">     the lid, with the bow on top
 import { patternBackground } from '../decor/patterns.js';
 import { wrapOf } from './giftFile.js';
+import { isLight } from '../decor/colorWheel.js';
 
 const BOW = `
 <svg class="gift-box__bow" viewBox="0 0 100 60" aria-hidden="true">
@@ -19,8 +20,9 @@ const BOW = `
   <ellipse class="gift-box__knot" cx="50" cy="34" rx="8" ry="7"/>
 </svg>`;
 
-// The pattern's color on the paper: white shows on everything but cream and butter
-const patternInk = (color) => (['#f4f1ee', '#ffe08a'].includes(color) ? '#f4b6c8' : 'rgba(255,255,255,0.7)');
+// The pattern's color on the paper: white shows on everything but the palest papers (cream,
+// butter, or a pale one from the color wheel)
+const patternInk = (color) => (isLight(color, 220) ? '#f4b6c8' : 'rgba(255,255,255,0.7)');
 
 export function createGiftBox(wrap) {
   const box = document.createElement('div');

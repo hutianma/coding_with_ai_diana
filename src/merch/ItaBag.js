@@ -17,7 +17,7 @@ import { patternBackground, PATTERNS } from '../decor/patterns.js';
 import { COVER_COLORS, isDark } from '../binder/CoverDesign.js';
 import { charmSvg, CHARMS, sleeveRatio, sleeveWidthPerCard } from './CardSleeve.js';
 import { polaroidRatio } from './Polaroid.js';
-import { anyColor } from '../decor/colorWheel.js';
+import { anyColor, isLight } from '../decor/colorWheel.js';
 
 export const BAG_STYLES = [
   { value: 'tote', name: 'Tote' },
@@ -265,7 +265,7 @@ const pct = (v, of) => `${(v / of) * 100}%`;
 // The fabric behind the window: a color with a pattern on it
 function insertBackground({ color, pattern }) {
   const ink = isDark(color) ? 'rgba(255, 255, 255, 0.3)'
-    : color === '#ffffff' ? '#f7c6d9' : 'rgba(255, 255, 255, 0.85)';
+    : isLight(color, 245) ? '#f7c6d9' : 'rgba(255, 255, 255, 0.85)'; // white, or nearly
   return patternBackground(pattern, ink, { scale: 0.22, unit: 'cqw', under: color });
 }
 
