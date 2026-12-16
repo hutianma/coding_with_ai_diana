@@ -429,11 +429,22 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     }
     // Where its front is and ends up (turned, before flying), and where it needs to go
     const front = () => copy.querySelector('.shelf__cover').getBoundingClientRect();
-    const words = () => copy.querySelector('.shelf__cover :is(.cover-design__title, .box-face__name)')?.getBoundingClientRect();
+    // Where everything on its front is, as parts of the front (to check it's drawn the same big)
+    // (only things with a size, as it is first measured, turned to face you: a hidden one has
+    // none, wherever it is)
+    let shown = null;
+    const layout = () => {
+      const f = front();
+      shown ??= [...copy.querySelectorAll('.shelf__cover *')].filter((el) => el.getClientRects().length && el.getBoundingClientRect().width > 0);
+      return shown.map((el) => {
+        const r = el.getBoundingClientRect();
+        return [(r.left - f.left) / f.width, (r.top - f.top) / f.height, r.width / f.width, r.height / f.height];
+      });
+    };
     const begun = front();
     thing.style.transform = end;
     const at = front();
-    const wordsAt = words();
+    const layoutAt = layout();
     thing.style.transform = start;
     const to = target.getBoundingClientRect();
     const x = at.left + at.width / 2 - from.left; // (its middle, in the copy)
@@ -446,6 +457,10 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     copy.style.transition = 'none';
     copy.replaceWith(frame);
     frame.append(copy);
+    // Words on a cover are sized to it (cqi); drawn big, Safari makes those twice as big
+    // (the cover came out jumbled until the real one showed), so they keep the size they
+    // are now, in px, which every browser zooms the same
+    for (const el of copy.querySelectorAll('*')) el.style.fontSize = getComputedStyle(el).fontSize;
     let zoom = 1;
     const place = (k) => {
       zoom = k;
@@ -456,16 +471,16 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
       Object.assign(copy.style, { left: '0', top: '0', zoom: k === 1 ? '' : String(k) });
     };
     const landed = () => `scale(${to.width / at.width / zoom}, ${to.height / at.height / zoom})`;
-    // Check it really lands there, words and all, drawn big (if this browser zooms in some
-    // other way, it's drawn at its shelf size and grown instead: a little blurry, but right)
+    // Check it really lands there, with everything on its front where it was, drawn big (if
+    // this browser zooms in some other way, it's drawn at its shelf size and grown instead:
+    // a little blurry, but right)
     place(Math.min(6, to.height / at.height));
     frame.style.transform = landed();
     thing.style.transform = end;
     const big = front();
-    const bigWords = words();
     const near = (a, b) => Math.abs(a - b) < 4;
     const right = near(big.left + big.width / 2, toX) && near(big.top + big.height / 2, toY) && near(big.height, to.height)
-      && (!wordsAt || !bigWords || Math.abs(bigWords.width / big.width - wordsAt.width / at.width) < 0.05);
+      && layout().every((box, i) => box.every((v, j) => !(Math.abs(v - layoutAt[i][j]) > 0.05)));
     if (!right) place(1);
     // Where it starts: just where it is on the shelf (measured, so nothing jumps)
     let away = { x: at.left + at.width / 2 - toX, y: at.top + at.height / 2 - toY };
