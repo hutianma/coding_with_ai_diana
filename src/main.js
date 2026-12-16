@@ -3,7 +3,7 @@ import { createSampleBinder } from './data/sampleBinder.js';
 import { mountBinder } from './binder/Binder.js';
 import { watchForUpdates } from './app/update.js';
 import { mountShelf } from './binder/Warehouse.js';
-import { loadCollection, newBinder, newBox, isBox, isBook, lettersOf, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
+import { loadCollection, newBinder, newBox, isBox, isBook, floorOf, lettersOf, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
 import { mountBox } from './box/Box.js';
 import { openBoxEditor } from './box/BoxEditor.js';
 import { countThings, floorToShow } from './box/BoxDesign.js';
@@ -461,7 +461,8 @@ async function start() {
       cards,
       merch,
       onSave: async (page) => {
-        await saveJournalPage(binder, page);
+        // (shown on the box's lining, but the bottom itself keeps its own paper)
+        await saveJournalPage(binder, { ...page, paper: floorOf(binder).paper });
         show(1);
       },
     });
