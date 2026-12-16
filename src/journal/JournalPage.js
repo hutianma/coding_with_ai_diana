@@ -130,6 +130,8 @@ export function createPiece(item, things = {}) {
     text.style.fontFamily = fontCss(item.font ?? FONTS[0].value);
     text.style.color = item.color ?? TEXT_COLORS[0].value;
     el.append(text);
+    // (one written before texts wrapped stays one line, as it was, till it's next edited)
+    el.classList.toggle('piece--wrap', 'align' in item);
     el.dataset.width = 'auto';
     el.dataset.name = `Text “${item.text}”`;
   }

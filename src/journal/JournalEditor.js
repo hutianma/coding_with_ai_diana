@@ -26,7 +26,9 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   const draft = {
     ...page,
     paper: paperOf(page),
-    items: page.items.filter((item) => canShow(item, things)).map((item) => ({ ...item })),
+    // (a text from before you could line it up was centered: it's that, and now wraps)
+    items: page.items.filter((item) => canShow(item, things))
+      .map((item) => (item.kind === 'text' ? { align: alignOf(item), ...item } : { ...item })),
   };
   const keptAside = page.items.filter((item) => !canShow(item, things) && (item.kind === 'card' || item.kind === 'merch'));
   const startImages = new Set(stickerImages(page.items));
@@ -338,5 +340,6 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
 
   document.body.append(dialog);
   dialog.showModal();
+  layer.fitAll(); // (texts saved before they were kept on the paper)
   return dialog;
 }

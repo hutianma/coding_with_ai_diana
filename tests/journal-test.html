@@ -64,6 +64,8 @@ try {
   check('empty text is not shown', !canShow({ kind: 'text', text: '  ' }));
   const text = createPiece({ id: 't', kind: 'text', text: '<b>hi</b>', x: 0.5, y: 0.5, scale: 1.5, rotation: 0 });
   check('a text written before you could choose stays centered, with a normal pen', text.querySelector('.piece__text').style.textAlign === 'center' && text.querySelector('.piece__text').classList.contains('piece__text--normal'));
+  check('…and stays on one line, as it was (till it\'s next edited)', !text.classList.contains('piece--wrap')
+    && createPiece({ id: 't2', kind: 'text', text: 'x', align: 'left', x: 0.5, y: 0.5, scale: 1, rotation: 0 }).classList.contains('piece--wrap'));
   check('text is plain text and sized with --scale', text.textContent === '<b>hi</b>' && !text.querySelector('b') && text.style.getPropertyValue('--scale') === '1.5' && !text.style.width);
   const tape = createPiece({ id: 'w', kind: 'tape', pattern: 'dots', x: 0.5, y: 0.5, scale: 2, rotation: 0 });
   check('washi tape is wider than a sticker and grows with its scale', !!tape.querySelector('.tape--dots') && tape.style.width === '92%', tape.style.width);
@@ -150,6 +152,10 @@ try {
   check('a long text wraps and stays on the paper (even made big)', longBox.height > lineHeight * 1.8
     && longBox.left >= paperBox.left - 1 && longBox.right <= paperBox.right + 1 && longBox.top >= paperBox.top - 1 && longBox.bottom <= paperBox.bottom + 1,
     JSON.stringify({ longBox, paperBox }));
+  const sizeNow = () => parseFloat(textPiece().style.getPropertyValue('--scale'));
+  const shrunk = sizeNow();
+  box.value = 'Hi'; box.dispatchEvent(new win.Event('input'));
+  check('…made smaller only while it needs to be: with fewer words it grows back', sizeNow() > shrunk * 1.1, `${shrunk} → ${sizeNow()}`);
   for (let i = 0; i < 8; i++) doc.querySelector('.journal-editor .sticker-tools [data-tool="smaller"]').click();
   box.value = 'Concert day!! ♡'; box.dispatchEvent(new win.Event('input'));
 
