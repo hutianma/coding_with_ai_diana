@@ -1,12 +1,14 @@
 // A letter folded up in a box (one of its journal pages): tap it and it unfolds, big.
 // ✎ Edit opens it in the journal editor. With Reduce Motion, it just appears.
 import { createJournalSurface } from '../journal/JournalPage.js';
+import { crumpledPaper } from '../decor/crumple.js';
 
 // page: the letter (a journal page). index: which letter (0 = the first). things: { cards,
 // merch }. from: the folded letter that was tapped (focus goes back there). onEdit(): change it.
-export function openLetter(page, index, things, from = null, { onEdit = null } = {}) {
+// crumpled: it was scrunched up into a ball (a gacha machine's), so it's creased all over.
+export function openLetter(page, index, things, from = null, { onEdit = null, crumpled = false } = {}) {
   const dialog = document.createElement('dialog');
-  dialog.className = 'letter-view';
+  dialog.className = crumpled ? 'letter-view letter-view--crumpled' : 'letter-view';
   dialog.setAttribute('aria-label', `Letter ${index + 1}`);
   dialog.innerHTML = `
     <div class="letter-view__paper"></div>
@@ -15,7 +17,10 @@ export function openLetter(page, index, things, from = null, { onEdit = null } =
       <button class="toolbar__action toolbar__action--primary letter-view__close" type="button">Fold it up</button>
     </div>
   `;
-  dialog.querySelector('.letter-view__paper').append(createJournalSurface(page, things));
+  const paper = dialog.querySelector('.letter-view__paper');
+  paper.append(createJournalSurface(page, things));
+  // (the same letter always has the same creases)
+  if (crumpled) paper.style.setProperty('--crumple', `url(${crumpledPaper(560, 812, page.id ?? index).toDataURL()})`);
   const close = () => {
     dialog.close();
     dialog.remove();

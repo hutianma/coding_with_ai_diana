@@ -3,8 +3,9 @@ import { createSampleBinder } from './data/sampleBinder.js';
 import { mountBinder } from './binder/Binder.js';
 import { watchForUpdates } from './app/update.js';
 import { mountShelf } from './binder/Warehouse.js';
-import { loadCollection, newBinder, newBox, isBox, isBook, floorOf, lettersOf, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
+import { loadCollection, newBinder, newBox, newGacha, isBox, isGacha, isBook, floorOf, lettersOf, saveNewBinder, deleteBinder, findCard, moveCard, saveCard, deleteCard, loadMerch, saveMerch, deleteMerch, saveBinderDesign, saveJournalPage, deleteJournalPage, isJournal, journalUses, saveGift } from './storage/collection.js';
 import { mountBox } from './box/Box.js';
+import { mountGacha } from './gacha/Gacha.js';
 import { openBoxEditor } from './box/BoxEditor.js';
 import { countThings, floorToShow } from './box/BoxDesign.js';
 import { openJournalEditor } from './journal/JournalEditor.js';
@@ -138,6 +139,21 @@ async function start() {
     const shown = hasCards
       ? { ...binder, cards, merch }
       : { ...createSampleBinder(), name: binder.name, cover: binder.cover, coverColor: binder.coverColor };
+    if (hasCards && isGacha(binder)) {
+      view = mountGacha(app, shown, {
+        fadeIn,
+        toolbarEnd: createActions(),
+        notice,
+        onShelf: showBookshelf,
+        onEditBox: editBox,
+        onArrange: arrangeBox,
+        onNewLetter: newLetter,
+        onEditLetter: editLetter,
+        marks: marksFor(binder),
+      });
+      together.follow(binder.shared ? binder : null);
+      return;
+    }
     if (hasCards && isBox(binder)) {
       view = mountBox(app, shown, {
         startOpen: page > 0,
@@ -402,15 +418,17 @@ async function start() {
   }
   addEventListener('hashchange', openGiftInLink); // a link tapped while the app is open
 
-  // Something new on the shelf: a binder (pockets for photocards) or a box (anything goes in)
+  // Something new on the shelf: a binder (pockets for photocards), a box (anything goes in)
+  // or a gacha machine (everything in it is a capsule)
   function makeBinder() {
     openChoiceMenu({
       title: 'New',
       options: [
         { value: 'binder', label: '📖 Binder', note: 'pockets for your photocards' },
         { value: 'box', label: '📦 Box', note: 'toss anything in: cards, merch, letters' },
+        { value: 'gacha', label: '🥚 Gacha machine', note: 'turn the knob for a surprise capsule' },
       ],
-      onChoose: (choice) => (choice === 'box' ? makeBox() : makeBook()),
+      onChoose: (choice) => (choice === 'binder' ? makeBook() : makeBox(choice)),
     });
   }
 
@@ -430,13 +448,14 @@ async function start() {
 
   // ---------- Boxes ----------
 
-  // A new box: decorate it, then open it
-  function makeBox() {
+  // A new box (or gacha machine): decorate it, then open it
+  function makeBox(kind = 'box') {
+    const make = kind === 'gacha' ? newGacha : newBox;
     openBoxEditor({
-      box: newBox({ name: 'My box' }),
+      box: make({ name: kind === 'gacha' ? 'My gacha' : 'My box' }),
       isNew: true,
       onSave: async ({ name, cover }) => {
-        const made = newBox({ name, cover });
+        const made = make({ name, cover });
         await saveNewBinder(binders, made);
         openBinder(made);
       },
@@ -453,11 +472,12 @@ async function start() {
     });
   }
 
-  // Put things in the box and move them around (the bottom of the box is a journal page)
+  // Put things in the box and move them around (the bottom of the box is a journal page;
+  // in a gacha machine, each thing on it is a capsule)
   function arrangeBox() {
     openJournalEditor({
       page: floorToShow(binder),
-      box: 'bottom',
+      box: isGacha(binder) ? 'machine' : 'bottom',
       cards,
       merch,
       onSave: async (page) => {
@@ -509,9 +529,10 @@ async function start() {
   async function deleteFromShelf(chosen) {
     if (deleting) return;
     const box = isBox(chosen);
+    const kind = isGacha(chosen) ? 'gacha machine' : box ? 'box' : 'binder';
     // (its cards go into another binder: there has to be one)
     if (!binders.some((b) => b !== chosen && isBook(b))) {
-      showToast(box ? 'Make a binder first: the cards in this box need a binder to go to.' : 'It\'s your only binder, and your cards live in binders: make another binder first.');
+      showToast(box ? `Make a binder first: the cards in this ${kind} need a binder to go to.` : 'It\'s your only binder, and your cards live in binders: make another binder first.');
       return;
     }
     const what = box
@@ -525,7 +546,7 @@ async function start() {
       if (chosen.shared) {
         const how = chosen.shared.owner ? 'Stop sharing it with your friends (they keep their own copy)' : 'Leave it (your friends keep it)';
         if (!(await leaveOrStop(chosen, `Delete “${chosen.name}” from this phone? ${how}. ${what}`))) return;
-      } else if (!confirm(`Delete the ${box ? 'box' : 'binder'} “${chosen.name}”? ${what}`)) return;
+      } else if (!confirm(`Delete the ${kind} “${chosen.name}”? ${what}`)) return;
       /* eslint-enable no-alert */
       binder = chosen;
       await removeBinder();

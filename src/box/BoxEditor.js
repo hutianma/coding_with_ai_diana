@@ -1,6 +1,10 @@
 // Decorate a box: its name (on the shipping label), the cardboard's color, the tape,
 // stickers, and what the bottom inside is lined with. A live preview at the top; Save keeps it, Cancel doesn't.
-import { decorateBox, boxOf, BOX_COLORS, BOX_TAPES, BOX_FILLS } from './BoxDesign.js';
+// A gacha machine is decorated here too: its name (on the name plate), the stand's color and
+// stickers.
+import { decorateBox, outsideOf, BOX_COLORS, BOX_TAPES, BOX_FILLS } from './BoxDesign.js';
+import { GACHA_COLORS } from '../gacha/GachaDesign.js';
+import { isGacha } from '../storage/collection.js';
 import { createStickerLayer } from '../decor/StickerLayer.js';
 import { createStickerPalette } from '../decor/stickerPalette.js';
 import { addEditorTabs } from '../decor/editorTabs.js';
@@ -12,16 +16,18 @@ const NAME_MAX = 40;
 // box: the box to decorate (not changed). onSave({ name, cover }) must save it (and may
 // throw). isNew: a box that's being made. (Deleting it: 🗑 Delete on the shelf.)
 export function openBoxEditor({ box, onSave, isNew = false }) {
-  const start = boxOf(box);
+  const gacha = isGacha(box);
+  const start = outsideOf(box);
+  const word = gacha ? 'machine' : 'box';
   const draft = { name: box.name, cover: { ...start, stickers: start.stickers.map((s) => ({ ...s })) } };
   const startImages = new Set(stickerImages(start.stickers));
 
   const dialog = document.createElement('dialog');
-  dialog.className = 'workshop cover-editor box-editor';
+  dialog.className = gacha ? 'workshop cover-editor box-editor box-editor--gacha' : 'workshop cover-editor box-editor';
   dialog.setAttribute('aria-labelledby', 'box-editor-title');
   dialog.innerHTML = `
     <header class="workshop__header">
-      <h2 id="box-editor-title" class="workshop__title">${isNew ? 'New box' : 'Decorate the box'}</h2>
+      <h2 id="box-editor-title" class="workshop__title">${isNew ? (gacha ? 'New gacha machine' : 'New box') : `Decorate the ${word}`}</h2>
       <button class="workshop__close" type="button" aria-label="Close">✕</button>
     </header>
     <div class="cover-editor__body">
@@ -30,12 +36,19 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
         <div class="cover-editor__sticker-tools"></div>
       </div>
       <div class="cover-editor__controls">
-        <section class="cover-editor__panel" data-tab="Box">
+        <section class="cover-editor__panel" data-tab="${gacha ? 'Machine' : 'Box'}">
           <label class="workshop__text">
-            <span>Name <small>(on the label)</small></span>
+            <span>Name <small>(on the ${gacha ? 'name plate' : 'label'})</small></span>
             <input type="text" name="name" maxlength="${NAME_MAX}" autocomplete="off">
           </label>
-          <fieldset class="swatches">
+          ${gacha ? `<fieldset class="swatches">
+            <legend>Machine</legend>
+            ${GACHA_COLORS.map((c) => `
+              <label class="swatch" style="--swatch:${c.value}">
+                <input type="radio" name="color" value="${c.value}">
+                <span class="visually-hidden">${c.name}</span>
+              </label>`).join('')}
+          </fieldset>` : `<fieldset class="swatches">
             <legend>Cardboard</legend>
             ${BOX_COLORS.map((c) => `
               <label class="swatch" style="--swatch:${c.value}">
@@ -52,11 +65,11 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
             <legend>Inside <small>(what the bottom is lined with)</small></legend>
             ${BOX_FILLS.map((f) => `
               <label class="pattern"><input type="radio" name="fill" value="${f.value}"><span>${f.name}</span></label>`).join('')}
-          </fieldset>
+          </fieldset>`}
         </section>
         <section class="cover-editor__panel" data-tab="Stickers">
           <fieldset class="cover-editor__stickers">
-            <legend>Stickers <small>(tap to add, then drag on the box)</small></legend>
+            <legend>Stickers <small>(tap to add, then drag on the ${word})</small></legend>
             <div class="cover-editor__palette"></div>
           </fieldset>
         </section>
@@ -65,7 +78,7 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
     <p class="workshop__error" role="alert" hidden></p>
     <footer class="workshop__footer">
       <button class="workshop__secondary box-editor__cancel" type="button">Cancel</button>
-      <button class="workshop__primary" type="button">${isNew ? 'Make box' : 'Save box'}</button>
+      <button class="workshop__primary" type="button">${isNew ? 'Make' : 'Save'} ${word}</button>
     </footer>
   `;
   const $ = (sel) => dialog.querySelector(sel);
@@ -78,7 +91,7 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
     design.className = 'box-editor__design';
     design.removeAttribute('style');
     design.replaceChildren();
-    decorateBox(design, { name: draft.name || ' ', cover: draft.cover }, { stickers: false }); // the sticker layer draws them
+    decorateBox(design, { ...box, name: draft.name || ' ', cover: draft.cover }, { stickers: false }); // the sticker layer draws them
   }
 
   const stickerLayer = createStickerLayer(preview, draft.cover.stickers);
@@ -106,7 +119,7 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
     drawDesign();
   });
 
-  const tabs = addEditorTabs(dialog, { label: 'Box settings' });
+  const tabs = addEditorTabs(dialog, { label: gacha ? 'Machine settings' : 'Box settings' });
 
   function showError(message) {
     errorEl.textContent = message;
@@ -135,7 +148,7 @@ export function openBoxEditor({ box, onSave, isNew = false }) {
       await onSave({ name: draft.name.trim() || box.name, cover });
       close(true);
     } catch (err) {
-      showError(`Couldn't save the box. ${err.message ?? ''}`.trim());
+      showError(`Couldn't save the ${word}. ${err.message ?? ''}`.trim());
     } finally {
       setBusy(false);
     }
