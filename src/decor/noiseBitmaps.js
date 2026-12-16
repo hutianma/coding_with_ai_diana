@@ -3,10 +3,11 @@
 // on grows or shrinks: a box or a binder coming off the shelf stuttered on a phone.
 // A plain picture is just stretched. Done once when the app starts, all swapped in
 // together; if anything goes wrong, the SVG ones stay (they look the same, just slower).
-// Their edges are blended too, so the tiles meet without a seam (the SVG ones show a faint
-// grid on the big, soft textures).
+// The big, soft ones get their edges blended too, so the tiles meet without a seam (the SVG
+// ones show a faint grid). Fine specks are left as they are: blending would dim them.
 
 export const NOISES = ['grain', 'sparkle', 'sparkle-tint', 'frost', 'blotch', 'fleck', 'thread', 'pebble', 'thread-v', 'fiber'];
+const SEAMLESS = new Set(['blotch', 'pebble', 'fiber']);
 
 // Drawn bigger than their size, so they stay crisp on a phone's screen (2 or 3 times)
 const sharper = () => Math.min(3, Math.max(2, Math.ceil(globalThis.devicePixelRatio || 1)));
@@ -29,7 +30,7 @@ export async function useNoiseBitmaps(root = document.documentElement) {
       canvas.height = img.naturalHeight * scale;
       const ctx = canvas.getContext('2d');
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      seamless(ctx, canvas.width, canvas.height);
+      if (SEAMLESS.has(name)) seamless(ctx, canvas.width, canvas.height);
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
       return blob ? [prop, URL.createObjectURL(blob)] : null;
     } catch {
@@ -42,9 +43,9 @@ export async function useNoiseBitmaps(root = document.documentElement) {
   return done.map(([prop]) => prop.slice('--noise-'.length));
 }
 
-// Make a tile meet itself without a seam: mix it with a copy moved half a tile across (whose
-// left and right edges are the tile's smooth middle), using more of the copy nearer those
-// edges; then the same up and down
+// Make a tile meet itself without a seam: near its left and right edges (the outer quarter
+// each side), mix it with a copy moved half a tile across, whose edges are the tile's smooth
+// middle; then the same up and down. The middle half is left as it was.
 export function seamless(ctx, w, h) {
   const image = ctx.getImageData(0, 0, w, h);
   const across = blendHalf(image.data, w, h, true);
@@ -58,8 +59,8 @@ function blendHalf(src, w, h, across) {
   const hh = h >> 1;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      // 0 in the middle, 1 at the edges (smoothly)
-      const t = across ? Math.abs(x - hw) / hw : Math.abs(y - hh) / hh;
+      // 0 in the middle half, rising smoothly to 1 at the edges
+      const t = Math.max(0, (across ? Math.abs(x - hw) / hw : Math.abs(y - hh) / hh) * 2 - 1);
       const k = t * t * (3 - 2 * t);
       const i = (y * w + x) * 4;
       const j = across ? (y * w + ((x + hw) % w)) * 4 : ((((y + hh) % h) * w) + x) * 4;
