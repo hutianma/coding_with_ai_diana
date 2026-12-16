@@ -1,0 +1,277 @@
+<!--
+  Automated CD player tests (M23): a CD player instead of a binder. Its data (kept like a box),
+  the album on the shelf (case, art, disc), making one from the shelf, decorating it (color,
+  album art from a card, the disc), filling it, playing (tracks, ⏮ ⏭, the end of the album),
+  the track list, the booklet of letters, gifts, Reduce Motion and deleting it.
+  Run:  python3 -m http.server 8765   (from the project folder)
+  Open: http://localhost:8765/tests/cd-test.html  → every line should say PASS.
+  Uses made-up test pictures, never real photos. Runs with ?memory (no saved data touched).
+-->
+<!doctype html><meta charset="utf-8">
+<link rel="stylesheet" href="/src/styles/base.css">
+<link rel="stylesheet" href="/src/styles/cd.css">
+<body>
+<h1>CD player tests</h1>
+<iframe id="f" style="width:390px;height:844px;border:0"></iframe>
+<pre id="out">running…</pre>
+<script type="module">
+import { newCd, newBox, newGacha, isBox, isCd, isGacha, isBook, floorOf, tossedIn } from '/src/storage/collection.js';
+import { cdOf, tracksOf, decorateCd, createDisc, CD_COLORS, DISC_PRINTS } from '/src/cd/CdDesign.js';
+import { decorateBox, outsideOf } from '/src/box/BoxDesign.js';
+import { packGift, openGift, renumber } from '/src/gift/giftFile.js';
+
+const out = document.getElementById('out');
+const results = [];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const check = (name, ok, extra = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : '  ← ' + extra}`);
+let win, doc;
+
+async function until(test, ms = 8000) {
+  for (let t = 0; t < ms; t += 50) { if (test()) return true; await wait(50); }
+  return false;
+}
+
+function testPicture(hue) {
+  const c = document.createElement('canvas'); c.width = 900; c.height = 1300;
+  const g = c.getContext('2d'); g.fillStyle = `hsl(${hue} 80% 50%)`; g.fillRect(0, 0, 900, 1300);
+  return new Promise((r) => c.toBlob((b) => r(new File([b], 'p.png', { type: 'image/png' })), 'image/png'));
+}
+
+async function makeCard(hue) {
+  doc.querySelector('[data-action="new"]').click(); doc.querySelector('[data-make="card"]').click();
+  await until(() => doc.querySelector('input.photo-picker'));
+  const input = doc.querySelector('input.photo-picker');
+  const dt = new win.DataTransfer();
+  dt.items.add(new win.File([await testPicture(hue)], 'p.png', { type: 'image/png' }));
+  input.files = dt.files;
+  input.dispatchEvent(new win.Event('change'));
+  await until(() => doc.querySelector('.crop__img')?.naturalWidth > 0);
+  for (let i = 0; i < 3; i++) { doc.querySelector('dialog[open] .workshop__primary')?.click(); await wait(400); }
+  await until(() => !doc.querySelector('dialog[open]'));
+}
+
+const dialog = (sel) => doc.querySelector(`dialog${sel}[open]`);
+const $ = (sel) => doc.querySelector(sel);
+const screen = () => `${$('.cd-player__number')?.textContent} ${$('.cd-player__name')?.textContent}`;
+async function save(sel) {
+  dialog(sel).querySelector('.workshop__primary').click();
+  await until(() => !doc.querySelector('dialog[open]'));
+  await until(() => $('.cd-view'));
+  await wait(300);
+}
+
+try {
+  // ---------- The data ----------
+  const cd = newCd({ name: 'Winter' });
+  check('a new CD player is kept like a box (an older app just sees a box): no pockets, just its bottom', isCd(cd) && isBox(cd) && !isBook(cd) && !isGacha(cd)
+    && cd.shape === 'box' && cd.cover.kind === 'cd' && cd.pages.length === 1 && cd.pages[0].box === true && !isCd(newBox()) && !isCd(newGacha()));
+  check('its look starts periwinkle with a silver disc and no art; odd values are fixed', cdOf(cd).color === '#b9c4e8' && cdOf(cd).disc === 'silver' && cdOf(cd).art === null
+    && cdOf({ cover: { color: 'red;}', disc: 'gold', art: 'x', stickers: 'x' } }).color === '#b9c4e8' && cdOf({ cover: { disc: 'gold' } }).disc === 'silver'
+    && cdOf({ cover: { art: 'x' } }).art === null && Array.isArray(cdOf({ cover: { stickers: 'x' } }).stickers) && outsideOf(cd).kind === 'cd'
+    && CD_COLORS.length === 6 && DISC_PRINTS.map((d) => d.value).join() === 'art,silver,rainbow,pastel');
+  check('any color from the color wheel is kept', cdOf({ cover: { color: '#12AB34' } }).color === '#12ab34');
+  check('the disc can\'t show album art when there isn\'t any', cdOf({ cover: { disc: 'art' } }).disc === 'silver' && cdOf({ cover: { disc: 'art', art: new Blob(['x']) } }).disc === 'art');
+  floorOf(cd).items.push(tossedIn({ kind: 'card', cardId: 'c1' }), tossedIn({ kind: 'merch', merchId: 'm1' }, 1), tossedIn({ kind: 'builtin', name: 'heart' }, 2));
+  cd.pages.push({ id: 'l1', kind: 'journal', paper: 'lined', items: [] });
+  const tracks = tracksOf(cd);
+  check('a track for each card and piece of merch (not stickers or letters)', tracks.length === 2 && tracks[0].item.cardId === 'c1' && tracks[1].item.merchId === 'm1');
+
+  // ---------- The album on the shelf ----------
+  const face = decorateCd(document.createElement('div'), { ...cd, name: 'Winter <b>x</b>' }, { count: true });
+  check('on the shelf: a clear case (art and hinge) with the disc peeking out', !!face.querySelector('.cd-face__case .cd-art') && !!face.querySelector('.cd-face__hinge')
+    && !!face.querySelector('.cd-face__disc.cd-disc--silver') && face.classList.contains('cd-face'));
+  check('no art: the name is on the art (plain text, never HTML), the tracks on a sticker', face.querySelector('.cd-art__title').textContent === 'Winter <b>x</b>'
+    && !face.querySelector('b') && face.querySelector('.cd-face__count').textContent === '2 tracks' && !face.querySelector('.cd-face__name'));
+  const art = await testPicture(120);
+  const withArt = decorateCd(document.createElement('div'), { ...cd, cover: { ...cd.cover, art, disc: 'art' } });
+  check('with art: the picture in the case and on the disc, the name on the sticker', /^url\("blob:/.test(withArt.querySelector('.cd-art--picture').style.backgroundImage)
+    && /blob:/.test(withArt.querySelector('.cd-disc--art').style.getPropertyValue('--art')) && withArt.querySelector('.cd-face__name').textContent === 'Winter');
+  const viaBox = decorateBox(document.createElement('div'), cd);
+  check('drawing it where a box would be drawn (shelf, gifts) draws the album', viaBox.classList.contains('cd-face') && !viaBox.classList.contains('box-face'));
+  const disc = createDisc(cdOf({ cover: { disc: 'rainbow' } }));
+  document.body.append(disc);
+  check('the disc has a hole in the middle (cut out) and a clear ring', /radial-gradient/.test(getComputedStyle(disc).maskImage || getComputedStyle(disc).webkitMaskImage) && !!disc.querySelector('.cd-disc__hub'));
+  disc.remove();
+
+  // ---------- A gift ----------
+  const front = await testPicture(30);
+  const giftCd = { ...newCd({ name: 'Gift' }), cover: { kind: 'cd', color: '#ffd977', art, disc: 'art', stickers: [] } };
+  floorOf(giftCd).items.push(tossedIn({ kind: 'card', cardId: 'c1' }));
+  giftCd.pages.push({ id: 'l1', kind: 'journal', paper: 'lined', items: [] });
+  const file = await packGift({ binder: giftCd, cards: { c1: { id: 'c1', front, createdAt: 1 } } });
+  const gift = await openGift(file);
+  check('a CD sent as a gift stays a CD (its tracks, its letter, its color, its album art)', isCd(gift.binder) && gift.binder.cover.color === '#ffd977' && gift.binder.cover.disc === 'art'
+    && gift.binder.cover.art instanceof Blob && gift.binder.cover.art.size > 0 && tracksOf(gift.binder).length === 1 && gift.binder.pages.length === 2);
+  const bad = renumber({ ...giftCd, cover: { ...giftCd.cover, art: 'not a picture' } }, [{ id: 'c1', front, createdAt: 1 }], []);
+  check('album art in a gift that isn\'t a picture is left off', bad.binder.cover.art === null);
+
+  // ---------- In the app ----------
+  await new Promise((r) => { f.onload = r; f.src = '/index.html?memory&binder'; });
+  win = f.contentWindow; doc = win.document;
+  win.confirm = () => true;
+  await until(() => $('.book'), 20000);
+  await makeCard(0);
+  await makeCard(200);
+  $('.toolbar__back')?.click(); await wait(900);
+  $('.toolbar__shelf').click();
+  await until(() => $('.shelf__new'));
+  $('.shelf__new').click(); await wait(300);
+  if (!$('[data-make="cd"]')) $('.shelf__new').click();
+  await until(() => $('[data-make="cd"]'));
+  check('＋ New on the shelf offers a CD player', /CD player/.test($('[data-make="cd"]').textContent));
+  $('[data-make="cd"]').click();
+  await until(() => dialog('.box-editor'));
+  let ed = dialog('.box-editor');
+  check('a new CD player: decorate it first (name, color with a wheel, album art, disc, stickers; no tape or lining)', ed.querySelector('#box-editor-title').textContent === 'New CD player'
+    && ed.querySelectorAll('input[name="color"]').length === 6 && !!ed.querySelector('[data-wheel="color"]') && !ed.querySelector('input[name="tape"]')
+    && !ed.querySelector('input[name="fill"]') && ed.querySelectorAll('input[name="disc"]').length === 4 && !!ed.querySelector('[data-sticker]')
+    && ed.querySelector('.workshop__primary').textContent === 'Make CD' && !!ed.querySelector('.box-editor__design.cd-face'));
+  const previewBox = ed.querySelector('.box-editor__design').getBoundingClientRect();
+  check('the preview shows the whole album (it fills the preview: 1 : 1.45)', previewBox.height > 100 && Math.abs(previewBox.height / previewBox.width - 1.45) < 0.05, `${previewBox.width}×${previewBox.height}`);
+  check('no art yet: the disc can\'t show it', ed.querySelector('input[name="disc"][value="art"]').disabled && ed.querySelector('input[name="art"][value=""]').checked);
+  check('your cards are there to be the album art', ed.querySelectorAll('.box-editor__art-card').length === 2);
+  const nameInput = ed.querySelector('input[name="name"]');
+  nameInput.value = 'Winter <b>album</b>'; nameInput.dispatchEvent(new win.Event('input'));
+  ed.querySelector('input[name="color"][value="#f4b6cc"]').click();
+  ed.querySelector('.box-editor__art-card').click();
+  await wait(100);
+  check('picking a card: it\'s the album art (a copy of its picture), and it\'s on the disc too', ed.querySelector('input[name="art"][value="picture"]').checked
+    && !ed.querySelector('input[name="disc"][value="art"]').disabled && ed.querySelector('input[name="disc"][value="art"]').checked
+    && !!ed.querySelector('.box-editor__design .cd-art--picture') && !!ed.querySelector('.box-editor__design .cd-disc--art'));
+  await save('.box-editor');
+  check('Make CD opens the player: the name, a disc under the lid, the buttons; empty, it says to Fill it', $('.toolbar__title').textContent === 'Winter <b>album</b>'
+    && !!$('.cd-player__well .cd-disc--art') && !!$('.cd-player__lid') && $('.cd-player__play').disabled && /No tracks yet/.test($('.cd-actions__hint').textContent)
+    && $('.cd-now').hidden && getComputedStyle($('.cd-player')).getPropertyValue('--cd-color').trim() === '#f4b6cc');
+
+  // Filling it
+  $('.cd-actions__fill').click();
+  await until(() => dialog('.journal-editor'));
+  check('＋ Fill: only cards and merch go in (no stickers or text)', dialog('.journal-editor').querySelector('#journal-editor-title').textContent === 'Fill the CD'
+    && dialog('.journal-editor').querySelector('.workshop__primary').textContent === 'Save CD' && !dialog('.journal-editor').querySelector('.cover-editor__panel:not([hidden] *)[data-tab="Stickers"]'));
+  for (const b of dialog('.journal-editor').querySelectorAll('[data-list="cards"] .journal-editor__thing')) b.click();
+  await save('.journal-editor');
+  check('two tracks: the screen shows 01/02 and the first one is under the player', screen() === '01/02 Photocard' && !$('.cd-now').hidden
+    && $('.cd-now__number').textContent === 'Track 1' && !!$('.cd-now__picture .card') && /2 tracks/.test($('.cd-actions__hint').textContent), screen());
+
+  // Playing
+  $('.cd-player__next').click();
+  check('⏭ the next track', screen() === '02/02 Photocard' && $('.cd-now__number').textContent === 'Track 2');
+  $('.cd-player__next').click();
+  check('⏭ on the last: round to the first', screen().startsWith('01/02'));
+  $('.cd-player__prev').click();
+  check('⏮ on the first: round to the last', screen().startsWith('02/02'));
+  $('.cd-player__prev').click();
+  $('.cd-player__play').click();
+  check('▶ plays: the disc spins, ▶ turns into pause', $('.cd-player').classList.contains('is-playing') && $('.cd-player__play').getAttribute('aria-label') === 'Pause'
+    && getComputedStyle($('.cd-player__disc')).animationName === 'cd-spin');
+  await wait(1100);
+  check('the time goes on and the bar fills', /0:0[12]/.test($('.cd-player__time').textContent) && parseFloat($('.cd-player__bar span').style.width) > 0, $('.cd-player__time').textContent);
+  await until(() => screen().startsWith('02/02'), 8000);
+  check('after a few seconds, the next track', screen().startsWith('02/02'));
+  await until(() => !$('.cd-player').classList.contains('is-playing'), 8000);
+  check('at the end of the album it stops, back at the first track', screen().startsWith('01/02') && $('.cd-player__play').getAttribute('aria-label') === 'Play');
+  $('.cd-player__play').click();
+  $('.cd-player__play').click();
+  check('pause stops it', !$('.cd-player').classList.contains('is-playing'));
+
+  // Looking at a track
+  $('.cd-now').click();
+  await until(() => $('.viewer, dialog.card-viewer, .card-viewer'), 3000);
+  check('tapping what\'s playing shows it big', !!$('.viewer, dialog.card-viewer, .card-viewer'));
+  doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  $('.viewer__close, .card-viewer__close')?.click();
+  await wait(700);
+
+  // The track list
+  $('.cd-actions__tracks').click();
+  await until(() => dialog('.cd-tracks'));
+  const items = dialog('.cd-tracks').querySelectorAll('.cd-track');
+  check('☰ Tracks: each track, numbered, the one playing marked', items.length === 2 && items[0].querySelector('.cd-track__number').textContent === '01'
+    && items[0].getAttribute('aria-current') === 'true' && !!items[1].querySelector('.card'));
+  items[1].click();
+  await wait(100);
+  check('tapping a track plays it', !dialog('.cd-tracks') && screen().startsWith('02/02') && $('.cd-player').classList.contains('is-playing'));
+  // Something redraws it while it's playing (e.g. a friend's change came in): it plays on
+  const picture = $('.cd-now__picture .card');
+  await wait(1100);
+  check('while it plays, the picture under it isn\'t drawn again every tick', $('.cd-now__picture .card') === picture);
+  $('.toolbar__edit').click();
+  await until(() => dialog('.box-editor'));
+  await save('.box-editor');
+  check('drawn again while playing (after saving its look): still playing, the same track', $('.cd-player').classList.contains('is-playing') && screen().startsWith('02/02'), screen());
+  $('.cd-player__play').click();
+
+  // Letters: the booklet
+  check('📖 Booklet counts the letters', $('.cd-actions__booklet').textContent === '📖 Booklet (0)');
+  $('.cd-actions__booklet').click();
+  await until(() => dialog('.cd-booklet'));
+  check('the booklet\'s front is the album art; no letters yet, so ✉ Letter is offered', !!dialog('.cd-booklet').querySelector('.cd-booklet__page--front .cd-art--picture')
+    && /No letters/.test(dialog('.cd-booklet').textContent) && !dialog('.cd-booklet').querySelector('.cd-booklet__write').hidden
+    && dialog('.cd-booklet').querySelector('.cd-booklet__next').disabled);
+  dialog('.cd-booklet').querySelector('.cd-booklet__write').click();
+  await until(() => dialog('.journal-editor'));
+  check('✉ Letter in the booklet writes one', /New letter/.test(dialog('.journal-editor').querySelector('#journal-editor-title').textContent));
+  await save('.journal-editor');
+  $('.cd-actions__letter').click();
+  await until(() => dialog('.journal-editor'));
+  await save('.journal-editor');
+  check('two letters: 📖 Booklet (2)', $('.cd-actions__booklet').textContent === '📖 Booklet (2)');
+  $('.cd-actions__booklet').click();
+  await until(() => dialog('.cd-booklet'));
+  let book = dialog('.cd-booklet');
+  book.querySelector('.cd-booklet__next').click();
+  await wait(700);
+  check('› turns to the first letter (on its paper, numbered)', /Letter 1 of 2/.test(book.querySelector('.cd-booklet__where').textContent)
+    && book.querySelectorAll('.cd-booklet__page').length === 1 && !!book.querySelector('.cd-booklet__letter .journal-surface') && !book.querySelector('.cd-booklet__edit').hidden);
+  book.querySelector('.cd-booklet__next').click();
+  await wait(700);
+  check('› again: the last letter (› can\'t go on)', /Letter 2 of 2/.test(book.querySelector('.cd-booklet__where').textContent) && book.querySelector('.cd-booklet__next').disabled);
+  book.querySelector('.cd-booklet__prev').click();
+  await wait(700);
+  check('‹ goes back', /Letter 1 of 2/.test(book.querySelector('.cd-booklet__where').textContent) && book.querySelectorAll('.cd-booklet__page').length === 1);
+  book.querySelector('.cd-booklet__next').click(); await wait(700);
+  book.querySelector('.cd-booklet__prev').click(); await wait(80);
+  book.querySelector('.cd-booklet__prev').click(); await wait(80);
+  book.querySelector('.cd-booklet__next').click(); await wait(700);
+  const topPage = [...book.querySelectorAll('.cd-booklet__page')];
+  check('turning pages quickly: only the page you\'re on is left (none stuck on top)', topPage.length === 1 && /Letter 1 of 2/.test(book.querySelector('.cd-booklet__where').textContent), String(topPage.length));
+  book.querySelector('.cd-booklet__edit').click();
+  await until(() => dialog('.journal-editor'));
+  check('✎ Edit opens that letter', /Edit letter/.test(dialog('.journal-editor').querySelector('#journal-editor-title').textContent));
+  dialog('.journal-editor').querySelector('.workshop__close, .journal-editor__cancel, .workshop__secondary')?.click();
+  doc.querySelectorAll('dialog[open]').forEach((d) => { d.close(); d.remove(); });
+  await wait(300);
+
+  // Decorating it again
+  $('.toolbar__edit').click();
+  await until(() => dialog('.box-editor'));
+  ed = dialog('.box-editor');
+  check('✎ Edit: decorate the CD again (it shows the saved settings)', ed.querySelector('#box-editor-title').textContent === 'Decorate the CD'
+    && ed.querySelector('input[name="color"]:checked')?.value === '#f4b6cc' && ed.querySelector('input[name="art"][value="picture"]').checked
+    && ed.querySelector('input[name="disc"]:checked')?.value === 'art');
+  ed.querySelector('input[name="art"][value=""]').click();
+  check('taking the art off: the disc goes back to silver', ed.querySelector('input[name="disc"]:checked')?.value === 'silver' && ed.querySelector('input[name="disc"][value="art"]').disabled);
+  ed.querySelector('input[name="disc"][value="rainbow"]').click();
+  await save('.box-editor');
+  check('saved: no art, a rainbow disc', !!$('.cd-player__disc.cd-disc--rainbow'));
+
+  // On the shelf
+  $('.toolbar__shelf').click();
+  await until(() => $('.shelf__binder--cd'));
+  const onShelf = $('.shelf__binder--cd');
+  check('on the shelf: the album (case and disc), counted in tracks', !!onShelf.querySelector('.shelf__cover.cd-face .cd-face__case') && !!onShelf.querySelector('.cd-face__disc')
+    && [...doc.querySelectorAll('.shelf__label-name')].some((l) => l.textContent === 'Winter <b>album</b>') && /2 tracks/.test(onShelf.dataset.label));
+
+  // Deleting it
+  onShelf.click(); await wait(400);
+  let asked = '';
+  win.confirm = (q) => { asked = q; return true; };
+  $('.shelf__delete').click();
+  await until(() => $('.shelf-view') && !$('.shelf__binder--cd'), 5000);
+  check('🗑 Delete under the CD asks (its things stay) and deletes it', /Delete the CD player “Winter <b>album<\/b>”\? The cards and things in it aren't deleted/.test(asked)
+    && !$('.shelf__binder--cd'), asked);
+} catch (e) {
+  results.push('ERROR ' + e.stack);
+}
+out.textContent = results.join('\n');
+</script>

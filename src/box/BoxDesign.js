@@ -6,8 +6,9 @@
 // Drawn here in CSS (box.css); nothing is a picture of a real box.
 import { createSticker } from '../decor/stickers.js';
 import { plural } from '../binder/layout.js';
-import { lettersOf, floorOf, isGacha } from '../storage/collection.js';
+import { lettersOf, floorOf, isGacha, isCd } from '../storage/collection.js';
 import { decorateGacha, gachaOf } from '../gacha/GachaDesign.js';
+import { decorateCd, cdOf } from '../cd/CdDesign.js';
 
 export const BOX_COLORS = [
   { value: '#c69a6b', name: 'Kraft' },
@@ -68,8 +69,12 @@ function isDark(hex) {
   return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 120;
 }
 
-// Its outside's settings: a box's, or a gacha machine's
-export const outsideOf = (binder) => (isGacha(binder) ? gachaOf(binder) : boxOf(binder));
+// Its outside's settings: a box's, a gacha machine's or a CD player's
+export function outsideOf(binder) {
+  if (isGacha(binder)) return gachaOf(binder);
+  if (isCd(binder)) return cdOf(binder);
+  return boxOf(binder);
+}
 
 // Fill an element (already sized, 1 : 1.45) with the outside of the box (a gacha machine:
 // its front, see GachaDesign.js).
@@ -77,6 +82,7 @@ export const outsideOf = (binder) => (isGacha(binder) ? gachaOf(binder) : boxOf(
 // (the box editor draws them itself, so they can be moved).
 export function decorateBox(el, binder, { count = null, stickers = true } = {}) {
   if (isGacha(binder)) return decorateGacha(el, binder, { count, stickers });
+  if (isCd(binder)) return decorateCd(el, binder, { count, stickers });
   const box = boxOf(binder);
   el.classList.add('box-face', `box-face--tape-${box.tape}`);
   el.classList.toggle('box-face--dark', isDark(box.color));
