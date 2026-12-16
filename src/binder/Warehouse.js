@@ -12,7 +12,8 @@ import { decorateCover, coverOf } from './CoverDesign.js';
 import { countCards, plural } from './layout.js';
 import { builtinUrl } from '../decor/stickers.js';
 import { decorateBox, outsideOf, countThings } from '../box/BoxDesign.js';
-import { isBox, isGacha } from '../storage/collection.js';
+import { isBox, isGacha, isCd } from '../storage/collection.js';
+import { tracksOf } from '../cd/CdDesign.js';
 import { remember, recall } from '../storage/db.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -114,12 +115,13 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     const li = document.createElement('li');
     li.className = 'shelf__slot';
     const box = isBox(binder);
-    const number = box ? countThings(binder) : countCards(binder);
-    const count = plural(number, box ? 'thing' : 'card');
+    const number = isCd(binder) ? tracksOf(binder).length : box ? countThings(binder) : countCards(binder);
+    const count = plural(number, isCd(binder) ? 'track' : box ? 'thing' : 'card');
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = box ? 'shelf__binder shelf__binder--box' : 'shelf__binder shelf__binder--book';
     if (isGacha(binder)) btn.classList.add('shelf__binder--gacha'); // (kept like a box, drawn as a machine)
+    if (isCd(binder)) btn.classList.add('shelf__binder--cd'); // (kept like a box, drawn as an album)
     btn.dataset.label = `${binder.name}, ${count}`; // "Take out" or "Open" goes in front (updateNav)
     // More cards: a fatter binder (a wider spine)
     const fat = box ? 1 : Math.min(1, number / 60);
@@ -265,7 +267,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     const from = binder?.gift ? ` · ${binder.gift.from ? `a gift from ${binder.gift.from}` : 'a gift'}` : '';
     const friends = (binder?.shared?.members ?? []).filter((m) => m.id !== binder.shared.meId).map((m) => m.name);
     const shared = binder?.shared ? ` · ${friends.length ? `shared with ${friends.join(', ')}` : 'shared'}` : '';
-    const contents = binder && (isBox(binder) ? plural(countThings(binder), 'thing') : plural(countCards(binder), 'card'));
+    const contents = binder && (isCd(binder) ? plural(tracksOf(binder).length, 'track') : isBox(binder) ? plural(countThings(binder), 'thing') : plural(countCards(binder), 'card'));
     $('.shelf__count').textContent = binder ? contents + from + shared : 'a binder or a box';
     const chosenOut = out && !!binder;
     $('.shelf__hint').hidden = chosenOut;

@@ -12,7 +12,8 @@
 // it. Cards in a box are shown there, but live in a pocket of a binder (like on journal pages).
 // A gacha machine is a box whose cover says kind: 'gacha' (so an older copy of the app, e.g. a
 // friend's sharing it, simply sees a box and keeps it as one): each card, merch and letter in
-// it is a capsule. Only how it's drawn is different.
+// it is a capsule. Only how it's drawn is different. A CD player is one too (cover kind: 'cd'):
+// each card and piece of merch in it is a track, and its letters are the album's booklet.
 import { getAll, writeMany } from './db.js';
 import { makeId } from './ids.js';
 import { emptySlots } from '../binder/layout.js';
@@ -47,10 +48,17 @@ export function newGacha({ id = makeId('binder'), name = 'My gacha', cover = nul
   return { id, name, shape: 'box', coverColor: cover?.color ?? '#f2a7bf', layout: '2x2', pages: [boxFloor()], createdAt, cover: { ...cover, kind: 'gacha' } };
 }
 
+// A new, empty CD player. Its cover is the outside: { color, art, disc, stickers } (see
+// cd/CdDesign.js).
+export function newCd({ id = makeId('binder'), name = 'My CD', cover = null, createdAt = Date.now() } = {}) {
+  return { id, name, shape: 'box', coverColor: cover?.color ?? '#b9c4e8', layout: '2x2', pages: [boxFloor()], createdAt, cover: { ...cover, kind: 'cd' } };
+}
+
 const boxFloor = () => ({ id: makeId('page'), kind: 'journal', box: true, paper: 'crinkle', items: [] });
 
 export const isBox = (binder) => binder?.shape === 'box'; // (no pockets: a box, or a gacha machine)
 export const isGacha = (binder) => isBox(binder) && binder.cover?.kind === 'gacha';
+export const isCd = (binder) => isBox(binder) && binder.cover?.kind === 'cd';
 export const isBook = (binder) => !isBox(binder);
 
 // The bottom of a box (its first page; made if it's missing)
