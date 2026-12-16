@@ -143,6 +143,16 @@ A milestone is finished only when **all** of these are true:
 7. Not slower: count repaints and raster time when opening a binder or a box, before and after.
 8. ✅ **Check:** phone and computer, light and dark, Reduce Motion; all tests pass.
 
+### M21: Gacha machine
+1. ＋ New → Gacha machine: a third kind of thing on the shelf, kept like a box (no pockets), standing on the rack facing you with its label on the shelf's edge.
+2. Its look, drawn in CSS: a glass dome with a capsule for each card, piece of merch and letter in it, on a colored stand with a name plate, a knob, a coin slot and a chute.
+3. Turn the knob (drag it round or tap it): the capsules jiggle and one rolls out. Each comes out once, in a random order; when all are opened, ↻ Refill.
+4. Tap the capsule: it twists open. A card or merch pops out into the viewer; a letter is a crumpled paper ball you tap to smooth out.
+5. All capsules: everything in the machine (opened ones as what they were); ＋ Fill and ✉ Letter put things in.
+6. ✎ Edit: the machine's color, the capsules' colors, the name plate, stickers.
+7. Works with gifts and sharing (each person's opened capsules stay on their own phone), new cards made in it get a pocket in your first binder, Reduce Motion, iPhone Safari.
+8. ✅ **Check:** tests, screenshots on phone and computer, code review, docs.
+
 ### Later
 DIY card backs · share / export · unboxing mini-game · how all your things are shown in the app (e.g. a "my room" home screen) — to be designed with Diana.
 
