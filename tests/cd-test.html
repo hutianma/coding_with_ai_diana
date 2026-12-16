@@ -2,10 +2,11 @@
   Automated CD player tests (M23): a CD player instead of a binder. Its data (kept like a box),
   the album on the shelf (case, art, disc), making one from the shelf, decorating it (color,
   album art from a card, the disc), filling it, playing (tracks, ⏮ ⏭, the end of the album),
-  the track list, the booklet of letters, gifts, Reduce Motion and deleting it.
+  the track list, sounds (M24: a file or a recording per track, played, sent in gifts, not
+  shared with friends), the booklet of letters, gifts, Reduce Motion and deleting it.
   Run:  python3 -m http.server 8765   (from the project folder)
   Open: http://localhost:8765/tests/cd-test.html  → every line should say PASS.
-  Uses made-up test pictures, never real photos. Runs with ?memory (no saved data touched).
+  Uses made-up test pictures and a made-up beep, never real photos or music. Runs with ?memory (no saved data touched).
 -->
 <!doctype html><meta charset="utf-8">
 <link rel="stylesheet" href="/src/styles/base.css">
@@ -18,7 +19,23 @@
 import { newCd, newBox, newGacha, isBox, isCd, isGacha, isBook, floorOf, tossedIn } from '/src/storage/collection.js';
 import { cdOf, tracksOf, decorateCd, createDisc, CD_COLORS, DISC_PRINTS } from '/src/cd/CdDesign.js';
 import { decorateBox, outsideOf } from '/src/box/BoxDesign.js';
-import { packGift, openGift, renumber } from '/src/gift/giftFile.js';
+import { packGift, openGift, renumber, giftProblem } from '/src/gift/giftFile.js';
+import { soundType, soundOf, readSoundFile, dataUrlToSound } from '/src/cd/sound.js';
+import { mountCd } from '/src/cd/CdPlayer.js';
+import { snapshot } from '/src/together/sync.js';
+
+// A made-up sound: a short beep, as a WAV file
+function beep(seconds = 0.5) {
+  const rate = 8000, n = Math.round(rate * seconds);
+  const bytes = new Uint8Array(44 + n);
+  const v = new DataView(bytes.buffer);
+  const word = (at, w) => [...w].forEach((c, i) => { bytes[at + i] = c.charCodeAt(0); });
+  word(0, 'RIFF'); v.setUint32(4, 36 + n, true); word(8, 'WAVE'); word(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); word(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) bytes[44 + i] = 128 + Math.round(60 * Math.sin(i / 4));
+  return bytes;
+}
 
 const out = document.getElementById('out');
 const results = [];
@@ -104,6 +121,56 @@ try {
     && gift.binder.cover.art instanceof Blob && gift.binder.cover.art.size > 0 && tracksOf(gift.binder).length === 1 && gift.binder.pages.length === 2);
   const bad = renumber({ ...giftCd, cover: { ...giftCd.cover, art: 'not a picture' } }, [{ id: 'c1', front, createdAt: 1 }], []);
   check('album art in a gift that isn\'t a picture is left off', bad.binder.cover.art === null);
+
+  // ---------- Sounds (M24) ----------
+  const head = (...b) => { const a = new Uint8Array(16); a.set(b); return a; };
+  const txt = (w, at = 0) => { const a = new Uint8Array(16); [...w].forEach((c, i) => { a[at + i] = c.charCodeAt(0); }); return a; };
+  check('audio is told apart by its first bytes (WAV, MP3, M4A, AAC, WebM, OGG), anything else isn\'t audio',
+    soundType(beep()) === 'audio/wav' && soundType(txt('ID3')) === 'audio/mpeg' && soundType(head(0xff, 0xfb)) === 'audio/mpeg'
+    && soundType(txt('ftyp', 4)) === 'audio/mp4' && soundType(head(0xff, 0xf1)) === 'audio/aac' && soundType(head(0x1a, 0x45, 0xdf, 0xa3)) === 'audio/webm'
+    && soundType(txt('OggS')) === 'audio/ogg' && soundType(txt('<html>')) === null && soundType(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0, 0, 0, 0, 0])) === null);
+  const chosen = await readSoundFile(new File([beep()], 'My song.wav', { type: 'audio/wav' }));
+  check('choosing an audio file: kept as audio, named after the file', chosen.audio.type === 'audio/wav' && chosen.name === 'My song' && chosen.recorded === false);
+  let refused = '';
+  try { await readSoundFile(new File(['<html>alert(1)'] , 'song.mp3', { type: 'audio/mpeg' })); } catch (err) { refused = err.message; }
+  check('a file that only says it\'s audio is refused, saying why', /isn't a kind of audio/.test(refused), refused);
+  check('a track\'s sound: only real audio counts', !!soundOf({ sound: chosen }) && !soundOf({ sound: { audio: new Blob(['x'], { type: 'text/html' }) } }) && !soundOf({}));
+
+  const soundCd = newCd({ name: 'Sounds' });
+  floorOf(soundCd).items.push({ ...tossedIn({ kind: 'card', cardId: 'c1' }), sound: chosen }, tossedIn({ kind: 'card', cardId: 'c2' }));
+  const soundCards = { c1: { id: 'c1', front, createdAt: 1 }, c2: { id: 'c2', front: await testPicture(90), createdAt: 2 } };
+  check('a CD with a sound can be sent as a gift', giftProblem(soundCd, soundCards, {}) === '', giftProblem(soundCd, soundCards, {}));
+  const soundFile = await packGift({ binder: soundCd, cards: soundCards });
+  const soundJson = JSON.parse(await soundFile.text());
+  const soundGift = await openGift(soundFile);
+  const gotSound = soundOf(tracksOf(soundGift.binder)[0].item);
+  check('…the sound goes in the gift (its own list) and comes out as the same audio', soundJson.sounds?.length === 1 && soundJson.images.length === 2
+    && gotSound?.audio.type === 'audio/wav' && gotSound.audio.size === chosen.audio.size && gotSound.name === 'My song' && !soundOf(tracksOf(soundGift.binder)[1].item));
+  soundJson.sounds[0] = 'data:audio/mpeg;base64,' + btoa('<html>not audio</html>');
+  let brokenGift = '';
+  try { await openGift(new File([JSON.stringify(soundJson)], 'g.json')); } catch (err) { brokenGift = err.name; }
+  check('a gift whose "sound" isn\'t really audio isn\'t opened', brokenGift === 'GiftError' && dataUrlToSound(soundJson.sounds[0]) === null);
+  const misplaced = JSON.parse(await soundFile.text());
+  misplaced.cards[0].front = { $sound: 0 };
+  let misplacedErr = '';
+  try { await openGift(new File([JSON.stringify(misplaced)], 'g.json')); } catch (err) { misplacedErr = err.name; }
+  check('a gift can\'t put a sound where a picture goes (only on a track)', misplacedErr === 'GiftError');
+  const shared = await snapshot(soundCd, soundCards, {}, 'folder');
+  check('shared with friends (Together): the sound stays on this phone', !JSON.stringify(shared.doc).includes('sound') && [...shared.photos.values()].every((b) => !b.type.startsWith('audio/')));
+
+  // Playing: a track with a sound plays it, then goes on to the next
+  const stageEl = document.createElement('div');
+  document.body.append(stageEl);
+  const cdView = mountCd(stageEl, { ...soundCd, cards: soundCards, merch: {} }, { fadeIn: false });
+  cdView.audio.play = () => Promise.resolve(); // (no speakers needed)
+  cdView.play();
+  check('▶ on a track with a sound: its sound goes in the player; ♪ on the screen', /^blob:/.test(cdView.audio.src) && cdView.playing
+    && stageEl.querySelector('.cd-player__name').textContent.startsWith('♪ '));
+  cdView.audio.dispatchEvent(new Event('ended'));
+  check('when the sound ends, the next track (no sound: its picture, for a few seconds)', cdView.track === 1 && cdView.playing && !stageEl.querySelector('.cd-player__name').textContent.startsWith('♪'));
+  cdView.pause();
+  cdView.destroy();
+  stageEl.remove();
 
   // ---------- In the app ----------
   await new Promise((r) => { f.onload = r; f.src = '/index.html?memory&binder'; });
@@ -200,6 +267,48 @@ try {
   await save('.box-editor');
   check('drawn again while playing (after saving its look): still playing, the same track', $('.cd-player').classList.contains('is-playing') && screen().startsWith('02/02'), screen());
   $('.cd-player__play').click();
+
+  // A sound for a track (M24): ＋♪ in the track list, choose a file
+  $('.cd-actions__tracks').click();
+  await until(() => dialog('.cd-tracks'));
+  const addSound = dialog('.cd-tracks').querySelector('.cd-track__sound');
+  check('☰ Tracks: each track can get a sound (＋♪)', dialog('.cd-tracks').querySelectorAll('.cd-track__sound').length === 2 && addSound.textContent === '＋♪'
+    && /Add a sound/.test(addSound.getAttribute('aria-label')));
+  addSound.click();
+  await until(() => dialog('.sound-editor'));
+  let se = dialog('.sound-editor');
+  check('the sound window: none yet; choose a file or record; it says sounds stay on your phone (and go in gifts)', /No sound yet/.test(se.querySelector('.sound-editor__now').textContent)
+    && se.querySelector('.sound-editor__audio').hidden && se.querySelector('.sound-editor__remove').hidden && !!se.querySelector('.sound-editor__choose input[type="file"]')
+    && /stay on your phone/.test(se.querySelector('.sound-editor__note').textContent) && /gift/.test(se.querySelector('.sound-editor__note').textContent));
+  const pick = async (file) => {
+    const dt = new win.DataTransfer();
+    dt.items.add(file);
+    const input = se.querySelector('.sound-editor__choose input');
+    input.files = dt.files;
+    input.dispatchEvent(new win.Event('change'));
+    await wait(300);
+  };
+  await pick(new win.File(['not audio at all'], 'notes.mp3', { type: 'audio/mpeg' }));
+  check('a file that isn\'t audio: it says so', /isn't a kind of audio/.test(se.querySelector('.sound-editor__error').textContent));
+  await pick(new win.File([beep(1)], 'Beep.wav', { type: 'audio/wav' }));
+  check('an audio file: its name, and it can be listened to', se.querySelector('.sound-editor__now').textContent === '♪ Beep' && !se.querySelector('.sound-editor__audio').hidden
+    && /^blob:/.test(se.querySelector('.sound-editor__audio').src) && !se.querySelector('.sound-editor__remove').hidden && !se.querySelector('.sound-editor__error').textContent);
+  se.querySelector('.sound-editor__save').click();
+  await until(() => !dialog('.sound-editor'));
+  await wait(400);
+  if (!screen().startsWith('01/')) $('.cd-player__next').click(); // (to the first track)
+  check('saved: the track has it (♪ on the screen)', screen().startsWith('01/02 ♪ '), screen());
+  $('.cd-actions__tracks').click();
+  await until(() => dialog('.cd-tracks'));
+  check('…and in the track list', dialog('.cd-tracks').querySelector('.cd-track__sound').classList.contains('has-sound') && /Beep/.test(dialog('.cd-tracks').querySelector('.cd-track__sound').getAttribute('aria-label')));
+  dialog('.cd-tracks').querySelector('.cd-track__sound').click();
+  await until(() => dialog('.sound-editor'));
+  se = dialog('.sound-editor');
+  se.querySelector('.sound-editor__remove').click();
+  se.querySelector('.sound-editor__cancel').click();
+  await wait(300);
+  if (!screen().startsWith('01/')) $('.cd-player__next').click();
+  check('Remove, then Cancel: still has it', screen().startsWith('01/02 ♪ '), screen());
 
   // Letters: the booklet
   check('📖 Booklet counts the letters', $('.cd-actions__booklet').textContent === '📖 Booklet (0)');

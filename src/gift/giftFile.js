@@ -6,6 +6,7 @@
 // the binder (cover and pages), every card it shows (in pockets, on journal pages, in the cover
 // window, in sleeves) and every badge, polaroid and sleeve on its journal pages. Pictures are
 // stored as data URLs in an `images` list; the records point at them with { $image: n }.
+// A CD's sounds (cd/sound.js) likewise, in a `sounds` list, pointed at with { $sound: n }.
 // A card's bigger original photo (kept for re-cropping) stays at home: the gift is much smaller,
 // and your friend re-crops from the card itself.
 //
@@ -20,6 +21,7 @@ import { TEXT_MAX as JOURNAL_TEXT_MAX } from '../journal/JournalPage.js';
 import { BACK_TEXT_MAX } from '../cards/CardBack.js';
 import { LINE_MAX } from '../binder/CoverDesign.js';
 import { anyColor } from '../decor/colorWheel.js';
+import { isSoundBlob, dataUrlToSound } from '../cd/sound.js';
 
 const BINDER_NAME_MAX = 40; // as in the cover editor
 
@@ -99,11 +101,13 @@ export function giftProblem(binder, cards, merch) {
   const { cards: cardList, merch: merchList } = giftContents(binder, cards, merch);
   const blobs = [];
   findBlobs([binder, cardList.map(withoutSource), merchList], blobs);
-  const pictures = new Set(blobs);
+  const pictures = new Set(blobs.filter((b) => !isSoundBlob(b)));
+  const sounds = new Set(blobs.filter(isSoundBlob));
+  if (sounds.size > MAX_SOUNDS) return `This has too many sounds for one gift (${sounds.size}; the most is ${MAX_SOUNDS}).`;
   if (pictures.size > MAX_IMAGES) return `This binder has too many pictures for one gift (${pictures.size}; the most is ${MAX_IMAGES}).`;
   if ([...pictures].some((b) => !SIGNATURES[b.type])) return 'A picture in this binder is in a kind of file a gift can\'t carry.';
   const { gift: _, shared: __, ...plainBinder } = binder;
-  const swapped = swapPictures([plainBinder, cardList.map(withoutSource), merchList], []);
+  const swapped = swapPictures([plainBinder, cardList.map(withoutSource), merchList], [], []);
   if (!isSafe(swapped, 0)) return 'Something in this binder can\'t be put in a gift.';
   return '';
 }
@@ -124,7 +128,8 @@ export function findBlobs(value, list) {
 export async function packGift({ binder, cards = {}, merch = {}, note = {}, wrap = defaultWrap() }) {
   const contents = giftContents(binder, cards, merch);
   const blobs = [];
-  const swap = (value) => swapPictures(value, blobs);
+  const sounds = [];
+  const swap = (value) => swapPictures(value, blobs, sounds);
   const { gift: _, shared: __, ...plainBinder } = binder; // a gift you got (or a shared binder) goes as new
   const header = {
     app: GIFT_APP,
@@ -147,20 +152,32 @@ export async function packGift({ binder, cards = {}, merch = {}, note = {}, wrap
   for (let i = 0; i < blobs.length; i++) {
     parts.push(i ? ',"' : '"', await blobToDataUrl(blobs[i]), '"');
   }
-  parts.push(']}');
+  parts.push(']');
+  if (sounds.length) {
+    parts.push(',"sounds":[');
+    for (let i = 0; i < sounds.length; i++) parts.push(i ? ',"' : '"', await blobToDataUrl(sounds[i]), '"');
+    parts.push(']');
+  }
+  parts.push('}');
   const name = `Pocket Fandom gift - ${fileSafe(binder.name) || 'binder'}.json`;
   return new File(parts, name, { type: 'application/json' });
 }
 
-// A copy with every picture replaced by { $image: n } (its place in `blobs`, added once)
-function swapPictures(value, blobs) {
+// A copy with every picture replaced by { $image: n } (its place in `blobs`, added once), and
+// every sound by { $sound: n } (in `sounds`)
+function swapPictures(value, blobs, sounds) {
+  if (isSoundBlob(value)) {
+    let n = sounds.indexOf(value);
+    if (n === -1) n = sounds.push(value) - 1;
+    return { $sound: n };
+  }
   if (value instanceof Blob) {
     let n = blobs.indexOf(value);
     if (n === -1) n = blobs.push(value) - 1;
     return { $image: n };
   }
-  if (Array.isArray(value)) return value.map((v) => swapPictures(v, blobs));
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, swapPictures(v, blobs)]));
+  if (Array.isArray(value)) return value.map((v) => swapPictures(v, blobs, sounds));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, swapPictures(v, blobs, sounds)]));
   return value;
 }
 
@@ -198,6 +215,7 @@ const UNSAFE = /[<>"'`\\;{}]|url\s*\(|javascript:|expression\s*\(|@import/i;
 const TOKEN_MAX = 200;
 const MAX_DEPTH = 12;
 const MAX_IMAGES = 3000;
+const MAX_SOUNDS = 500;
 
 // Read a gift file. Returns { note, wrap, binder, cards: { id: card }, merch: { id: thing } },
 // with new ids throughout (ready to save), or throws a GiftError saying what's wrong.
@@ -224,6 +242,15 @@ export async function openGift(file) {
     blobs.push(blob);
     images[i] = null;
   }
+  const soundList = data.sounds ?? [];
+  if (!Array.isArray(soundList) || soundList.length > MAX_SOUNDS) throw new GiftError(BROKEN);
+  const sounds = [];
+  for (let i = 0; i < soundList.length; i++) {
+    const sound = dataUrlToSound(soundList[i]);
+    if (!sound) throw new GiftError(BROKEN);
+    sounds.push(sound);
+    soundList[i] = null;
+  }
 
   const { binder, cards, merch } = data;
   if (!isPlainObject(binder) || !Array.isArray(cards) || !Array.isArray(merch)) throw new GiftError(BROKEN);
@@ -231,15 +258,21 @@ export async function openGift(file) {
 
   // Pictures back in their places (and only where the file pointed at a real one)
   let badPicture = false;
-  const unswap = (value) => {
-    if (Array.isArray(value)) return value.map(unswap);
+  // (a sound only where a sound goes, item.sound.audio: never as a picture)
+  const unswap = (value, key = '') => {
+    if (Array.isArray(value)) return value.map((v) => unswap(v));
     if (isPlainObject(value)) {
       if ('$image' in value) {
         const blob = blobs[value.$image];
         if (!Number.isInteger(value.$image) || !blob) badPicture = true;
         return blob ?? null;
       }
-      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, unswap(v)]));
+      if ('$sound' in value) {
+        const sound = sounds[value.$sound];
+        if (!Number.isInteger(value.$sound) || !sound || key !== 'audio') badPicture = true;
+        return sound ?? null;
+      }
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, unswap(v, k)]));
     }
     return value;
   };

@@ -120,7 +120,8 @@ export async function snapshot(binder, cards, merch, folder) {
     if (Array.isArray(value)) return Promise.all(value.map(swap));
     if (value && typeof value === 'object') {
       const out = {};
-      for (const [k, v] of Object.entries(value)) if (v !== undefined) out[k] = await swap(v);
+      // (a CD track's sound stays on each phone: it isn't shared, cd/sound.js)
+      for (const [k, v] of Object.entries(value)) if (v !== undefined && k !== 'sound') out[k] = await swap(v);
       return out;
     }
     return value;
@@ -302,6 +303,12 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
     for (const key of DOC_FIELDS) {
       if (tidy.binder[key] !== undefined) next[key] = tidy.binder[key];
       else delete next[key];
+    }
+    // (a CD track's sound isn't shared: this phone keeps its own, on the same thing)
+    const sounds = new Map(binder.pages.flatMap((page) => (isJournal(page) ? page.items.filter((i) => i.id && i.sound).map((i) => [i.id, i.sound]) : [])));
+    if (sounds.size && Array.isArray(next.pages)) {
+      next.pages = next.pages.map((page) => (isJournal(page) && Array.isArray(page.items)
+        ? { ...page, items: page.items.map((i) => (sounds.has(i.id) ? { ...i, sound: sounds.get(i.id) } : i)) } : page));
     }
     const designChanged = (await snapshot(next, {}, {}, folder)).docKey !== local.docKey;
     // You changed something while this was going on: start again (so it isn't lost)

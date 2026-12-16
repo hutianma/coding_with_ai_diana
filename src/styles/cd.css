@@ -489,6 +489,76 @@
   text-align: center;
 }
 
+/* A track with its sound button beside it (CdPlayer.js) */
+.cd-tracks__list > li:has(.cd-track__sound) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.cd-track__sound {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1.5px dashed color-mix(in srgb, var(--ink) 35%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.cd-track__sound.has-sound {
+  border-style: solid;
+  border-color: transparent;
+  background: var(--chip-bg);
+}
+
+/* ---------- A track's sound (SoundEditor.js) ---------- */
+
+.sound-editor__body {
+  display: grid;
+  gap: 12px;
+  padding: 4px 16px 12px;
+}
+
+.sound-editor__now {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.sound-editor__audio { width: 100%; }
+.sound-editor__audio[hidden] { display: none; }
+
+.sound-editor__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sound-editor__buttons [hidden] { display: none; }
+.sound-editor__choose { cursor: pointer; }
+.sound-editor__record.is-recording {
+  background: #e05a6d;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.sound-editor__error {
+  margin: 0;
+  color: #c2334a;
+}
+
+.sound-editor__error:empty { display: none; }
+
+.sound-editor__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 /* ---------- The booklet (booklet.js): a little square book of letters ---------- */
 
 .cd-booklet {
