@@ -17,6 +17,7 @@ import { patternBackground, PATTERNS } from '../decor/patterns.js';
 import { COVER_COLORS, isDark } from '../binder/CoverDesign.js';
 import { charmSvg, CHARMS, sleeveRatio, sleeveWidthPerCard } from './CardSleeve.js';
 import { polaroidRatio } from './Polaroid.js';
+import { anyColor } from '../decor/colorWheel.js';
 
 export const BAG_STYLES = [
   { value: 'tote', name: 'Tote' },
@@ -137,8 +138,8 @@ export function itaBagOf(item) {
     name: String(item.name ?? '').slice(0, NAME_MAX),
     style: pick(BAG_STYLES, item.style),
     material: pick(MATERIALS, item.material),
-    color: /^#[0-9a-f]{6}$/i.test(item.color ?? '') ? item.color : BAG_COLORS[0].value,
-    insert: { color: pick(INSERT_COLORS, insert.color), pattern: pick(INSERT_PATTERNS, insert.pattern) },
+    color: anyColor(item.color, BAG_COLORS[0].value),
+    insert: { color: anyColor(insert.color, INSERT_COLORS[0].value), pattern: pick(INSERT_PATTERNS, insert.pattern) },
     items: item.items ?? [],
     charms: (item.charms ?? []).filter((c) => BAG_CHARMS.some((x) => x.value === c)).slice(0, MAX_CHARMS),
     stickers: item.stickers ?? [],
