@@ -13,7 +13,7 @@
 <script type="module">
 import { createShaker, FILLS } from '/src/merch/shaker.js';
 import { polaroidSizes, LAYOUTS } from '/src/merch/Polaroid.js';
-import { screenGravity, screenAcceleration, deviceGravity, tiltBetween, recenter } from '/src/merch/motion.js';
+import { screenGravity, screenAcceleration, deviceGravity, tiltBetween, recenter, orientationMatrix, turnBetween } from '/src/merch/motion.js';
 
 const out = document.getElementById('out');
 const results = [];
@@ -175,6 +175,30 @@ try {
   let rest = flat;
   for (let i = 0; i < 300; i++) rest = recenter(rest, rightDown, 0.02);
   check('holding still at a new angle, the shine comes back to the middle', Math.abs(tiltBetween(rest, rightDown).x) < 0.01);
+
+  // ---------- Card tilt from the orientation sensor (turns between readings) ----------
+  const M = orientationMatrix;
+  const mul = (a, b) => a.map((row, i) => row.map((_, j) => a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j]));
+  const small = (t) => Math.abs(t.x) < 0.5 && Math.abs(t.y) < 0.5;
+  let turn = turnBetween(M(0, 0, 0), M(0, 0, 10), 0);
+  check('flat, right side tipped away 10° → a turn of +10° sideways (and nothing up or down)', Math.abs(turn.y - 10) < 0.5 && Math.abs(turn.x) < 0.5, JSON.stringify(turn));
+  turn = turnBetween(M(0, 0, 0), M(0, -10, 0), 0);
+  check('flat, top tipped away 10° → -10° up-down', Math.abs(turn.x + 10) < 0.5 && Math.abs(turn.y) < 0.5, JSON.stringify(turn));
+  turn = turnBetween(M(0, 90, 0), M(0, 90, 10), 0);
+  check('upright: right side turned away → the same sideways turn', Math.abs(turn.y - 10) < 0.5 && Math.abs(turn.x) < 0.5, JSON.stringify(turn));
+  turn = turnBetween(M(0, 90, 0), mul(M(0, 90, 0), M(15, 0, 0)), 0);
+  check('upright: turning it like a steering wheel doesn\'t move the card sideways (this used to go the wrong way)', small(turn), JSON.stringify(turn));
+  turn = turnBetween(M(30, 50, 0), M(80, 50, 0), 0);
+  check('turning round on the spot doesn\'t tip it up or down', Math.abs(turn.x) < 0.5, JSON.stringify(turn));
+  turn = turnBetween(M(0, 89, 0), M(180, 91, 180), 0);
+  check('near upright the tilt angles jump (89° → 91° flips the others), but the turn stays tiny', small(turn), JSON.stringify(turn));
+  turn = turnBetween(M(0, 0, 0), M(0, 0, 10), 90);
+  turn = turnBetween(M(0, 0, 0), M(0, 10, 0), 90);
+  check('sideways screen (phone turned left, its top on the left): the top coming towards you is the screen\'s left side coming, so its right side goes away', Math.abs(turn.y - 10) < 0.5 && Math.abs(turn.x) < 0.5, JSON.stringify(turn));
+  turn = turnBetween(M(0, 0, 0), M(0, 0, 10), 90);
+  check('…and the phone\'s right side going away is the screen\'s top going away', Math.abs(turn.x + 10) < 0.5 && Math.abs(turn.y) < 0.5, JSON.stringify(turn));
+  turn = turnBetween(M(0, 0, 0), M(0, 0, 10), 90);
+  check('a sideways screen: turns are measured along the screen as you see it', Math.abs(Math.abs(turn.x) - 10) < 0.5 && Math.abs(turn.y) < 0.5, JSON.stringify(turn));
 
   // Gravity pointing up (phone upside down): pieces collect at the top
   pushed.setGravity(0, -1);

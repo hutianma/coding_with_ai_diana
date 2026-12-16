@@ -90,6 +90,54 @@ try {
   check('phone turned → the shine moves; held still → it settles back to the middle',
     mxTurned > mxFlat + 10 && Math.abs(mxRested - 50) < 8, `${mxFlat} → ${mxTurned} → ${mxRested}`);
 
+  // The orientation sensor (smooth, with the gyroscope): the card goes along with each turn
+  // (the card drifts back by time: here time is the real clock, as on a phone)
+  const realStart = Date.now();
+  win.performance.now = () => Date.now() - realStart;
+  const orient = (alpha, beta, gamma) => win.dispatchEvent(new win.DeviceOrientationEvent('deviceorientation', { alpha, beta, gamma }));
+  const mxNow = () => parseFloat(viewerCard().style.getPropertyValue('--mx'));
+  const myNow = () => parseFloat(viewerCard().style.getPropertyValue('--my'));
+  for (let i = 0; i < 5; i++) { orient(0, 80, 0); await wait(16); } // held up, nearly upright
+  await wait(300);
+  for (let g = 1; g <= 8; g++) { orient(0, 80, g); await wait(16); } // right side turned away, 8°
+  await wait(50);
+  const mxSoon = mxNow();
+  await wait(250);
+  const mxRight = mxNow();
+  check('phone turned (right side away) → the card and shine go that way, and clearly', mxRight > 70, String(mxRight));
+  check('…straight away (it keeps up with the phone)', mxSoon > 70, String(mxSoon));
+  for (let i = 0; i < 250; i++) { orient(0, 80, 8); await wait(16); } // …held there for 4 s
+  await wait(1500);
+  for (let g = 7; g >= 0; g--) { orient(0, 80, g); await wait(16); } // left side turned away, 8°
+  await wait(300);
+  check('phone turned the other way (left side away) → the other way, just as much', mxNow() < 30 && Math.abs(50 - mxNow() - (mxRight - 50)) < 8, `${mxNow()} (right: ${mxRight})`);
+  for (let i = 0; i < 250; i++) { orient(0, 80, 0); await wait(16); } // …held there for 4 s
+  await wait(1500);
+  for (let i = 1; i <= 90; i++) { orient(0, 80, i * 0.1); await wait(16); } // turned slowly, 9° in 1.5 s
+  check('turned slowly → it doesn\'t drift back while you\'re still turning', mxNow() > 75, String(mxNow()));
+  orient(0, 80, 8);
+  for (let i = 0; i < 250; i++) { orient(0, 80, 8); await wait(16); } // …held there for 4 s
+  await wait(1500);
+  check('held still → it settles back to straight', Math.abs(mxNow() - 50) < 6, String(mxNow()));
+  for (let b = 79; b >= 72; b--) { orient(0, b, 8); await wait(16); } // top tipped away
+  await wait(300);
+  check('top tipped away → up (and not sideways)', myNow() < 30 && Math.abs(mxNow() - 50) < 10, `${mxNow()} / ${myNow()}`);
+  await wait(5000); // …and no more readings come (some phones only send them on a change)
+  check('even when the readings stop, it settles back to straight', Math.abs(mxNow() - 50) < 6 && Math.abs(myNow() - 50) < 6, `${mxNow()} / ${myNow()}`);
+  for (let i = 0; i < 5; i++) { orient(0, 80, 0); await wait(16); }
+  for (let g = 2; g <= 40; g += 2) { orient(0, 80, g); await wait(16); } // turned far right (40°)
+  await wait(100);
+  const mxFar = mxNow();
+  for (let g = 38; g >= 30; g -= 2) { orient(0, 80, g); await wait(16); } // …and back a little
+  await wait(100);
+  check('turned far, then back a little → it comes back straight away (no turn to "pay back" first)', mxFar > 90 && mxNow() < mxFar - 15, `${mxFar} → ${mxNow()}`);
+  const stageEl = doc.querySelector('.viewer__stage');
+  const mxBeforeTap = mxNow();
+  stageEl.dispatchEvent(new win.PointerEvent('pointerleave', { pointerType: 'touch' }));
+  await wait(50);
+  check('a finger lifting off doesn\'t snap the phone\'s tilt back to straight', Math.abs(mxNow() - mxBeforeTap) < 8, `${mxBeforeTap} → ${mxNow()}`);
+  await wait(5000);
+
   // Tilt with the mouse (computers)
   doc.querySelector('.viewer__stage').dispatchEvent(new win.PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: r.right - 5, clientY: r.top + 5 }));
   await wait(1500);

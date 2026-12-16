@@ -94,3 +94,38 @@ export function recenter(base, now, rate) {
   const len = Math.hypot(x, y, z) || 1;
   return { x: x / len, y: y / len, z: z / len };
 }
+
+// ---------- Turning, from the orientation sensor (smooth: it uses the gyroscope too) ----------
+// The tilt angles (alpha, beta, gamma) jump when the phone is upright, but the rotation
+// they describe doesn't: so we turn them into a rotation matrix and compare one reading
+// with the next. That gives how the phone turned, around its own axes, in any position.
+
+// deviceorientation angles (degrees) → the phone's rotation matrix (Z, then X', then Y'')
+export function orientationMatrix(alpha, beta, gamma) {
+  const r = Math.PI / 180;
+  const [ca, sa] = [Math.cos(alpha * r), Math.sin(alpha * r)];
+  const [cb, sb] = [Math.cos(beta * r), Math.sin(beta * r)];
+  const [cg, sg] = [Math.cos(gamma * r), Math.sin(gamma * r)];
+  return [
+    [ca * cg - sa * sb * sg, -sa * cb, ca * sg + sa * sb * cg],
+    [sa * cg + ca * sb * sg, ca * cb, sa * sg - ca * sb * cg],
+    [-cb * sg, sb, cb * cg],
+  ];
+}
+
+// The small turn from one orientation (matrix) to the next, in degrees, around the
+// screen's axes (allowing for the screen being rotated):
+//   x > 0: the top has come towards you; y > 0: the right side has gone away from you.
+// Turning it flat on the screen (like a steering wheel) isn't counted.
+export function turnBetween(prev, now, angle = screenAngle()) {
+  // D = prevᵀ · now: the turn, in the phone's own axes
+  const d = (i, j) => prev[0][i] * now[0][j] + prev[1][i] * now[1][j] + prev[2][i] * now[2][j];
+  let x = (d(2, 1) - d(1, 2)) / 2;
+  let y = (d(0, 2) - d(2, 0)) / 2;
+  // The screen turned with the phone (angle: counter-clockwise; at 90° the phone's top is on
+  // the left, so the screen's right is the phone's bottom and its top the phone's right)
+  const a = (angle * Math.PI) / 180;
+  [x, y] = [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+  const deg = 180 / Math.PI;
+  return { x: Math.asin(Math.max(-1, Math.min(1, x))) * deg, y: Math.asin(Math.max(-1, Math.min(1, y))) * deg };
+}
