@@ -100,9 +100,22 @@ try {
   for (let i = 0; i < 5; i++) { orient(0, 80, 0); await wait(16); } // held up, nearly upright
   await wait(300);
   for (let g = 1; g <= 8; g++) { orient(0, 80, g); await wait(16); } // right side turned away, 8°
-  await wait(300);
+  await wait(50);
+  const mxSoon = mxNow();
+  await wait(250);
   const mxRight = mxNow();
   check('phone turned (right side away) → the card and shine go that way, and clearly', mxRight > 70, String(mxRight));
+  check('…straight away (it keeps up with the phone)', mxSoon > 70, String(mxSoon));
+  for (let i = 0; i < 250; i++) { orient(0, 80, 8); await wait(16); } // …held there for 4 s
+  await wait(1500);
+  for (let g = 7; g >= 0; g--) { orient(0, 80, g); await wait(16); } // left side turned away, 8°
+  await wait(300);
+  check('phone turned the other way (left side away) → the other way, just as much', mxNow() < 30 && Math.abs(50 - mxNow() - (mxRight - 50)) < 8, `${mxNow()} (right: ${mxRight})`);
+  for (let i = 0; i < 250; i++) { orient(0, 80, 0); await wait(16); } // …held there for 4 s
+  await wait(1500);
+  for (let i = 1; i <= 90; i++) { orient(0, 80, i * 0.1); await wait(16); } // turned slowly, 9° in 1.5 s
+  check('turned slowly → it doesn\'t drift back while you\'re still turning', mxNow() > 75, String(mxNow()));
+  orient(0, 80, 8);
   for (let i = 0; i < 250; i++) { orient(0, 80, 8); await wait(16); } // …held there for 4 s
   await wait(1500);
   check('held still → it settles back to straight', Math.abs(mxNow() - 50) < 6, String(mxNow()));

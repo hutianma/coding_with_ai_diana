@@ -197,15 +197,17 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
   });
 
   // The card goes along with how the phone turns (a little more, so you see it), and the
-  // shine with it. It drifts back to straight when you keep still — lying flat, upright,
-  // or in between — so it only moves while you're turning the phone.
+  // shine with it, straight away. It drifts back to straight once you keep still — lying
+  // flat, upright, or in between — so it only moves while you're turning the phone.
   // From the orientation sensor (smooth): each reading is compared with the one before, as
   // a turn around the screen's axes. (Only if there's none: from the motion sensor.)
-  const SETTLE_SECONDS = 1.6; // how slowly it drifts back to straight
+  const SETTLE_SECONDS = 1.2; // how slowly it drifts back to straight, once the phone is still
+  const STILL_MS = 200; // the phone counts as still after this long without turning
   const TURN_GAIN = 1.3; // how much the card turns for each degree the phone turns
   let lastTurn = null; // the last orientation reading: { m: its matrix, alpha }
   let turned = { x: 0, y: 0 }; // how far the phone has turned lately (degrees, fading)
   let orientationAt = -Infinity; // when the last orientation reading came (performance.now)
+  let turningAt = -Infinity; // when the phone last really turned (more than sensor jitter)
   // (the motion sensor steers it only while the orientation sensor isn't sending readings)
   const orientationLive = () => performance.now() - orientationAt < 500;
   const tiltTarget = () => ({ x: clamp((turned.y * TURN_GAIN) / MAX_TILT), y: clamp((turned.x * TURN_GAIN) / MAX_TILT) });
@@ -239,6 +241,7 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
       if (Math.abs(d.x) < 25 && Math.abs(d.y) < 25) {
         turned.x += d.x;
         turned.y += d.y;
+        if (Math.abs(d.x) + Math.abs(d.y) > 0.06) turningAt = performance.now();
       }
     }
     lastTurn = { m, alpha };
@@ -335,9 +338,10 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
   let lastStep = null;
   function step() {
     frame = 0;
-    // The phone's turn fades away by time: the card drifts back to straight when you keep still
+    // The phone's turn fades away by time once you keep still: the card drifts back to straight
+    // (while you're turning, it doesn't: it keeps up with the phone)
     const now = performance.now();
-    if (!usingMouse && (turned.x || turned.y)) {
+    if (!usingMouse && (turned.x || turned.y) && now - turningAt > STILL_MS) {
       const keep = Math.exp(-Math.min(Math.max(now - (lastStep ?? now), 0), 200) / 1000 / SETTLE_SECONDS);
       turned.x *= keep;
       turned.y *= keep;
@@ -346,7 +350,7 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
     }
     lastStep = now;
     // (phone sensor readings are already smooth: follow them closely; a mouse more softly)
-    const ease = usingMouse ? 0.15 : 0.3;
+    const ease = usingMouse ? 0.15 : 0.55;
     tilt.x += (target.x - tilt.x) * ease;
     tilt.y += (target.y - tilt.y) * ease;
     if (usingMouse) onGravity?.(tilt.x * 0.8, 1); // a computer: down is down, nudged by the mouse
