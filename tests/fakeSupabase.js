@@ -7,15 +7,19 @@
 //   server.install(iframeWindow);   // that window's fetch (and WebSocket, for live changes) now
 //                                   // talk to it (one sign-in per window)
 //   server.realtimeDown = true; server.dropSockets();   // the live connection stops working
+//   server.news, server.pushAddresses, server.pushCalls   // M25: news, phones' push addresses,
+//                                                         // calls to the together-push function
 export const URL_BASE = 'https://pretend.supabase.co';
 
 export function createServer() {
   const users = new Map(); // token → user id
   let n = 0;
   const db = { binders: new Map(), members: [], items: new Map(), invites: new Map() }; // items: binderId → Map(id → row)
+  let newsId = 0;
   const photos = new Map(); // path → { bytes, type }
   const server = {
     db, photos, log: [], realCalls: [], offline: false, sockets: new Set(), realtimeDown: false,
+    news: [], pushAddresses: [], pushCalls: [], newsGapMs: 0, pushKey: 'B' + 'A'.repeat(86), // (M25)
     beforePatch: null, // (binder) => {}: runs once before the next design save (to make a race)
     onPhotoGet: null, // (path) => status or undefined: runs before each photo download
     dropSockets() {
@@ -123,6 +127,7 @@ export function createServer() {
       users.set(token, id);
       return ok({ access_token: token, refresh_token: `refresh-${token}`, expires_in: 3600, user: { id } });
     }
+    if (path === '/functions/v1/together-push' && method === 'GET') return ok(server.pushKey ? { publicKey: server.pushKey } : { error: 'not set up' }, server.pushKey ? 200 : 503);
     const uid = users.get(String(headers.Authorization ?? '').replace('Bearer ', ''));
     if (!uid) return fail(401, 'JWT expired');
 
@@ -205,6 +210,54 @@ export function createServer() {
         return { status: 204 };
       }
     }
+    // ---------- News and notifications (M25, supabase/together-notify.sql) ----------
+    if (path === '/rest/v1/together_news') {
+      if (method === 'POST') {
+        const row = json();
+        if (!isMember(uid, row.binder_id)) return fail(403, 'new row violates row-level security policy');
+        if (row.message != null && ([...row.message].length < 1 || [...row.message].length > 100)) return fail(400, 'check constraint');
+        if (server.news.some((n) => n.binder_id === row.binder_id && n.from_user === uid && Date.now() - n.at < server.newsGapMs)) return fail(400, 'Wait a moment before telling your friends again.');
+        const news = { id: ++newsId, binder_id: row.binder_id, from_user: uid, message: row.message ?? null, counts: clone(row.counts ?? {}), at: Date.now() };
+        server.news.push(news);
+        notify(row.binder_id, 'together_news', { id: news.id, binder_id: row.binder_id });
+        return ok([{ id: news.id }], 201);
+      }
+      const b = val(q.binder_id);
+      if (!isMember(uid, b)) return ok([]);
+      let rows = server.news.filter((n) => n.binder_id === b);
+      if (q.id) rows = rows.filter((n) => n.id > Number(q.id.replace('gt.', '')));
+      rows.sort((x, y) => (q.order === 'id.desc' ? y.id - x.id : x.id - y.id));
+      if (q.limit) rows = rows.slice(0, Number(q.limit));
+      return ok(rows.map(({ id, from_user, message, counts }) => ({ id, from_user, message, counts })));
+    }
+    if (path === '/rest/v1/together_push') {
+      if (method === 'POST') {
+        const row = json();
+        const old = server.pushAddresses.find((r) => r.endpoint === row.endpoint);
+        if (old && old.user_id !== uid) return fail(403, 'new row violates row-level security policy');
+        if (old) Object.assign(old, row);
+        else server.pushAddresses.push({ ...row, user_id: uid });
+        return { status: 201 };
+      }
+      if (method === 'DELETE') {
+        server.pushAddresses = server.pushAddresses.filter((r) => !(r.endpoint === val(q.endpoint) && r.user_id === uid));
+        return { status: 204 };
+      }
+    }
+    if (path === '/functions/v1/together-push') {
+      server.pushCalls.push({ uid, body: options.body ? json() : null });
+      return ok({ sent: 1 });
+    }
+    if (path === '/rest/v1/together_members' && q.select === 'muted') {
+      const me = db.members.find((m) => m.binder_id === val(q.binder_id) && m.user_id === uid && val(q.user_id) === uid);
+      return ok(me ? [{ muted: me.muted === true }] : []);
+    }
+    if (path === '/rest/v1/together_members' && method === 'PATCH' && 'muted' in json()) {
+      const me = db.members.find((m) => m.binder_id === val(q.binder_id) && m.user_id === uid && val(q.user_id) === uid);
+      if (me) me.muted = json().muted === true;
+      return { status: 204 };
+    }
+
     if (path === '/rest/v1/together_members') {
       const b = val(q.binder_id);
       if (method === 'GET') return ok(isMember(uid, b) ? server.members(b).map(({ user_id, name, color }) => ({ user_id, name, color })) : []);
