@@ -177,6 +177,14 @@ A milestone is finished only when **all** of these are true:
 4. Gifts carry the sounds (file and link), checked again when opened. Together doesn't share them (they stay on each phone; no ♪ in a shared CD).
 5. ✅ **Check:** tests with a made-up beep (no real music), screenshots, code review, docs.
 
+### M25: Together notifications
+1. Server: `supabase/together-notify.sql` (news, push addresses, the signing key, muted) and the Edge Function `supabase/functions/together-push` (encrypts and signs notifications, RFC 8291 / 8292, no libraries).
+2. A sync notes what friends added (by who) and their news; what you added that you haven't told them about yet.
+3. On screen: the shelf's red dot; in the binder, friends' news (one line each, their color) and "Tell your friends?" with an optional message (Send / Not now).
+4. 🤝 → 🔔 Notifications: Turn on for this phone (iPhone: Home Screen app only), "Notify me about" this binder, Turn off. sw.js shows a notification and opens that binder when it's tapped.
+5. ✅ **Check:** `node tests/push-test.mjs` (the standard's own example, a pretend database and push services), tests/together-test.html (a pretend push service), screenshots, code review, docs.
+6. **Setting it up (Diana, once, before it goes live):** run `supabase/together-notify.sql` in the SQL Editor; deploy the Edge Function `together-push` (Edge Functions → Deploy a new function → Via Editor → paste `index.ts`) and turn off "Verify JWT with legacy secret" for it. The app works without these (no news, no notifications) until they're done.
+
 ### Later
 DIY card backs · share / export · unboxing mini-game · how all your things are shown in the app (e.g. a "my room" home screen) — to be designed with Diana.
 
