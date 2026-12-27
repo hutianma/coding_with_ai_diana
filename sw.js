@@ -223,7 +223,7 @@ self.addEventListener('push', (event) => {
   const body = String(data.body || 'Your friends added something.').slice(0, 200);
   const binder = /^[0-9a-f-]{36}$/.test(data.binder ?? '') ? data.binder : null;
   event.waitUntil(Promise.all([
-    self.registration.showNotification(title, { body, icon: 'icons/icon-192.png', tag: binder ?? 'together', data: { binder } }),
+    self.registration.showNotification(title, { body, icon: 'icons/icon-192.png', tag: binder ?? 'together', renotify: true, data: { binder } }), // (a newer one replaces it, and still alerts)
     self.navigator.setAppBadge?.().catch(() => {}), // (a dot on the app's icon, where phones show one)
   ]));
 });

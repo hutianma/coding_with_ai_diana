@@ -109,6 +109,8 @@ async function start() {
   // Draw the open binder. Until you've made something (a card, a journal page or a second
   // binder), show the sample cards with a hint.
   function show(page, fadeIn = false) {
+    // (typing a message to friends: the keyboard comes back after the redraw)
+    const typing = newsBar?.el.contains(document.activeElement) ? document.activeElement : null;
     view?.destroy();
     onShelf = false;
     const hasCards = Object.keys(cards).length > 0 || binders.length > 1 || binders.some((b) => b.pages.some(isJournal));
@@ -125,16 +127,22 @@ async function start() {
     }
     // A binder shared with friends: how syncing is going, under the toolbar
     statusEl = null;
-    newsBar = null;
+    if (newsBarFor !== binder) {
+      newsBar = null;
+      newsBarFor = null;
+    }
     if (binder.shared && hasCards) {
       statusEl = createNotice('');
       statusEl.classList.add('notice--together');
       statusEl.setAttribute('role', 'status');
       showStatus();
       // What's new from friends (seen now), and "Tell your friends" for what you added (M25)
-      newsBar = createNewsBar();
+      if (!newsBar) {
+        newsBar = createNewsBar(); // (one for as long as this binder is open: your message stays)
+        newsBarFor = binder;
+      }
       takeNews(binder, { found: binder.shared.unseen, inbox: binder.shared.inbox });
-      renderNews();
+      renderNews({ keep: Boolean(typing) });
       const stack = document.createElement('div');
       stack.className = 'notice-stack';
       stack.append(...(notice ? [notice] : []), statusEl, newsBar.el);
@@ -159,6 +167,7 @@ async function start() {
         marks: marksFor(binder),
       });
       together.follow(binder.shared ? binder : null);
+      if (typing?.isConnected) typing.focus({ preventScroll: true });
       return;
     }
     if (hasCards && isBox(binder)) {
@@ -175,6 +184,7 @@ async function start() {
         marks: marksFor(binder),
       });
       together.follow(binder.shared ? binder : null);
+      if (typing?.isConnected) typing.focus({ preventScroll: true });
       return;
     }
     view = mountBinder(app, shown, {
@@ -195,6 +205,7 @@ async function start() {
       marks: hasCards ? marksFor(binder) : null,
     });
     together.follow(binder.shared ? binder : null); // friends' changes appear as they happen
+    if (typing?.isConnected) typing.focus({ preventScroll: true });
   }
 
   // ---------- The bookshelf ----------
@@ -240,6 +251,7 @@ async function start() {
   // ---------- What's new (M25) ----------
 
   let newsBar = null; // the open shared binder's news bar
+  let newsBarFor = null; // (its binder)
   // Friends' news shown in it (until OK, or another binder is opened): { found, inbox }
   const noNews = () => ({ found: {}, inbox: [] });
   let newsShown = noNews();
@@ -256,7 +268,7 @@ async function start() {
     markSeen(which).catch(() => {});
   }
 
-  function renderNews() {
+  function renderNews({ keep = false } = {}) {
     if (!newsBar || !binder.shared) return;
     const which = binder;
     const friends = (which.shared.members ?? []).filter((m) => m.id !== which.shared.meId).map((m) => m.name);
@@ -264,19 +276,20 @@ async function start() {
       lines: newsLines(which.shared, newsShown),
       untold: untold(which),
       friends,
+      keep,
       onDismiss: () => {
         newsShown = noNews();
         renderNews();
       },
       onSkip: async () => {
-        await clearUntold(which);
+        await clearUntold(which, untold(which));
         renderNews();
       },
       onSend: async (message) => {
         const counts = untold(which);
         if (!counts || !which.shared) return;
         const id = await tellFriends(which.shared.id, { counts, message });
-        await clearUntold(which);
+        await clearUntold(which, counts); // (what you added meanwhile is still to tell)
         renderNews();
         showToast(`📣 Sent to ${friends.join(', ')}.`);
         if (id != null) pushNews(id); // (their lock screens, where they turned it on)
@@ -835,7 +848,10 @@ async function start() {
   }
   navigator.serviceWorker?.addEventListener('message', (event) => {
     const which = typeof event.data?.together === 'string' ? sharedNamed(event.data.together) : null;
-    if (which && !view?.isBusy?.()) openBinder(which, 0);
+    if (!which) return;
+    // (in the middle of something — a workshop, an editor, a sheet: it isn't interrupted)
+    if (view?.isBusy?.() || document.querySelector('dialog[open]')) showToast(`New in “${which.name}”: open it to see.`);
+    else if (onShelf || which !== binder) openBinder(which, 0);
   });
   let opened = null; // (syncs by itself as it opens)
   if (tapped) openBinder(opened = tapped, 0);

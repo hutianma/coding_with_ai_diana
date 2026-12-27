@@ -53,12 +53,15 @@ export function createNewsBar() {
   let draft = '';
 
   let tell = null; // the "Tell your friends" form, while it's shown
+  // (the bar is kept while its binder is open, and moved into each redraw: see main.js)
   let handlers = {};
 
-  function render({ lines = [], untold = null, friends = [], onSend, onSkip, onDismiss }) {
+  // keep: keep the form even though its box isn't focused right now (it's being moved into
+  // a redraw while you type)
+  function render({ lines = [], untold = null, friends = [], onSend, onSkip, onDismiss, keep = false }) {
     handlers = { onSend, onSkip };
     // (typing a message: keep the form as it is, so the keyboard stays)
-    const typing = tell && tell.contains(document.activeElement);
+    const typing = Boolean(tell && describeCounts(untold ?? {}) && friends.length && (keep || tell.querySelector('input') === document.activeElement));
     el.querySelector('.news-bar__news')?.remove();
     if (!typing) {
       tell?.remove();

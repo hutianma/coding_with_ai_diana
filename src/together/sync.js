@@ -219,10 +219,9 @@ async function doSyncReading(binder, ctx, options) {
 async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}) {
   let changed = false;
   // What's new (M25): friends' new things and pages (not on a first sync: everything is new
-  // then), what you added (for "Tell your friends"), and friends' news
+  // then), and friends' news. (What you added, for "Tell your friends": noteTold.)
   const firstTime = fresh || !binder.shared?.base;
   const found = {}; // friend's id → { cards, things, pages }
-  const told = {}; // { cards, things, pages }
   let inbox = [];
   let newsSeen = binder.shared?.newsSeen ?? null;
   if (binder.shared) {
@@ -381,7 +380,8 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
     }
     await api.saveItems(shared.id, sending);
     const withFriends = remote.members.length > 1 && !firstTime;
-    if (withFriends) for (const item of sending) if (!remoteItems.has(item.id)) addTo(told, item.kind === 'card' ? 'cards' : 'things');
+    // (noted at once: once they're on the server, a later sync can't tell they're new)
+    if (withFriends) for (const item of sending) if (!remoteItems.has(item.id)) noteTold(binder, item.kind === 'card' ? 'cards' : 'things');
     // (Only what you took out: a friend's thing this phone couldn't use stays for the others)
     await api.removeItems(shared.id, [...takeOut].filter((id) => remoteItems.has(id) && !now.items.has(id)));
 
@@ -396,7 +396,7 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
       }
       if (withFriends) {
         const there = new Set((remoteOk && Array.isArray(remote.data.pages) ? remote.data.pages : []).map((page) => page?.id));
-        for (const page of now.doc.pages ?? []) if (page?.addedBy === api.myId() && !there.has(page.id)) addTo(told, 'pages');
+        for (const page of now.doc.pages ?? []) if (page?.addedBy === api.myId() && !there.has(page.id)) noteTold(binder, 'pages');
       }
       version = saved;
       docKey = now.docKey;
@@ -410,7 +410,7 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
     binder.shared = {
       ...shared,
       unseen: mergeFound(live.unseen, found),
-      untold: withFriends ? addCounts(live.untold, told) : undefined,
+      untold: withFriends ? live.untold : undefined,
       inbox: [...(live.inbox ?? []), ...inbox].slice(-INBOX_MAX),
       newsSeen: newsSeen ?? undefined,
       version,
@@ -470,11 +470,21 @@ export async function markSeen(binder) {
 // What you added and haven't told your friends about yet ({ cards, things, pages } or null)
 export const untold = (binder) => binder.shared?.untold ?? null;
 
-// Told (or you chose not to)
-export async function clearUntold(binder) {
+// You added something new (sent to the server): one more to tell your friends about
+function noteTold(binder, kind) {
+  binder.shared = { ...binder.shared, untold: addCounts(binder.shared.untold, { [kind]: 1 }) };
+}
+
+// Told about `counts` (or you chose not to): those are taken off (what you added meanwhile stays)
+export async function clearUntold(binder, counts) {
   if (!binder.shared?.untold) return;
+  const left = {};
+  for (const kind of KINDS) {
+    const n = count(binder.shared.untold[kind]) - count(counts?.[kind]);
+    if (n > 0) left[kind] = n;
+  }
   const { untold: _, ...rest } = binder.shared;
-  binder.shared = rest;
+  binder.shared = Object.keys(left).length ? { ...rest, untold: left } : rest;
   await save([{ store: 'binders', value: binder }]);
 }
 
