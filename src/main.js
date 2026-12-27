@@ -24,7 +24,7 @@ import { openGiftWorkshop } from './gift/GiftWorkshop.js';
 import { openGiftFromFile, openGiftFromLink, inWeChat } from './gift/Unboxing.js';
 import { readGiftLink } from './gift/giftCloud.js';
 import { cloudReady } from './cloud.js';
-import { watchShared, hasNews, markSeen, untold, clearUntold } from './together/sync.js';
+import { watchShared, markSeen, untold, clearUntold, addCounts } from './together/sync.js';
 import { createNewsBar, newsLines, newsSentence } from './together/News.js';
 import { refreshPush, clearBadge } from './together/push.js';
 import { openShareSheet, openInviteSheet, openJoinSheet, openMembersSheet, openPasteSheet, openNotifySheet, readJoinLink, leaveOrStop, showToast, MAX_PEOPLE } from './together/Together.js';
@@ -99,7 +99,7 @@ async function start() {
 
   // Open a binder (and remember it, to open it next time)
   function openBinder(chosen, page = 0, fadeIn = true) {
-    if (chosen !== binder) newsShown = [];
+    if (chosen !== binder) newsShown = noNews();
     binder = chosen;
     remember('binder', binder.id);
     show(page, fadeIn);
@@ -240,13 +240,19 @@ async function start() {
   // ---------- What's new (M25) ----------
 
   let newsBar = null; // the open shared binder's news bar
-  let newsShown = []; // friends' news shown in it (until OK, or another binder is opened)
+  // Friends' news shown in it (until OK, or another binder is opened): { found, inbox }
+  const noNews = () => ({ found: {}, inbox: [] });
+  let newsShown = noNews();
 
-  // Friends' news for the open binder: shown in its bar, and seen (so the shelf's dot goes)
-  function takeNews(which, news) {
+  // Friends' news for the open binder: shown in its bar (one line per friend for what they
+  // added), and seen (so the shelf's dot goes)
+  function takeNews(which, { found = {}, inbox = [] } = {}) {
     if (!which.shared) return;
-    const lines = newsLines(which.shared, news);
-    if (lines.length) newsShown = [...newsShown, ...lines].slice(-8);
+    for (const [who, counts] of Object.entries(found ?? {})) {
+      const sum = addCounts(newsShown.found[who], counts);
+      if (sum) newsShown.found[who] = sum;
+    }
+    newsShown.inbox = [...newsShown.inbox, ...(inbox ?? [])].slice(-6);
     markSeen(which).catch(() => {});
   }
 
@@ -255,11 +261,11 @@ async function start() {
     const which = binder;
     const friends = (which.shared.members ?? []).filter((m) => m.id !== which.shared.meId).map((m) => m.name);
     newsBar.render({
-      lines: newsShown,
+      lines: newsLines(which.shared, newsShown),
       untold: untold(which),
       friends,
       onDismiss: () => {
-        newsShown = [];
+        newsShown = noNews();
         renderNews();
       },
       onSkip: async () => {

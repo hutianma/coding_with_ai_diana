@@ -506,7 +506,8 @@ try {
     && [...docA.querySelectorAll('.shelf__binder')].some((b) => /new from friends/.test(b.dataset.label ?? '')));
   await openFromShelf(A);
   await until(() => newsText(docA), 5000);
-  check('opening it shows what your friend added and their message', /Mina added a card/.test(newsText(docA)) && /Mina: 快看我们的新卡！🥹/.test(newsText(docA)), newsText(docA));
+  check('opening it shows what your friend added (one line for them) and their message', /Mina added \d+ cards and a journal page/.test(newsText(docA)) && (newsText(docA).match(/Mina added/g) ?? []).length === 1
+    && /Mina: 快看我们的新卡！🥹/.test(newsText(docA)), newsText(docA));
   check('…with their name in their color', [...newsBar(docA).querySelectorAll('.news-bar__news li')].every((li) => li.style.getPropertyValue('--who') === mina.color));
   check('…and the news bar fits a phone screen', newsBar(docA).getBoundingClientRect().width <= 390);
 
