@@ -34,7 +34,10 @@ export function openJournalEditor({ page, cards = {}, merch = {}, cds = [], isNe
     items: page.items.filter((item) => canShow(item, things))
       .map((item) => (item.kind === 'text' ? { align: alignOf(item), ...item } : { ...item })),
   };
-  const keptAside = page.items.filter((item) => !canShow(item, things) && (item.kind === 'card' || item.kind === 'merch'));
+  // Kept as they are: a card or thing that can't be shown now (e.g. it didn't load), and any
+  // kind of thing this copy of the app doesn't know (from a newer one, e.g. a friend's)
+  const KNOWN = ['builtin', 'image', 'tape', 'text', 'card', 'merch', 'cd'];
+  const keptAside = page.items.filter((item) => !canShow(item, things) && (item.kind === 'card' || item.kind === 'merch' || !KNOWN.includes(item.kind)));
   const startImages = new Set(stickerImages(page.items));
   const cardList = Object.values(cards).filter((c) => c.front).sort((a, b) => a.createdAt - b.createdAt);
   const merchList = Object.values(merch).filter((m) => m.image || m.kind === 'sleeve').sort((a, b) => a.createdAt - b.createdAt);

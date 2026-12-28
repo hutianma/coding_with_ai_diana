@@ -23,6 +23,8 @@ import { createPiece } from '/src/journal/JournalPage.js';
 import { packGift, openGift } from '/src/gift/giftFile.js';
 import { countThings } from '/src/box/BoxDesign.js';
 import { snapshot } from '/src/together/sync.js';
+import { openSongList } from '/src/cd/CdPlayer.js';
+import { openJournalEditor } from '/src/journal/JournalEditor.js';
 
 function beep(seconds = 0.5) {
   const rate = 8000, n = Math.round(rate * seconds);
@@ -86,6 +88,7 @@ async function openOnShelf(name) {
   await wait(400);
 }
 
+window.confirm = () => true;
 try {
   // ---------- A copy of a CD ----------
   const art = await testPicture(120);
@@ -117,6 +120,59 @@ try {
   const strip = (v) => (Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' && !(v instanceof Blob) ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'sound').map(([k, x]) => [k, strip(x)])) : v);
   const back = withSounds(strip(box.pages), soundsById(box.pages));
   check('…a friend\'s change coming in keeps this phone\'s sounds on the CD\'s songs', back[0].items[0].cd.songs[0].sound === beepSound && !back[0].items[0].cd.songs[1].sound);
+
+  // ---------- The song list: changes wait their turn; a failed save says so ----------
+  let listSongs = [newSong(sound('A')), newSong(sound('B')), newSong(sound('C'))];
+  let fail = false;
+  const saved = [];
+  const list = openSongList({
+    getSongs: () => listSongs,
+    onPick: () => {},
+    onChange: async (fn) => {
+      await wait(150); // (saving takes a moment)
+      if (fail) throw new Error('full');
+      listSongs = fn(listSongs);
+      saved.push(listSongs.map((x) => x.name).join(''));
+    },
+  });
+  const rowsOf = () => [...list.querySelectorAll('.cd-song')];
+  rowsOf()[0].querySelector('.cd-song__down').click();
+  rowsOf()[2].querySelector('.cd-song__delete').click(); // (confirm: yes, below)
+  await until(() => saved.length === 2, 3000);
+  check('two quick changes: both saved, one after the other', saved.join() === 'BAC,BA', saved.join());
+  fail = true;
+  rowsOf()[0].querySelector('.cd-song__rename').click();
+  await wait(50);
+  const renameBox = list.querySelector('.cd-song__name-form input');
+  renameBox.value = 'New name';
+  renameBox.dispatchEvent(new Event('input'));
+  renameBox.form.requestSubmit();
+  await until(() => !list.querySelector('.workshop__error').hidden, 3000);
+  check('a rename that couldn\'t be saved: it says so, and the box stays open with what you typed', /couldn't be saved/.test(list.querySelector('.workshop__error').textContent)
+    && list.querySelector('.cd-song__name-form input')?.value === 'New name');
+  list.querySelector('.cd-song__name-form .workshop__secondary').click();
+  list.querySelector('.cd-tracks__add').click();
+  await until(() => document.querySelector('dialog.sound-editor[open]'));
+  const soundEd = document.querySelector('dialog.sound-editor[open]');
+  const sdt = new DataTransfer();
+  sdt.items.add(new File([beep(1)], 'New.wav', { type: 'audio/wav' }));
+  soundEd.querySelector('.sound-editor__choose input').files = sdt.files;
+  soundEd.querySelector('.sound-editor__choose input').dispatchEvent(new Event('change'));
+  await wait(300);
+  soundEd.querySelector('.sound-editor__save').click();
+  await wait(500);
+  check('a new song that couldn\'t be saved: the sound window stays open and says so (the recording isn\'t lost)', soundEd.open && /couldn't be saved/.test(soundEd.querySelector('.sound-editor__error').textContent));
+  soundEd.querySelector('.sound-editor__cancel').click();
+  list.querySelector('.workshop__close').click();
+
+  // ---------- Things from a newer app are kept when a box is filled ----------
+  const future = { id: 'f1', kind: 'hologram', x: 0.5, y: 0.5, scale: 1, rotation: 0 };
+  let savedPage = null;
+  openJournalEditor({ page: { id: 'p', kind: 'journal', box: true, paper: 'crinkle', items: [future, { id: 'cdx', kind: 'cd', cd: copy, x: 0.4, y: 0.4, scale: 1, rotation: 0 }] }, box: 'bottom', onSave: (page) => { savedPage = page; } });
+  document.querySelector('dialog.journal-editor[open] .workshop__primary').click();
+  await until(() => savedPage, 3000);
+  check('filling a box keeps a CD, and things this app doesn\'t know (from a newer one)', savedPage?.items.some((i) => i.kind === 'hologram') && savedPage.items.some((i) => i.kind === 'cd'));
+  document.querySelectorAll('dialog[open]').forEach((d) => { d.close(); d.remove(); });
 
   // ---------- In the app ----------
   await new Promise((r) => { f.onload = r; f.src = '/index.html?memory&binder'; });

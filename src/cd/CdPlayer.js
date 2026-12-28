@@ -410,29 +410,37 @@ export function openSongList({ title = 'Songs', getSongs, playing = () => -1, on
   $('.workshop__title').textContent = title; // plain text, never HTML
   const list = $('.cd-tracks__list');
   const errorEl = $('.workshop__error');
-  let busy = false;
   let renaming = null; // the id of the song being renamed
+  let renameText = null; // (what's typed, kept if the list is drawn again)
 
   const close = () => {
     dialog.close();
     dialog.remove();
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
   };
-  // Make a change and save it (one at a time), then draw the list again
-  async function change(fn, focusAfter = null) {
-    if (busy || !onChange) return;
-    busy = true;
-    errorEl.hidden = true;
-    try {
-      await onChange(fn);
-    } catch {
-      errorEl.textContent = 'That couldn\'t be saved. Try again.';
-      errorEl.hidden = false;
-    } finally {
-      busy = false;
-    }
-    draw(focusAfter);
+  // Make a change and save it, then draw the list again. Changes wait their turn (a quick
+  // second tap isn't lost). Rejects if it couldn't be saved (after saying so), so a sound
+  // window can stay open. afterSave(): just before drawing again, when it worked.
+  let queue = Promise.resolve();
+  function change(fn, focusAfter = null, afterSave = null) {
+    if (!onChange) return Promise.resolve();
+    const run = queue.then(async () => {
+      errorEl.hidden = true;
+      try {
+        await onChange(fn);
+      } catch (err) {
+        errorEl.textContent = 'That couldn\'t be saved. Try again.';
+        errorEl.hidden = false;
+        draw();
+        throw err;
+      }
+      afterSave?.();
+      if (dialog.isConnected) draw(focusAfter);
+    });
+    queue = run.catch(() => {});
+    return run;
   }
+  const quietly = (promise) => promise.catch(() => {}); // (a button: the list says what went wrong)
   const byId = (id, fn) => (songs) => songs.map((s) => (s.id === id ? fn(s) : s));
 
   function draw(focusAfter = null) {
@@ -491,9 +499,9 @@ export function openSongList({ title = 'Songs', getSongs, playing = () => -1, on
           b.addEventListener('click', onClick);
           tools.append(b);
         };
-        tool(`Rename ${view.name}`, '✎', 'cd-song__rename', () => { renaming = view.id; draw(); });
-        tool(`Move ${view.name} up`, '↑', 'cd-song__up', () => change((list) => move(list, view.id, -1), `[data-song="${view.id}"] .cd-song__up`), i === 0);
-        tool(`Move ${view.name} down`, '↓', 'cd-song__down', () => change((list) => move(list, view.id, 1), `[data-song="${view.id}"] .cd-song__down`), i === songs.length - 1);
+        tool(`Rename ${view.name}`, '✎', 'cd-song__rename', () => { renaming = view.id; renameText = null; draw(); });
+        tool(`Move ${view.name} up`, '↑', 'cd-song__up', () => quietly(change((list) => move(list, view.id, -1), `[data-song="${view.id}"] .cd-song__up`)), i === 0);
+        tool(`Move ${view.name} down`, '↓', 'cd-song__down', () => quietly(change((list) => move(list, view.id, 1), `[data-song="${view.id}"] .cd-song__down`)), i === songs.length - 1);
         tool(view.sound ? `Change the sound of ${view.name} (${view.sound.name})` : `Give ${view.name} a sound`, view.sound ? '♪' : '＋♪', view.sound ? 'cd-song__sound has-sound' : 'cd-song__sound', () => {
           openSoundEditor({
             trackName: view.name,
@@ -506,7 +514,7 @@ export function openSongList({ title = 'Songs', getSongs, playing = () => -1, on
         });
         tool(`Delete ${view.name}`, '🗑', 'cd-song__delete', () => {
           if (!confirm(`Delete the song “${view.name}”?`)) return;
-          change((list) => list.filter((s) => s.id !== view.id));
+          quietly(change((list) => list.filter((s) => s.id !== view.id)));
         });
         li.append(tools);
       }
@@ -525,7 +533,8 @@ export function openSongList({ title = 'Songs', getSongs, playing = () => -1, on
     input.type = 'text';
     input.name = 'song-name';
     input.maxLength = SONG_NAME_MAX;
-    input.value = view.name;
+    input.value = renameText ?? view.name;
+    input.addEventListener('input', () => { renameText = input.value; });
     input.setAttribute('aria-label', 'Song name');
     const ok = document.createElement('button');
     ok.type = 'submit';
@@ -539,12 +548,20 @@ export function openSongList({ title = 'Songs', getSongs, playing = () => -1, on
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       const name = cleanSongName(input.value);
-      renaming = null;
-      if (!name || name === view.name) draw(`[data-song="${view.id}"] .cd-song__rename`);
-      else change(byId(view.id, (s) => ({ ...s, name })), `[data-song="${view.id}"] .cd-song__rename`);
+      if (!name || name === view.name) {
+        renaming = null;
+        renameText = null;
+        draw(`[data-song="${view.id}"] .cd-song__rename`);
+        return;
+      }
+      ok.disabled = true;
+      // (the box stays open if it couldn't be saved)
+      quietly(change(byId(view.id, (s) => ({ ...s, name })), `[data-song="${view.id}"] .cd-song__rename`, () => { renaming = null; renameText = null; }))
+        .then(() => { ok.disabled = false; });
     });
     cancel.addEventListener('click', () => {
       renaming = null;
+      renameText = null;
       draw(`[data-song="${view.id}"] .cd-song__rename`);
     });
     queueMicrotask(() => {

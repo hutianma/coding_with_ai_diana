@@ -618,19 +618,23 @@ async function start() {
   // A CD made before songs (M27): tracks with a sound become songs, the rest leave the CD
   // (a card stays in its binder, merch in My stuff; see songsFromTracks for a shared CD)
   const upgrading = new Set();
-  async function upgradeCd(cd) {
-    if (upgrading.has(cd.id)) return;
+  const movedNote = (moved, where) => `💿 CDs hold songs now: ${moved === 1 ? '1 card or piece of merch' : `${moved} cards and merch`} without a sound left ${where} (still in your binders and My stuff).`;
+  // quiet: no notice and no redraw (when many are done at once). Returns how many left it.
+  async function upgradeCd(cd, { quiet = false } = {}) {
+    if (upgrading.has(cd.id)) return 0;
     upgrading.add(cd.id);
     const { floor, moved } = songsFromTracks(cd, { meId: cd.shared ? cd.shared.meId ?? myId() : null });
     try {
       await saveJournalPage(cd, floor);
     } catch {
+      return 0;
+    } finally {
       upgrading.delete(cd.id);
-      return;
     }
-    upgrading.delete(cd.id);
-    if (moved) showToast(`💿 CDs hold songs now: ${moved === 1 ? '1 card or piece of merch' : `${moved} cards and merch`} without a sound left “${cd.name}” (still in your binders and My stuff).`);
+    if (quiet) return moved;
+    if (moved) showToast(movedNote(moved, `“${cd.name}”`));
     if (cd === binder && !onShelf) show(1);
+    return moved;
   }
 
   // A letter folded up in the box (a journal page after the bottom)
@@ -898,6 +902,17 @@ async function start() {
     if (view?.isBusy?.() || document.querySelector('dialog[open]')) showToast(`New in “${which.name}”: open it to see.`);
     else if (onShelf || which !== binder) openBinder(which, 0);
   });
+  // CDs made before songs (M27): their tracks become songs now (so the shelf counts them,
+  // and a copy put in a box has them)
+  const oldCds = binders.filter((b) => isCd(b) && needsSongs(b));
+  if (oldCds.length) {
+    Promise.all(oldCds.map((cd) => upgradeCd(cd, { quiet: true }))).then((counts) => {
+      const moved = counts.reduce((sum, n) => sum + n, 0);
+      if (moved) showToast(movedNote(moved, oldCds.length === 1 ? `“${oldCds[0].name}”` : 'your CDs'));
+      if (onShelf) refreshShelf(); // (not while the shutter's going up)
+      else if (oldCds.includes(binder)) show(1);
+    });
+  }
   let opened = null; // (syncs by itself as it opens)
   if (tapped) openBinder(opened = tapped, 0);
   else if (params.has('page') || params.has('open') || params.has('binder')) openBinder(opened = binder, startPage);
