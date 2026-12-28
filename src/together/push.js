@@ -95,7 +95,21 @@ export async function refreshPush() {
   if (sub) await api.savePushAddress(sub.toJSON()).catch(() => {});
 }
 
-// The red number on the app's icon (where the phone has one)
-export function clearBadge() {
-  navigator.clearAppBadge?.().catch(() => {});
+// ---------- The number on the app's icon (where the phone shows one) ----------
+// sw.js adds one for each notification, even while the app is closed; the app sets it to what
+// you still haven't seen. Both keep it in the same place (BADGE_CACHE), so each goes on from
+// the other's number.
+export const BADGE_CACHE = 'pf-badge';
+const BADGE_KEY = 'badge-count';
+
+export async function showBadge(count) {
+  const n = Math.max(0, Math.min(999, Math.floor(Number(count) || 0)));
+  try {
+    const cache = await caches.open(BADGE_CACHE);
+    await cache.put(BADGE_KEY, new Response(String(n)));
+  } catch { /* (no storage for it: the icon still shows it) */ }
+  try {
+    if (n) await navigator.setAppBadge?.(n);
+    else await navigator.clearAppBadge?.();
+  } catch { /* (this phone or browser shows no number) */ }
 }
