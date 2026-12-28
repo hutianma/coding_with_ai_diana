@@ -185,6 +185,14 @@ A milestone is finished only when **all** of these are true:
 5. ✅ **Check:** `node tests/push-test.mjs` (the standard's own example, a pretend database and push services), tests/together-test.html (a pretend push service), screenshots, code review, docs.
 6. **Setting it up (Diana, once, before it goes live):** run `supabase/together-notify.sql` in the SQL Editor; deploy the Edge Function `together-push` (Edge Functions → Deploy a new function → Via Editor → paste `index.ts`) and turn off "Verify JWT with legacy secret" for it. Run the SQL before merging: until then there's no news, and live changes fall back to checking every 30 seconds (the live connection asks for news too).
 
+### M26: Reactions and comments
+1. Server: `supabase/together-talk.sql` (reactions and comments, members only, your own to take back or delete, limits, tidied when a thing is taken out, live; grants for the Edge Function).
+2. On the phone (`src/together/talk.js`): fetched with every sync and after you change something; shown at once when you react or comment; friends' new ones for you (on your things, or where you commented) become news.
+3. On screen (`src/together/Reactions.js`): the emojis and 💬 under a thing you pick up or a letter you unfold (every viewer asks `src/together/slot.js`), the comments sheet, a journal page's 💬, the little counts, news lines.
+4. `together-push` also notifies about a new comment: whoever added the thing (or page) and earlier commenters there.
+5. ✅ **Check:** tests/together-test.html (two pretend phones react, comment, answer, delete), `node tests/push-test.mjs`, screenshots (dark theme too), code review, docs.
+6. **Setting it up (Diana, once, before it goes live):** run `supabase/together-talk.sql` in the SQL Editor, and deploy `together-push` again with the new `index.ts` (Edge Functions → together-push → Code → paste → Deploy). Until the SQL is run, the emojis say reactions aren't switched on yet.
+
 ### Later
 DIY card backs · share / export · unboxing mini-game · how all your things are shown in the app (e.g. a "my room" home screen) — to be designed with Diana.
 
