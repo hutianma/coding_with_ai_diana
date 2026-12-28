@@ -36,30 +36,35 @@ export function songView(song, i = 0) {
 // ---------- CDs made before songs ----------
 
 // Before M27 a CD's tracks were cards and merch on its bottom (with a sound, or not).
-// needsSongs: does this CD still have some?
+// needsSongs: does this CD still have some to turn into songs? (Shared with friends: only
+// tracks with a sound on this phone, see songsFromTracks.)
 const isOldTrack = (item) => item.kind === 'card' || item.kind === 'merch';
-export const needsSongs = (binder) => floorOf(binder).items.some(isOldTrack);
+export const needsSongs = (binder) => floorOf(binder).items.some((item) => isOldTrack(item) && (!binder.shared || soundOf(item)));
 
 // The CD's bottom with its old tracks turned into songs: one with a sound becomes a song
-// (named after its sound); one without leaves the CD (the card itself stays in its binder, the
-// merch in My stuff). In a shared CD every track becomes a song, as a friend's phone may have
-// its sound. The song keeps the track's id, so its sound on each phone stays with it.
-// nameOf(item): the name of a track's thing (for a shared track without a sound here).
+// (named after its sound, keeping the track's id); one without leaves the CD (the card itself
+// stays in its binder, the merch in My stuff).
+// Shared with friends (Together), nothing leaves: taking a friend's thing out of a shared box
+// takes it off their phone too. So a track with a sound on this phone becomes a new song
+// (marked as yours: meId) and its thing stays on the bottom, unseen (a CD only shows songs).
 // Returns { floor, moved: how many left the CD }.
-export function songsFromTracks(binder, { shared = false, nameOf = () => '' } = {}) {
+export function songsFromTracks(binder, { meId = null } = {}) {
   const floor = floorOf(binder);
+  const shared = Boolean(binder.shared);
   let moved = 0;
   const items = floor.items.flatMap((item) => {
     if (!isOldTrack(item)) return [item];
     const sound = soundOf(item);
-    if (!sound && !shared) {
+    if (!sound) {
+      if (shared) return [item];
       moved++;
       return [];
     }
-    const song = { id: item.id ?? makeId('song'), kind: 'song', name: cleanSongName(sound?.name ?? nameOf(item)) || 'Song' };
-    if (item.sound) song.sound = item.sound;
-    if (item.addedBy) song.addedBy = item.addedBy;
-    return [song];
+    const song = { id: (!shared && item.id) || makeId('song'), kind: 'song', name: cleanSongName(sound.name) || 'Song', sound: item.sound };
+    if (!shared) return [song];
+    const { sound: _, ...thing } = item;
+    if (meId) song.addedBy = meId;
+    return [thing, song];
   });
   return { floor: { ...floor, items }, moved };
 }

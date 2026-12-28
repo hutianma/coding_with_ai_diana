@@ -7,6 +7,7 @@ import { reloadSounds, loadCollection, newBinder, newBox, newGacha, newCd, isBox
 import { mountBox } from './box/Box.js';
 import { mountGacha } from './gacha/Gacha.js';
 import { mountCd } from './cd/CdPlayer.js';
+import { songsOf, needsSongs, songsFromTracks } from './cd/songs.js';
 import { openBoxEditor } from './box/BoxEditor.js';
 import { countThings, floorToShow } from './box/BoxDesign.js';
 import { openJournalEditor } from './journal/JournalEditor.js';
@@ -156,16 +157,18 @@ async function start() {
       ? { ...binder, cards, merch }
       : { ...createSampleBinder(), name: binder.name, cover: binder.cover, coverColor: binder.coverColor };
     if (hasCards && (isGacha(binder) || isCd(binder))) {
-      view = (isCd(binder) ? mountCd : mountGacha)(app, shown, {
+      const cd = isCd(binder) ? binder : null;
+      if (cd && needsSongs(cd)) upgradeCd(cd); // (made before songs: its tracks become songs)
+      view = (cd ? mountCd : mountGacha)(app, shown, {
         fadeIn,
         toolbarEnd: createActions(),
         notice,
         onShelf: showBookshelf,
         onEditBox: editBox,
-        onArrange: arrangeBox,
+        onArrange: cd ? null : arrangeBox,
         onNewLetter: newLetter,
         onEditLetter: editLetter,
-        onSetSound: isCd(binder) && !binder.shared ? setTrackSound : null, // (sounds aren't shared with friends)
+        onSongs: cd && ((change) => setSongs(cd, change)),
         onReloadSounds: () => reloadSounds(binder),
         marks: marksFor(binder),
       });
@@ -312,6 +315,7 @@ async function start() {
     return {
       things,
       pages,
+      who: (id) => people.get(id) ?? null, // (a friend, by id)
       // Reactions and comments (M26): a journal page's 💬, and the little counts
       onTalk: (target, button) => openTalkSheet(shown, target, { title: 'Comments on this page', returnFocus: button }),
       chips: (el) => patchTalkChips(el, shown),
@@ -586,7 +590,7 @@ async function start() {
   function arrangeBox() {
     openJournalEditor({
       page: floorToShow(binder),
-      box: isGacha(binder) ? 'machine' : isCd(binder) ? 'tracks' : 'bottom',
+      box: isGacha(binder) ? 'machine' : 'bottom',
       cards,
       merch,
       onSave: async (page) => {
@@ -597,18 +601,34 @@ async function start() {
     });
   }
 
-  // A CD track's sound (cd/sound.js): kept on its thing on the CD's bottom (null: none).
-  // thing: the item itself (not its id: an item may not have one)
-  async function setTrackSound(thing, sound) {
-    const floor = floorOf(binder);
-    if (!floor.items.includes(thing)) return;
-    const items = floor.items.map((item) => {
-      if (item !== thing) return item;
-      const { sound: _, ...rest } = item;
-      return sound ? { ...rest, sound } : rest;
-    });
-    await saveJournalPage(binder, { ...floor, items });
-    show(1);
+  // A CD's songs (cd/songs.js), changed: change(songs) → the new list. In a shared CD, a new
+  // song is marked as yours (so friends see whose phone its sound is on).
+  async function setSongs(cd, change) {
+    const floor = floorOf(cd);
+    const before = songsOf(cd);
+    const had = new Set(before.map((song) => song.id));
+    let songs = change(before);
+    if (cd.shared) songs = songs.map((song) => (had.has(song.id) || song.addedBy ? song : { ...song, addedBy: cd.shared.meId ?? myId() }));
+    await saveJournalPage(cd, { ...floor, items: [...floor.items.filter((item) => item.kind !== 'song'), ...songs] });
+    if (cd === binder && !onShelf) show(1);
+  }
+
+  // A CD made before songs (M27): tracks with a sound become songs, the rest leave the CD
+  // (a card stays in its binder, merch in My stuff; see songsFromTracks for a shared CD)
+  const upgrading = new Set();
+  async function upgradeCd(cd) {
+    if (upgrading.has(cd.id)) return;
+    upgrading.add(cd.id);
+    const { floor, moved } = songsFromTracks(cd, { meId: cd.shared ? cd.shared.meId ?? myId() : null });
+    try {
+      await saveJournalPage(cd, floor);
+    } catch {
+      upgrading.delete(cd.id);
+      return;
+    }
+    upgrading.delete(cd.id);
+    if (moved) showToast(`💿 CDs hold songs now: ${moved === 1 ? '1 card or piece of merch' : `${moved} cards and merch`} without a sound left “${cd.name}” (still in your binders and My stuff).`);
+    if (cd === binder && !onShelf) show(1);
   }
 
   // A letter folded up in the box (a journal page after the bottom)
