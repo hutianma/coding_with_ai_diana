@@ -142,7 +142,8 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const name of await caches.keys()) if (name !== CACHE) await caches.delete(name);
+    // (old copies of the app go; the number on the app's icon stays: 'pf-badge', see oneMore)
+    for (const name of await caches.keys()) if (name !== CACHE && name !== 'pf-badge') await caches.delete(name);
     await self.clients.claim();
   })());
 });
@@ -227,9 +228,23 @@ self.addEventListener('push', (event) => {
   const binder = /^[0-9a-f-]{36}$/.test(data.binder ?? '') ? data.binder : null;
   event.waitUntil(Promise.all([
     self.registration.showNotification(title, { body, icon: 'icons/icon-192.png', tag: binder ?? 'together', renotify: true, data: { binder } }), // (a newer one replaces it, and still alerts)
-    self.navigator.setAppBadge?.().catch(() => {}), // (a dot on the app's icon, where phones show one)
+    oneMore(), // (the number on the app's icon, where phones show one)
   ]));
 });
+
+// One more on the app's icon. The app sets it to what you haven't seen yet when it opens
+// (src/together/push.js, same place), so this goes on from there.
+async function oneMore() {
+  let n = 0;
+  try {
+    const cache = await caches.open('pf-badge');
+    n = Math.min(999, (Number(await (await cache.match('badge-count'))?.text()) || 0) + 1);
+    await cache.put('badge-count', new Response(String(n)));
+  } catch { /* (no storage: at least a dot) */ }
+  try {
+    await (n ? self.navigator.setAppBadge?.(n) : self.navigator.setAppBadge?.());
+  } catch { /* (this phone shows no number) */ }
+}
 
 // Tapping it opens the app in that binder (or brings the open app forward and tells it)
 self.addEventListener('notificationclick', (event) => {
