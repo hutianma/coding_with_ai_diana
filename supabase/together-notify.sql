@@ -136,6 +136,14 @@ revoke all on public.together_push_keys from anon, authenticated;
 alter table public.together_members add column if not exists muted boolean not null default false;
 grant update (muted) on public.together_members to authenticated;
 
+-- ---------- What the Edge Function (the server's own role) may do ----------
+-- (newer projects don't give service_role new tables by default, so say it here)
+
+grant select, insert on public.together_push_keys to service_role;
+grant select, update on public.together_news to service_role;
+grant select, delete on public.together_push to service_role;
+grant select on public.together_members, public.together_binders to service_role;
+
 -- ---------- Live: the open binder hears about news at once ----------
 
 do $$
