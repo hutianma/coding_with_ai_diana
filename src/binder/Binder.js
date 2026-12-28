@@ -19,7 +19,9 @@ const phoneQuery = matchMedia('(max-width: 700px)');
 // onEditJournal(pageIndex): shows a ✎ button on journal pages.
 // binder.cards / binder.merch: { id: thing }, for what the pages show.
 // marks: for a binder shared with friends, who added what, in their color:
-//   { things: { cardOrMerchId: { name, color } }, pages: { pageId: { name, color } } }
+//   { things: { cardOrMerchId: { name, color } }, pages: { pageId: { name, color } },
+//     onTalk(target, button): open a journal page's reactions and comments (M26),
+//     chips(el): put the little reaction and comment counts on what el shows }
 export function mountBinder(root, binder, { startPage = 0, toolbarEnd = null, notice = null, fadeIn = true, onEditCover = null, onEditJournal = null, onShelf = null, marks = null } = {}) {
   // A binder always has at least one (empty) page, so it can be opened
   const pages = binder.pages.length ? binder.pages : [emptyPage(binder.layout)];
@@ -128,6 +130,17 @@ export function mountBinder(root, binder, { startPage = 0, toolbarEnd = null, no
     }
     const who = marks.pages?.[page.id];
     if (who) el.append(markDot(who, 'added-by--page'));
+    // Reactions and comments on a journal page (M26), and the little counts on things
+    if (marks.onTalk && page.kind === 'journal' && page.id) {
+      const talk = document.createElement('button');
+      talk.type = 'button';
+      talk.className = 'page-talk';
+      talk.dataset.talkPage = page.id;
+      talk.setAttribute('aria-label', 'Reactions and comments on this page');
+      talk.innerHTML = '<span aria-hidden="true">💬</span><span class="page-talk__count" aria-hidden="true"></span>';
+      el.append(talk);
+    }
+    marks.chips?.(el);
     return el;
   }
 
@@ -180,6 +193,11 @@ export function mountBinder(root, binder, { startPage = 0, toolbarEnd = null, no
     }
   }
   stage.addEventListener('click', (event) => {
+    const talk = event.target.closest?.('.page-talk');
+    if (talk) {
+      if (!flip.isDragging && !flip.running) marks?.onTalk?.(`page:${talk.dataset.talkPage}`, talk);
+      return;
+    }
     const edit = event.target.closest?.('.journal-page__edit');
     if (edit) {
       // Not while a page is turning

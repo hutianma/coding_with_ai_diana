@@ -3,6 +3,7 @@
 // is animated.
 import { createCard, cardName, finishOf } from './Card.js';
 import { createCardBack, DEFAULT_BACK } from './CardBack.js';
+import { talkSlot } from '../together/slot.js';
 import { screenGravity, screenAcceleration, deviceGravity, tiltBetween, recenter, orientationMatrix, turnBetween } from '../merch/motion.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -22,6 +23,7 @@ export function openCardViewer(card, from, { note = '' } = {}) {
     finish: finishOf(card),
     from,
     note,
+    talk: `item:${card.id}`,
   });
 }
 
@@ -35,7 +37,8 @@ export function openCardViewer(card, from, { note = '' } = {}) {
 //   dragShakes: dragging moves the item around (and shakes it) instead of turning it over
 // buttons: extra [{ label, onClick }] shown next to Flip. onClose: called when put back.
 // note: a short line shown above the buttons (plain text).
-export function openViewer({ name, front: frontContent, back: backContent, shape = 'card', ratio = null, finish = 'glossy', from = null, onGravity = null, onShake = null, dragShakes = false, buttons = [], onClose = null, note = '' }) {
+// talk: what it is for reactions and comments ('item:<id>'), shown if it's in a shared binder.
+export function openViewer({ name, front: frontContent, back: backContent, shape = 'card', ratio = null, finish = 'glossy', from = null, onGravity = null, onShake = null, dragShakes = false, buttons = [], onClose = null, note = '', talk = null }) {
   const dialog = document.createElement('dialog');
   dialog.className = `viewer viewer--shape-${shape}`;
   if (ratio) dialog.style.setProperty('--ratio', ratio); // before it's measured for the lift
@@ -74,6 +77,8 @@ export function openViewer({ name, front: frontContent, back: backContent, shape
     line.textContent = note;
     $('.viewer__controls').before(line);
   }
+  const talkBar = talkSlot(talk);
+  if (talkBar) $('.viewer__controls').before(talkBar);
   for (const { label, onClick } of buttons) {
     const btn = document.createElement('button');
     btn.type = 'button';

@@ -2,6 +2,7 @@
 // ✎ Edit opens it in the journal editor. With Reduce Motion, it just appears.
 import { createJournalSurface } from '../journal/JournalPage.js';
 import { crumpledPaper } from '../decor/crumple.js';
+import { talkSlot } from '../together/slot.js';
 
 // page: the letter (a journal page). index: which letter (0 = the first). things: { cards,
 // merch }. from: the folded letter that was tapped (focus goes back there). onEdit(): change it.
@@ -19,6 +20,9 @@ export function openLetter(page, index, things, from = null, { onEdit = null, cr
   `;
   const paper = dialog.querySelector('.letter-view__paper');
   paper.append(createJournalSurface(page, things));
+  // Reactions and comments, in a shared binder (M26)
+  const talkBar = page.id ? talkSlot(`page:${page.id}`) : null;
+  if (talkBar) dialog.querySelector('.letter-view__buttons').before(talkBar);
   // (the same letter always has the same creases)
   if (crumpled) paper.style.setProperty('--crumple', `url(${crumpledPaper(560, 812, page.id ?? index).toDataURL()})`);
   const close = () => {

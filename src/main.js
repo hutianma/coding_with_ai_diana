@@ -25,6 +25,9 @@ import { openGiftFromFile, openGiftFromLink, inWeChat } from './gift/Unboxing.js
 import { readGiftLink } from './gift/giftCloud.js';
 import { cloudReady } from './cloud.js';
 import { watchShared, markSeen, untold, clearUntold, addCounts } from './together/sync.js';
+import { onTalk } from './together/talk.js';
+import { createTalkBar, openTalkSheet, patchTalkChips } from './together/Reactions.js';
+import { setTalkSlot } from './together/slot.js';
 import { createNewsBar, newsLines, newsSentence } from './together/News.js';
 import { refreshPush, clearBadge } from './together/push.js';
 import { openShareSheet, openInviteSheet, openJoinSheet, openMembersSheet, openPasteSheet, openNotifySheet, readJoinLink, leaveOrStop, showToast, MAX_PEOPLE } from './together/Together.js';
@@ -306,8 +309,28 @@ async function start() {
     for (const [id, who] of Object.entries(shared.addedBy ?? {})) if (people.has(who)) things[id] = people.get(who);
     const pages = {};
     for (const page of shown.pages) if (people.has(page.addedBy)) pages[page.id] = people.get(page.addedBy);
-    return { things, pages };
+    return {
+      things,
+      pages,
+      // Reactions and comments (M26): a journal page's 💬, and the little counts
+      onTalk: (target, button) => openTalkSheet(shown, target, { title: 'Comments on this page', returnFocus: button }),
+      chips: (el) => patchTalkChips(el, shown),
+    };
   }
+
+  // Picking up a thing (or unfolding a letter) in the open shared binder: its emojis and
+  // comments under it
+  setTalkSlot((target) => {
+    if (onShelf || !binder?.shared) return null;
+    const [kind, id] = [target.slice(0, 4), target.slice(5)];
+    const there = kind === 'item' ? Boolean(binder.shared.addedBy?.[id]) : binder.pages.some((page) => page.id === id);
+    if (!there) return null; // (not in this binder on the server yet: nothing to react to)
+    return createTalkBar(binder, target, { title: kind === 'item' ? 'Comments' : 'Comments on this letter' });
+  });
+  // Someone reacted or commented: the counts on what's shown
+  onTalk((which) => {
+    if (which === binder && !onShelf) patchTalkChips(app, which);
+  });
 
   const together = watchShared({
     ctx,

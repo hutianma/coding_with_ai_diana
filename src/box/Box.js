@@ -85,6 +85,7 @@ export function mountBox(root, box, { startOpen = false, toolbarEnd = null, noti
     const who = marks?.things?.[thing.dataset.cardId ?? thing.dataset.merchId];
     if (who) piece.append(markDot(who));
   }
+  marks?.chips?.(surface); // (how many reactions and comments each has: M26)
   $('.box-floor').append(surface);
   const letters = lettersOf(box);
   const clipped = document.createElement('div');
