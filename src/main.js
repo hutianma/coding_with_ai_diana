@@ -12,7 +12,7 @@ import { countThings, floorToShow } from './box/BoxDesign.js';
 import { openJournalEditor } from './journal/JournalEditor.js';
 import { newJournalPage } from './journal/JournalPage.js';
 import { openCoverEditor } from './binder/CoverEditor.js';
-import { askToKeepData, savingIsAvailable, remember, recall } from './storage/db.js';
+import { askToKeepData, savingIsAvailable, remember, recall, onWrite } from './storage/db.js';
 import { releaseImage } from './cards/imageUrls.js';
 import { stickerImages } from './decor/stickers.js';
 import { pickPhotosForNewCards, editCard } from './workshop/Workshop.js';
@@ -26,7 +26,7 @@ import { readGiftLink } from './gift/giftCloud.js';
 import { cloudReady } from './cloud.js';
 import { watchShared, markSeen, untold, clearUntold, addCounts } from './together/sync.js';
 import { createNewsBar, newsLines, newsSentence } from './together/News.js';
-import { refreshPush, clearBadge } from './together/push.js';
+import { refreshPush, showBadge } from './together/push.js';
 import { openShareSheet, openInviteSheet, openJoinSheet, openMembersSheet, openPasteSheet, openNotifySheet, readJoinLink, leaveOrStop, showToast, MAX_PEOPLE } from './together/Together.js';
 import { myId, tellFriends, pushNews } from './together/api.js';
 import { countCards } from './binder/layout.js';
@@ -857,10 +857,32 @@ async function start() {
   if (tapped) openBinder(opened = tapped, 0);
   else if (params.has('page') || params.has('open') || params.has('binder')) openBinder(opened = binder, startPage);
   else showBookshelf(true);
-  for (const b of binders.filter((x) => x.shared && x !== opened)) together.syncNow(b); // see what friends added
+  // The number on the app's icon: what you haven't seen yet from friends (one for each line
+  // their news bar would show), kept up to date as syncs bring news and you look at it. While
+  // the app was closed (or away), notifications added to it: it's only set again once every
+  // shared binder has synced, so news that hasn't arrived here yet isn't taken off.
+  let badgeReady = false;
+  const updateBadge = () => {
+    if (badgeReady) showBadge(binders.reduce((n, b) => n + (b.shared ? newsLines(b.shared, { found: b.shared.unseen, inbox: b.shared.inbox }).length : 0), 0));
+  };
+  const catchUp = async (skip) => {
+    badgeReady = false;
+    const results = await Promise.all(binders.filter((b) => b.shared && b !== skip).map((b) => together.syncNow(b))); // see what friends added
+    if (results.every(Boolean)) {
+      badgeReady = true;
+      updateBadge();
+    }
+  };
+  let badgeTimer = null;
+  onWrite((changes) => {
+    if (!changes.some((change) => change.store === 'binders')) return;
+    clearTimeout(badgeTimer);
+    badgeTimer = setTimeout(updateBadge, 300);
+  });
+  catchUp(opened); // (the open binder syncs by itself, and what's new in it is seen)
   if (binders.some((b) => b.shared)) refreshPush();
-  clearBadge();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) clearBadge(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) catchUp(onShelf ? null : binder); });
+  addEventListener('online', () => { if (!badgeReady) catchUp(onShelf ? null : binder); });
   openGiftInLink();
 }
 
