@@ -288,13 +288,14 @@
   border-radius: 999px;
   font: inherit;
   font-size: 1.05rem;
-  color: var(--ink, #3a3437);
+  color: #3a3437; /* (on its own light button, in every theme) */
   background: rgba(255, 255, 255, 0.9);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
   cursor: pointer;
 }
 .talk-emoji[aria-pressed="true"] {
   border-color: var(--accent, #d9567f);
+  color: #3a3437;
   background: #ffeef4;
 }
 .talk-emoji__count { font-size: 0.8rem; font-weight: 700; }
@@ -313,7 +314,7 @@
   border-radius: 999px;
   font: inherit;
   font-weight: 600;
-  color: var(--ink, #3a3437);
+  color: #3a3437;
   background: rgba(255, 255, 255, 0.9);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
   cursor: pointer;
@@ -332,7 +333,7 @@
 /* The comments sheet */
 .talk-sheet__body { display: grid; gap: 12px; align-content: start; }
 .talk-sheet .talk-emojis { justify-content: flex-start; }
-.talk-sheet .talk-emoji { background: rgba(0, 0, 0, 0.05); box-shadow: none; }
+.talk-sheet .talk-emoji { color: inherit; background: rgba(128, 128, 128, 0.14); box-shadow: none; }
 .talk-sheet .talk-emoji[aria-pressed="true"] { background: #ffeef4; }
 
 .talk-sheet__list {
@@ -348,7 +349,7 @@
   padding: 8px 12px;
   border-left: 4px solid var(--who, #999);
   border-radius: 12px;
-  background: rgba(0, 0, 0, 0.04);
+  background: rgba(128, 128, 128, 0.1);
   overflow-wrap: anywhere;
 }
 .talk-comment.is-pending { opacity: 0.6; }
@@ -363,8 +364,8 @@
   border-radius: 999px;
   font: inherit;
   font-size: 0.8rem;
-  color: var(--muted, #6b6468);
-  background: rgba(0, 0, 0, 0.06);
+  color: inherit;
+  background: rgba(128, 128, 128, 0.18);
   cursor: pointer;
 }
 .talk-comment__delete.is-sure { color: #fff; background: #b0123f; }
