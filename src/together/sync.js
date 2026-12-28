@@ -637,7 +637,11 @@ export function watchShared({ ctx, current = () => null, onChanged = () => {}, o
     following?.connection.close();
     following = null;
     if (!binder?.shared) return;
-    following = { binder, id: binder.shared.id, connection: followBinder(binder.shared.id, { onChange: () => nudged(binder) }) };
+    const owns = (table, id) => {
+      const list = table === 'together_reactions' ? binder.shared?.talk?.reactions : table === 'together_comments' ? binder.shared?.talk?.comments : null;
+      return Boolean(list?.some((x) => x.id === id));
+    };
+    following = { binder, id: binder.shared.id, connection: followBinder(binder.shared.id, { onChange: () => nudged(binder), owns }) };
   }
 
   return {

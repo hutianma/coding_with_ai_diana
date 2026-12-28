@@ -218,7 +218,7 @@ async function notifyComment(e: Env, userId: string, commentId: number): Promise
   if (!comment || !/^(item|page):[A-Za-z0-9_-]{1,80}$/.test(comment.target)) return 0;
   const [kind, id] = [comment.target.slice(0, 4), comment.target.slice(5)];
   const [binders, members, earlier, owner] = await Promise.all([
-    db(e, `together_binders?id=eq.${comment.binder_id}&select=name:data->>name${kind === 'page' ? ',pages:data->pages' : ''}`),
+    db(e, `together_binders?id=eq.${comment.binder_id}&select=owner,name:data->>name${kind === 'page' ? ',pages:data->pages' : ''}`),
     db(e, `together_members?binder_id=eq.${comment.binder_id}&select=user_id,name,muted`),
     db(e, `together_comments?binder_id=eq.${comment.binder_id}&target=eq.${encodeURIComponent(comment.target)}&id=lt.${commentId}&select=user_id&limit=200`),
     kind === 'item' ? db(e, `together_items?binder_id=eq.${comment.binder_id}&id=eq.${encodeURIComponent(id)}&select=added_by`) : Promise.resolve([]),
@@ -226,7 +226,9 @@ async function notifyComment(e: Env, userId: string, commentId: number): Promise
   const sender = members.find((m: any) => m.user_id === userId);
   if (!sender) return 0;
   const pages = Array.isArray(binders?.[0]?.pages) ? binders[0].pages : [];
-  const thing = kind === 'item' ? owner?.[0]?.added_by : pages.find((p: any) => p?.id === id)?.addedBy;
+  // (a page made before the binder was shared has no addedBy: it's the owner's)
+  const page = pages.find((p: any) => p?.id === id);
+  const thing = kind === 'item' ? owner?.[0]?.added_by : page ? (page.addedBy ?? binders?.[0]?.owner) : null;
   const wanted = new Set([thing, ...earlier.map((c: any) => c.user_id)]);
   const people = members.filter((m: any) => wanted.has(m.user_id) && m.user_id !== userId && !m.muted).map((m: any) => m.user_id);
   if (!people.length) return 0;

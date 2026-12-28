@@ -48,7 +48,8 @@ const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 function yours(binder, me) {
   const out = new Set();
   for (const [id, who] of Object.entries(binder.shared?.addedBy ?? {})) if (who === me) out.add(`item:${id}`);
-  for (const page of binder.pages ?? []) if (page?.addedBy === me) out.add(`page:${page.id}`);
+  // (a page made before the binder was shared has no addedBy: it's the owner's)
+  for (const page of binder.pages ?? []) if ((page?.addedBy ?? binder.shared?.ownerId) === me) out.add(`page:${page.id}`);
   return out;
 }
 
@@ -191,16 +192,25 @@ async function change(binder, edit, send) {
 
 const has = (binder, target, emoji, me) => (binder.shared?.talk?.reactions ?? []).some((r) => r.target === target && r.emoji === emoji && r.user === me);
 
+const sending = new Set(); // (an emoji being sent: taps on it wait, so they can't cross)
+
 // Your emoji on it, or off again if it was there. Resolves to true (now on) or false.
 export async function toggleReaction(binder, target, emoji) {
-  if (!api.TARGET.test(target) || !api.EMOJIS.includes(emoji)) return false;
+  if (!api.TARGET.test(target) || !api.EMOJIS.includes(emoji) || !binder.shared) return false;
   const me = api.myId();
+  const key = `${binder.shared.id} ${target} ${emoji}`;
+  if (sending.has(key)) return has(binder, target, emoji, me);
   const on = !has(binder, target, emoji, me);
-  await change(binder,
-    (talk) => ({ ...talk, reactions: on
-      ? [...talk.reactions, { id: PENDING, target, user: me, emoji }]
-      : talk.reactions.filter((r) => !(r.target === target && r.emoji === emoji && r.user === me)) }),
-    () => (on ? api.addReaction(binder.shared.id, target, emoji) : api.removeReaction(binder.shared.id, target, emoji)));
+  sending.add(key);
+  try {
+    await change(binder,
+      (talk) => ({ ...talk, reactions: on
+        ? [...talk.reactions, { id: PENDING, target, user: me, emoji }]
+        : talk.reactions.filter((r) => !(r.target === target && r.emoji === emoji && r.user === me)) }),
+      () => (on ? api.addReaction(binder.shared.id, target, emoji) : api.removeReaction(binder.shared.id, target, emoji)));
+  } finally {
+    sending.delete(key);
+  }
   return on;
 }
 

@@ -440,10 +440,11 @@ export const TARGET = /^(item|page):[A-Za-z0-9_-]{1,80}$/;
 export async function fetchTalk(id) {
   try {
     const [reactions, comments] = await Promise.all([
-      call(table('together_reactions', `binder_id=${eq(id)}&select=id,target,user_id,emoji&order=id&limit=3000`)).then((r) => r.json()),
+      // (the newest ones, if there are ever more than that)
+      call(table('together_reactions', `binder_id=${eq(id)}&select=id,target,user_id,emoji&order=id.desc&limit=3000`)).then((r) => r.json()),
       call(table('together_comments', `binder_id=${eq(id)}&select=id,target,user_id,text,created_at&order=id.desc&limit=1000`)).then((r) => r.json()),
     ]);
-    return { reactions, comments: comments.reverse() };
+    return { reactions: reactions.reverse(), comments: comments.reverse() };
   } catch (err) {
     if (err.offline) throw err;
     return null;

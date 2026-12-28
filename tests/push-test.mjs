@@ -125,7 +125,7 @@ globalThis.fetch = async (address, init = {}) => {
       rows.forEach((n) => { n.pushed_at = JSON.parse(init.body).pushed_at; });
       return json(rows.map(({ binder_id, message: m, counts }) => ({ binder_id, message: m, counts })));
     }
-    if (table === 'together_binders') return json([{ name: 'Our binder', ...(/pages/.test(q.get('select')) ? { pages: [{ id: 'p1', addedBy: FRIEND }] } : {}) }]);
+    if (table === 'together_binders') return json([{ name: 'Our binder', ...(/pages/.test(q.get('select')) ? { owner: FRIEND, pages: [{ id: 'p1', addedBy: FRIEND }, { id: 'p2' }] } : {}) }]);
     // (M26)
     if (table === 'together_comments' && method === 'PATCH') {
       const since = Date.parse(decodeURIComponent(q.get('created_at').replace('gt.', '')));
@@ -209,6 +209,10 @@ check('an old comment isn\'t sent', (await (await call('POST', { comment: 23 }))
 check('nobody can send someone else\'s comment', (await (await call('POST', { comment: 20 })).json()).sent === 0 && !delivered.length);
 const onPage = await (await call('POST', { comment: 22 })).json();
 check('a comment on a journal page goes to whoever made the page', onPage.sent === 1 && delivered.length === 1 && delivered[0].url.endsWith('friend-phone'), delivered.map((d) => d.url).join(' '));
+store.comments.push({ id: 24, binder_id: BINDER, target: 'page:p2', user_id: SENDER, text: 'old page', created_at: Date.now() - 1000, pushed_at: null });
+delivered.length = 0;
+const oldPage = await (await call('POST', { comment: 24 })).json();
+check('a page made before sharing (no addedBy) counts as the owner\'s', oldPage.sent === 1 && delivered[0]?.url.endsWith('friend-phone'), JSON.stringify(oldPage));
 check('a nonsense comment request is refused', (await call('POST', { comment: 'x' })).status === 400);
 check('the browser can ask (CORS)', (await call('OPTIONS')).headers.get('Access-Control-Allow-Origin') === '*');
 const before = globalThis.Deno;

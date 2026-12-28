@@ -334,7 +334,7 @@
 .talk-sheet__body { display: grid; gap: 12px; align-content: start; }
 .talk-sheet .talk-emojis { justify-content: flex-start; }
 .talk-sheet .talk-emoji { color: inherit; background: rgba(128, 128, 128, 0.14); box-shadow: none; }
-.talk-sheet .talk-emoji[aria-pressed="true"] { background: #ffeef4; }
+.talk-sheet .talk-emoji[aria-pressed="true"] { color: #3a3437; background: #ffeef4; }
 
 .talk-sheet__list {
   display: grid;
@@ -390,6 +390,7 @@
   font: inherit;
   font-size: 16px; /* (iPhone doesn't zoom in on 16px and up) */
   resize: vertical;
+  color: #3a3437;
   background: #fff;
 }
 .talk-sheet__send { flex: none; }

@@ -688,6 +688,27 @@ try {
   del.click();
   await until(() => server.comments.length === 1 && talkSheet(docA).querySelectorAll('.talk-comment').length === 1, 4000);
   check('…then it\'s deleted (on the server too)', server.comments.length === 1 && server.comments[0].user_id !== deeId);
+  // A friend deletes theirs while you look: it goes from your screen by itself
+  docB.querySelector(`.book .card[data-card-id="${talkCardId}"]`).click();
+  await until(() => viewer(docB), 3000);
+  viewer(docB).querySelector('.talk-bar__comments').click();
+  await until(() => talkSheet(docB)?.querySelector('.talk-comment__delete'), 3000);
+  talkSheet(docB).querySelector('.talk-comment__delete').click();
+  talkSheet(docB).querySelector('.talk-comment__delete').click();
+  await until(() => server.comments.length === 0, 4000);
+  await until(() => talkSheet(docA)?.querySelectorAll('.talk-comment').length === 0, 6000);
+  check('a comment a friend deletes goes from your open comments by itself', server.comments.length === 0 && talkSheet(docA)?.querySelectorAll('.talk-comment').length === 0);
+  talkSheet(docB).querySelector('.workshop__close').click();
+  viewer(docB).querySelector('.viewer__close').click();
+  // Two quick taps on the same emoji don't cross on the way
+  talkSheet(docA).querySelector('[data-emoji="😍"]').click();
+  talkSheet(docA).querySelector('[data-emoji="😍"]').click();
+  await wait(1500);
+  const loves = server.reactions.filter((r) => r.emoji === '😍');
+  check('two quick taps on an emoji: the second waits (so the server and the screen agree)', loves.length === 1
+    && talkSheet(docA).querySelector('[data-emoji="😍"]').getAttribute('aria-pressed') === 'true', `${loves.length} / ${talkSheet(docA).querySelector('[data-emoji="😍"]').getAttribute('aria-pressed')}`);
+  talkSheet(docA).querySelector('[data-emoji="😍"]').click();
+  await until(() => !server.reactions.some((r) => r.emoji === '😍'), 3000);
   talkSheet(docA).querySelector('[data-emoji="❤️"]').click();
   await until(() => server.reactions.length === 0, 4000);
   check('tapping ❤️ again takes it back', server.reactions.length === 0);
@@ -718,6 +739,11 @@ try {
   const shown = (await A.eval("import('/src/together/News.js')")).newsLines({ members: [{ id: 'm', name: 'Mina', color: '#a68ae0' }] },
     { inbox: [{ kind: 'reaction', from: 'm', target: 'item:a', emoji: '😍' }, { kind: 'reaction', from: 'm', target: 'item:b', emoji: '🔥' }, { kind: 'comment', from: 'm', target: 'item:a', text: 'hi' }] });
   check('news: a friend\'s reactions make one line; comments one each', shown.map((l) => `${l.name} ${l.text}`).join(' | ') === 'Mina “hi” | Mina reacted 😍🔥 to 2 things you added', shown.map((l) => `${l.name} ${l.text}`).join(' | '));
+  const talkMod = await A.eval("import('/src/together/talk.js')");
+  const myIdA = (await A.eval("import('/src/together/api.js')")).myId();
+  const before = { id: 'x', pages: [{ id: 'old-page' }], shared: { id: crypto.randomUUID(), ownerId: myIdA, addedBy: {}, members: [], talkSeen: { c: 0, r: 0 } } };
+  const heard = talkMod.applyTalk(before, { reactions: [], comments: [{ id: 5, target: 'page:old-page', user_id: 'someone', text: 'pretty', created_at: new Date().toISOString() }] }, talkMod.talkEpoch(before));
+  check('a comment on a page made before sharing (no addedBy) is news for the owner', heard.length === 1 && heard[0].text === 'pretty');
   await toShelf(A);
 
   // Can't delete a shared binder by accident; the friend can leave

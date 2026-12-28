@@ -264,8 +264,11 @@ export function createServer() {
       if (method === 'DELETE') {
         const keep = (x) => !(x.user_id === uid && (q.id ? x.id === Number(q.id.replace('eq.', ''))
           : x.binder_id === val(q.binder_id) && x.target === decodeURIComponent(val(q.target)) && x.emoji === decodeURIComponent(val(q.emoji))));
+        const gone = list.filter((x) => !keep(x));
         if (isComment) server.comments = server.comments.filter(keep);
         else server.reactions = server.reactions.filter(keep);
+        // (like Realtime: a delete only says its id)
+        for (const x of gone) notifyDelete(x.binder_id, path.slice(9), { id: x.id });
         return { status: 204 };
       }
       const b = val(q.binder_id);
