@@ -401,7 +401,7 @@ export function openSongList({ title = 'Songs', getSongs, playing = () => -1, on
       <button class="workshop__close" type="button" aria-label="Close">✕</button>
     </header>
     <ol class="cd-tracks__list"></ol>
-    <p class="workshop__error" role="alert"></p>
+    <p class="workshop__error" role="alert" hidden></p>
     <footer class="workshop__footer">
       <button class="workshop__primary cd-tracks__add" type="button">＋ Add song</button>
     </footer>
@@ -422,11 +422,12 @@ export function openSongList({ title = 'Songs', getSongs, playing = () => -1, on
   async function change(fn, focusAfter = null) {
     if (busy || !onChange) return;
     busy = true;
-    errorEl.textContent = '';
+    errorEl.hidden = true;
     try {
       await onChange(fn);
     } catch {
       errorEl.textContent = 'That couldn\'t be saved. Try again.';
+      errorEl.hidden = false;
     } finally {
       busy = false;
     }

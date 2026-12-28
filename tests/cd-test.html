@@ -199,6 +199,19 @@ try {
   cdView.destroy();
   stageEl.remove();
 
+  // Shared with friends: a song a friend added has its sound on their phone
+  const ours = { ...newCd({ name: 'Ours' }), shared: { meId: 'me' }, cards: {}, merch: {} };
+  floorOf(ours).items.push({ ...newSong(null, 'Hers'), addedBy: 'u2' }, { ...newSong(null, 'Mine'), addedBy: 'me' });
+  const oursEl = document.createElement('div');
+  document.body.append(oursEl);
+  const oursView = mountCd(oursEl, ours, { fadeIn: false, onSongs: async () => {}, marks: { who: (id) => (id === 'u2' ? { name: 'Mina' } : null) } });
+  const away = oursEl.querySelector('.cd-now__away');
+  check('shared: a friend\'s song without a sound here says whose phone it\'s on', away.textContent === '🎵 This song is on Mina\'s phone' && !away.hidden, away.textContent);
+  oursEl.querySelector('.cd-player__next').click();
+  check('…one of yours without a sound here just says there\'s none on this phone', /No sound for this song on this phone/.test(away.textContent));
+  oursView.destroy();
+  oursEl.remove();
+
   // ---------- In the app ----------
   await new Promise((r) => { f.onload = r; f.src = '/index.html?memory&binder'; });
   win = f.contentWindow; doc = win.document;
