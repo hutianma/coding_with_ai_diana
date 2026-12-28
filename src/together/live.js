@@ -78,6 +78,7 @@ export function followBinder(sharedId, { onChange, onState = () => {} }) {
           postgres_changes: [
             filter('together_binders', 'id'), filter('together_items', 'binder_id'), filter('together_members', 'binder_id'),
             filter('together_news', 'binder_id'), // (M25: a friend told you something)
+            filter('together_reactions', 'binder_id'), filter('together_comments', 'binder_id'), // (M26)
             // Deletes can't be filtered by the server: hear them all and keep this binder's
             // (they only carry ids). A friend leaving; the owner stopping sharing.
             { event: 'DELETE', schema: 'public', table: 'together_members' },
@@ -126,6 +127,7 @@ export function followBinder(sharedId, { onChange, onState = () => {} }) {
         }
         const record = data.record ?? data.new ?? {};
         if (record.updated_by && record.updated_by === api.myId()) return; // your own change
+        if (/^together_(reactions|comments)$/.test(data.table ?? '') && record.user_id === api.myId()) return; // (your own reaction or comment)
         onChange();
       } else if (msg.event === 'phx_error' || msg.event === 'phx_close' || (msg.event === 'system' && msg.payload?.status === 'error')) {
         ws.close();
