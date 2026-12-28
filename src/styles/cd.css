@@ -753,3 +753,9 @@
   box-shadow: none;
   background: radial-gradient(ellipse 60% 6% at 50% 99%, rgba(0, 0, 0, 0.18), transparent 70%);
 }
+
+/* A CD in a box (JournalPage.js): its case, as on the shelf */
+.piece--cd { aspect-ratio: 1 / 1.45; }
+.piece__cd { display: block; width: 100%; height: 100%; cursor: pointer; }
+.journal-editor__thing--cd { width: 46px; height: 66px; background: transparent; }
+.journal-editor__thing--cd .cd-face { display: block; width: 100%; height: 100%; }

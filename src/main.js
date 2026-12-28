@@ -187,6 +187,7 @@ async function start() {
         onArrange: arrangeBox,
         onNewLetter: newLetter,
         onEditLetter: editLetter,
+        onReloadSounds: () => reloadSounds(binder),
         marks: marksFor(binder),
       });
       together.follow(binder.shared ? binder : null);
@@ -593,6 +594,7 @@ async function start() {
       box: isGacha(binder) ? 'machine' : 'bottom',
       cards,
       merch,
+      cds: binders.filter(isCd), // (a copy of one can go in a box)
       onSave: async (page) => {
         // (shown on the box's lining, but the bottom itself keeps its own paper)
         await saveJournalPage(binder, { ...page, paper: floorOf(binder).paper });

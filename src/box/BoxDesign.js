@@ -56,7 +56,7 @@ export function floorToShow(binder) {
 // How many things are in a box (cards and merch on its bottom, and letters)
 export function countThings(box) {
   const floor = box.pages.find((page) => page.box);
-  const things = floor ? floor.items.filter((item) => item.kind === 'card' || item.kind === 'merch').length : 0;
+  const things = floor ? floor.items.filter((item) => ['card', 'merch', 'cd'].includes(item.kind)).length : 0;
   return things + lettersOf(box).length;
 }
 

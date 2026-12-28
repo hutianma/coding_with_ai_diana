@@ -3,6 +3,7 @@
 // crinkle paper (or bubble wrap, or nothing): tap one to pick it up. The letters are clipped inside the top flap, which
 // opens right back like a lid: tap one to unfold it. Close the box and
 // it's taped up again (tear it open next time). With Reduce Motion, it opens without moving.
+import { openBoxCd } from '../cd/CdPlayer.js';
 import { decorateBox, thingsLabel, boxOf, floorToShow } from './BoxDesign.js';
 import { floorOf, lettersOf } from '../storage/collection.js';
 import { createJournalSurface } from '../journal/JournalPage.js';
@@ -18,7 +19,7 @@ const OPEN_AT = 0.6; // let go after tearing this far down, and it tears the res
 // onShelf(): back to the shelf. onEditBox(): decorate the outside (while it's closed).
 // onArrange(): put things in and move them around. onNewLetter(): write a letter for the box.
 // onEditLetter(index): change letter number index (0 = the first). marks: as in mountBinder.
-export function mountBox(root, box, { startOpen = false, toolbarEnd = null, notice = null, fadeIn = true, onShelf = null, onEditBox = null, onArrange = null, onNewLetter = null, onEditLetter = null, marks = null } = {}) {
+export function mountBox(root, box, { startOpen = false, toolbarEnd = null, notice = null, fadeIn = true, onShelf = null, onEditBox = null, onArrange = null, onNewLetter = null, onEditLetter = null, onReloadSounds = null, marks = null } = {}) {
   const things = { cards: box.cards ?? {}, merch: box.merch ?? {} };
   const view = document.createElement('div');
   view.className = fadeIn ? 'box-view' : 'box-view box-view--still';
@@ -77,7 +78,7 @@ export function mountBox(root, box, { startOpen = false, toolbarEnd = null, noti
 
   // The inside: the bottom with everything on it, and the folded letters
   const surface = createJournalSurface(floorToShow(box), things);
-  for (const thing of surface.querySelectorAll('[data-card-id], [data-merch-id]')) {
+  for (const thing of surface.querySelectorAll('[data-card-id], [data-merch-id], [data-cd-item]')) {
     const piece = thing.closest('.piece');
     thing.tabIndex = -1;
     thing.setAttribute('role', 'button');
@@ -217,6 +218,11 @@ export function mountBox(root, box, { startOpen = false, toolbarEnd = null, noti
 
   // ---------- Picking things up ----------
   function pickUp(el) {
+    if ('cdItem' in el.dataset) { // a CD: its little player (M27)
+      const item = floorToShow(box).items.find((i) => i.kind === 'cd' && (i.id ?? '') === el.dataset.cdItem);
+      if (item) openBoxCd(item, el, { onReloadSounds });
+      return;
+    }
     const who = marks?.things?.[el.dataset.cardId ?? el.dataset.merchId];
     const note = who ? `Added by ${who.name}` : '';
     if (el.dataset.cardId) {
@@ -227,7 +233,7 @@ export function mountBox(root, box, { startOpen = false, toolbarEnd = null, noti
       if (item) openMerchViewer(item, el, { cards: things.cards, note });
     }
   }
-  const PICKABLE = '.box-floor [data-card-id], .box-floor [data-merch-id]';
+  const PICKABLE = '.box-floor [data-card-id], .box-floor [data-merch-id], .box-floor [data-cd-item]';
   $('.box-inside').addEventListener('click', (event) => {
     if (!open) return;
     const el = event.target.closest?.(PICKABLE);

@@ -1,0 +1,238 @@
+<!--
+  Automated tests for CDs in boxes and old CDs (M27): a copy of a shelf CD (its look and songs)
+  put in a box from ✎ Arrange, drawn as a CD case, tapped to play in a small player; changing the
+  shelf CD doesn't change the copy; gifts carry it (songs and sounds); friends (Together) get the
+  names only, each phone keeps its own sounds; an old CD (cards and merch as tracks) arriving as
+  a gift turns into songs when it's opened.
+  Run:  python3 -m http.server 8765   (from the project folder)
+  Open: http://localhost:8765/tests/cdbox-test.html  → every line should say PASS.
+  Uses made-up test pictures and a made-up beep, never real photos or music. Runs with ?memory (no saved data touched).
+-->
+<!doctype html><meta charset="utf-8">
+<link rel="stylesheet" href="/src/styles/base.css">
+<link rel="stylesheet" href="/src/styles/journal.css">
+<link rel="stylesheet" href="/src/styles/cd.css">
+<body>
+<h1>CDs in boxes</h1>
+<iframe id="f" style="width:390px;height:844px;border:0"></iframe>
+<pre id="out">running…</pre>
+<script type="module">
+import { newCd, newBox, floorOf, tossedIn } from '/src/storage/collection.js';
+import { songsOf, newSong, cdCopy, boxCdOf, soundsById, withSounds } from '/src/cd/songs.js';
+import { createPiece } from '/src/journal/JournalPage.js';
+import { packGift, openGift } from '/src/gift/giftFile.js';
+import { countThings } from '/src/box/BoxDesign.js';
+import { snapshot } from '/src/together/sync.js';
+
+function beep(seconds = 0.5) {
+  const rate = 8000, n = Math.round(rate * seconds);
+  const bytes = new Uint8Array(44 + n);
+  const v = new DataView(bytes.buffer);
+  const word = (at, w) => [...w].forEach((c, i) => { bytes[at + i] = c.charCodeAt(0); });
+  word(0, 'RIFF'); v.setUint32(4, 36 + n, true); word(8, 'WAVE'); word(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); word(36, 'data'); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) bytes[44 + i] = 128 + Math.round(60 * Math.sin(i / 4));
+  return bytes;
+}
+const sound = (name, seconds = 1) => ({ audio: new Blob([beep(seconds)], { type: 'audio/wav' }), name, recorded: false });
+
+const out = document.getElementById('out');
+const results = [];
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const check = (name, ok, extra = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : '  ← ' + extra}`);
+let win, doc;
+async function until(test, ms = 8000) {
+  for (let t = 0; t < ms; t += 50) { if (test()) return true; await wait(50); }
+  return false;
+}
+function testPicture(hue) {
+  const c = document.createElement('canvas'); c.width = 900; c.height = 1300;
+  const g = c.getContext('2d'); g.fillStyle = `hsl(${hue} 80% 50%)`; g.fillRect(0, 0, 900, 1300);
+  return new Promise((r) => c.toBlob((b) => r(new File([b], 'p.png', { type: 'image/png' })), 'image/png'));
+}
+async function makeCard(hue) {
+  doc.querySelector('[data-action="new"]').click(); doc.querySelector('[data-make="card"]').click();
+  await until(() => doc.querySelector('input.photo-picker'));
+  const input = doc.querySelector('input.photo-picker');
+  const dt = new win.DataTransfer();
+  dt.items.add(new win.File([await testPicture(hue)], 'p.png', { type: 'image/png' }));
+  input.files = dt.files;
+  input.dispatchEvent(new win.Event('change'));
+  await until(() => doc.querySelector('.crop__img')?.naturalWidth > 0);
+  for (let i = 0; i < 3; i++) { doc.querySelector('dialog[open] .workshop__primary')?.click(); await wait(400); }
+  await until(() => !doc.querySelector('dialog[open]'));
+}
+const dialog = (sel) => doc.querySelector(`dialog${sel}[open]`);
+const $ = (sel) => doc.querySelector(sel);
+async function newOnShelf(kind) {
+  $('.toolbar__shelf').click();
+  await until(() => $('.shelf__new'));
+  $('.shelf__new').click(); await wait(300);
+  if (!$(`[data-make="${kind}"]`)) $('.shelf__new').click();
+  await until(() => $(`[data-make="${kind}"]`));
+  $(`[data-make="${kind}"]`).click();
+  await until(() => dialog('.box-editor'));
+}
+async function openOnShelf(name) {
+  $('.toolbar__shelf').click();
+  await until(() => $('.shelf-view'));
+  await wait(300);
+  const btn = [...doc.querySelectorAll('.shelf__binder')].find((b) => b.dataset.label?.startsWith(`${name}, `));
+  btn.click(); // (picks it; Open takes it out)
+  await wait(400);
+  if ($('.shelf-view')) $('.shelf__open').click();
+  await until(() => !$('.shelf-view') && $('.toolbar__title')?.textContent === name, 5000);
+  await wait(400);
+}
+
+try {
+  // ---------- A copy of a CD ----------
+  const art = await testPicture(120);
+  const shelfCd = { ...newCd({ name: 'Snow' }), cover: { kind: 'cd', color: '#ffd977', art, disc: 'art', stickers: [] } };
+  const beepSound = sound('Beep');
+  floorOf(shelfCd).items.push(newSong(beepSound), newSong(null, 'Quiet'));
+  const copy = cdCopy(shelfCd);
+  check('a copy of a CD: its name, look and songs (sounds too), the songs with new ids', copy.name === 'Snow' && copy.color === '#ffd977' && copy.art === art && copy.disc === 'art'
+    && copy.songs.map((s) => s.name).join() === 'Beep,Quiet' && copy.songs[0].sound === beepSound && !copy.songs[1].sound
+    && copy.songs.every((s, i) => s.id && s.id !== songsOf(shelfCd)[i].id));
+  check('…filled in when shown (odd values fixed)', boxCdOf({ cd: { name: ' ', color: 'red;}', songs: [null, { name: 'x' }] } }).name === 'CD'
+    && boxCdOf({ cd: { color: 'red;}' } }).color === '#b9c4e8' && boxCdOf({ cd: { songs: [null, { name: 'x' }] } }).songs.length === 1 && boxCdOf({}).songs.length === 0);
+  const piece = createPiece({ id: 'cd1', kind: 'cd', cd: copy, x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+  check('in a box it\'s drawn as its case with the disc peeking out (tap: data-cd-item)', piece.classList.contains('piece--cd') && piece.querySelector('[data-cd-item="cd1"]')
+    && !!piece.querySelector('.cd-face__case .cd-art--picture') && !!piece.querySelector('.cd-face__disc') && piece.dataset.name === 'CD “Snow”');
+  const box = newBox({ name: 'Present' });
+  floorOf(box).items.push({ id: 'cd1', kind: 'cd', cd: copy, x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+  check('a CD counts as a thing in the box', countThings(box) === 1);
+
+  // ---------- Gifts and friends ----------
+  const gift = await openGift(await packGift({ binder: box, cards: {} }));
+  const gotCd = floorOf(gift.binder).items.find((i) => i.kind === 'cd');
+  check('a box with a CD as a gift: the CD comes too (its art, songs and their sounds)', !!gotCd && gotCd.cd.name === 'Snow' && gotCd.cd.art instanceof Blob
+    && gotCd.cd.songs.map((s) => s.name).join() === 'Beep,Quiet' && gotCd.cd.songs[0].sound?.audio.type === 'audio/wav' && gotCd.cd.songs[0].sound.audio.size === beepSound.audio.size
+    && !gotCd.cd.songs[1].sound && gotCd.cd.songs[0].id !== copy.songs[0].id);
+  const shared = await snapshot(box, {}, {}, 'folder');
+  check('shared with friends: the CD\'s song names go, the sounds stay on this phone', JSON.stringify(shared.doc).includes('Beep') && !JSON.stringify(shared.doc).includes('"sound"')
+    && [...shared.photos.values()].every((b) => !b.type.startsWith('audio/')));
+  const strip = (v) => (Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' && !(v instanceof Blob) ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'sound').map(([k, x]) => [k, strip(x)])) : v);
+  const back = withSounds(strip(box.pages), soundsById(box.pages));
+  check('…a friend\'s change coming in keeps this phone\'s sounds on the CD\'s songs', back[0].items[0].cd.songs[0].sound === beepSound && !back[0].items[0].cd.songs[1].sound);
+
+  // ---------- In the app ----------
+  await new Promise((r) => { f.onload = r; f.src = '/index.html?memory&binder'; });
+  win = f.contentWindow; doc = win.document;
+  win.confirm = () => true;
+  const RealAudio = win.Audio;
+  win.Audio = function Audio(...args) { win.__audio = new RealAudio(...args); return win.__audio; };
+  await until(() => $('.book'), 20000);
+  await makeCard(0);
+  $('.toolbar__back')?.click(); await wait(900);
+
+  // A CD with a song
+  await newOnShelf('cd');
+  let ed = dialog('.box-editor');
+  const nameInput = ed.querySelector('input[name="name"]');
+  nameInput.value = 'Snow'; nameInput.dispatchEvent(new win.Event('input'));
+  ed.querySelector('.workshop__primary').click();
+  await until(() => $('.cd-view'));
+  $('.cd-actions__songs').click();
+  await until(() => dialog('.cd-tracks'));
+  dialog('.cd-tracks').querySelector('.cd-tracks__add').click();
+  await until(() => dialog('.sound-editor'));
+  const dt = new win.DataTransfer();
+  dt.items.add(new win.File([beep(3)], 'Beep.wav', { type: 'audio/wav' }));
+  const input = dialog('.sound-editor').querySelector('.sound-editor__choose input');
+  input.files = dt.files;
+  input.dispatchEvent(new win.Event('change'));
+  await wait(300);
+  dialog('.sound-editor').querySelector('.sound-editor__save').click();
+  await until(() => !dialog('.sound-editor') && dialog('.cd-tracks').querySelectorAll('.cd-song').length === 1);
+  dialog('.cd-tracks').querySelector('.workshop__close').click();
+  check('a CD on the shelf with a song', $('.cd-player__name').textContent === '♪ Beep');
+
+  // A box, and the CD put in it
+  await newOnShelf('box');
+  dialog('.box-editor').querySelector('.workshop__primary').click();
+  await until(() => $('.box-view'));
+  $('.box-actions__open').click();
+  await wait(1200);
+  $('.box-actions__arrange').click();
+  await until(() => dialog('.journal-editor'));
+  const cdButtons = dialog('.journal-editor').querySelectorAll('[data-list="cds"] .journal-editor__thing');
+  check('Fill the box: "💿 A CD" offers each CD on your shelf (drawn as its case)', cdButtons.length === 1 && /Add the CD “Snow”/.test(cdButtons[0].getAttribute('aria-label'))
+    && !!cdButtons[0].querySelector('.cd-face__case'));
+  cdButtons[0].click();
+  await wait(100);
+  check('…tapping it puts a copy in', !!dialog('.journal-editor').querySelector('.journal-editor__preview .piece--cd'));
+  dialog('.journal-editor').querySelector('.workshop__primary').click();
+  await until(() => !dialog('.journal-editor') && $('.box-floor [data-cd-item]'));
+  const caseEl = $('.box-floor [data-cd-item]');
+  check('in the box: the CD\'s case, to pick up', !!caseEl && caseEl.getAttribute('role') === 'button' && /Pick up CD “Snow”/.test(caseEl.getAttribute('aria-label')));
+
+  // Playing it
+  caseEl.click();
+  await until(() => dialog('.cd-mini'));
+  let mini = dialog('.cd-mini');
+  check('tapping it: a small player (its name, the disc, the song)', /💿 Snow/.test(mini.querySelector('.workshop__title').textContent) && !!mini.querySelector('.cd-player__disc')
+    && mini.querySelector('.cd-now__number').textContent === 'Song 1 of 1' && mini.querySelector('.cd-now__name').textContent === 'Beep'
+    && mini.querySelector('.cd-player__name').textContent === '♪ Beep');
+  mini.querySelector('.cd-player__play').click();
+  await wait(200);
+  check('▶ plays its song', mini.querySelector('.cd-player').classList.contains('is-playing') && /^blob:/.test(win.__audio.src));
+  mini.querySelector('.cd-mini__songs').click();
+  await until(() => dialog('.cd-tracks'));
+  check('☰ Songs lists its songs (to play, not change: it\'s a copy)', dialog('.cd-tracks').querySelectorAll('.cd-song').length === 1
+    && !dialog('.cd-tracks').querySelector('.cd-song__tools') && dialog('.cd-tracks').querySelector('.cd-tracks__add').hidden);
+  dialog('.cd-tracks').querySelector('.workshop__close').click();
+  await wait(100);
+  dialog('.cd-mini').querySelector('.workshop__close').click();
+  await wait(200);
+  check('closing it stops the music', !dialog('.cd-mini') && win.__audio.paused);
+
+  // Changing the shelf CD doesn't change the copy
+  await openOnShelf('Snow');
+  $('.cd-actions__songs').click();
+  await until(() => dialog('.cd-tracks'));
+  dialog('.cd-tracks').querySelector('.cd-song__rename').click();
+  await wait(50);
+  const box2 = dialog('.cd-tracks').querySelector('.cd-song__name-form input');
+  box2.value = 'Changed';
+  box2.form.requestSubmit();
+  await until(() => /Changed/.test(dialog('.cd-tracks')?.querySelector('.cd-track__name')?.textContent));
+  dialog('.cd-tracks').querySelector('.workshop__close').click();
+  await openOnShelf('My box');
+  if (!$('.box-floor [data-cd-item]') || $('.box-inside').inert) { $('.box-actions__open')?.click(); await wait(1200); }
+  $('.box-floor [data-cd-item]').click();
+  await until(() => dialog('.cd-mini'));
+  check('the shelf CD\'s song renamed: the copy in the box keeps its own', dialog('.cd-mini').querySelector('.cd-now__name').textContent === 'Beep');
+  dialog('.cd-mini').querySelector('.workshop__close').click();
+  await wait(200);
+
+  // ---------- An old CD arriving as a gift ----------
+  const front = await testPicture(30);
+  const oldCd = newCd({ name: 'Old album' });
+  floorOf(oldCd).items.push({ ...tossedIn({ kind: 'card', cardId: 'c1' }), sound: sound('Old song') }, tossedIn({ kind: 'card', cardId: 'c2' }, 1));
+  const oldFile = await packGift({ binder: oldCd, cards: { c1: { id: 'c1', front, createdAt: 1 }, c2: { id: 'c2', front: await testPicture(60), createdAt: 2 } } });
+  $('.toolbar__shelf').click();
+  await until(() => $('.shelf-view'));
+  $('.shelf-view__gift').click(); await wait(50);
+  doc.querySelector('dialog.make-menu[open] [data-make="open"]').click();
+  await until(() => $('input.gift-picker'));
+  const t = new win.DataTransfer();
+  t.items.add(new win.File([await oldFile.text()], 'gift.json', { type: 'application/json' }));
+  $('input.gift-picker').files = t.files;
+  $('input.gift-picker').dispatchEvent(new win.Event('change'));
+  await until(() => dialog('.unboxing'));
+  dialog('.unboxing').querySelector('.unboxing__box').click();
+  await until(() => !dialog('.unboxing').querySelector('.unboxing__keep').hidden, 5000);
+  dialog('.unboxing').querySelector('.unboxing__keep').click();
+  await until(() => !dialog('.unboxing') && $('.cd-view'), 8000);
+  await until(() => $('.cd-player__name')?.textContent === '♪ Old song', 5000);
+  check('an old CD (cards as tracks): opened, the track with a sound is a song now', $('.toolbar__title').textContent === 'Old album' && $('.cd-player__number').textContent === '01/01'
+    && $('.cd-player__name').textContent === '♪ Old song', `${$('.cd-player__number')?.textContent} ${$('.cd-player__name')?.textContent}`);
+  check('…it says how many things left the CD (they stay in your binders)', /1 card or piece of merch without a sound left “Old album”/.test($('.together-toast')?.textContent ?? ''), $('.together-toast')?.textContent);
+} catch (e) {
+  results.push('ERROR ' + e.stack);
+}
+out.textContent = results.join('\n');
+</script>

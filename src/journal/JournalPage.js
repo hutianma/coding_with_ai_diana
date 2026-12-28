@@ -9,6 +9,7 @@
 //   { kind: 'tape', pattern }                              a strip of washi tape
 //   { kind: 'text', text, font, color, align, pen }        align: 'left' | 'center' | 'right'
 //                                                          (older texts: centered); pen: pens.js
+//   { kind: 'cd', cd }                                     a CD in a box (a copy, cd/songs.js)
 import { createSticker, placeSticker } from '../decor/stickers.js';
 import { createCard, cardName } from '../cards/Card.js';
 import { createBadge, badgeName } from '../merch/Badge.js';
@@ -17,6 +18,7 @@ import { createCardSleeve, sleeveName, sleeveRatio, sleeveWidthPerCard } from '.
 import { fontCss, FONTS } from '../binder/CoverDesign.js';
 import { makeId } from '../storage/ids.js';
 import { penOf, preparePens } from '../decor/pens.js';
+import { decorateCd } from '../cd/CdDesign.js';
 
 export const PAPERS = [
   { value: 'plain', name: 'Plain' },
@@ -58,7 +60,7 @@ export const TEXT_ALIGNS = [
 export const alignOf = (item) => (TEXT_ALIGNS.some((a) => a.value === item.align) ? item.align : 'center');
 
 // How wide things are at scale 1, as a fraction of the page's width
-const WIDTH = { card: 0.34, badge: 0.3, polaroid: 0.36, polaroidWide: 0.62, tape: 0.46 };
+const WIDTH = { card: 0.34, badge: 0.3, polaroid: 0.36, polaroidWide: 0.62, tape: 0.46, cd: 0.3 };
 
 export function newJournalPage() {
   return { id: makeId('page'), kind: 'journal', paper: 'lined', items: [] };
@@ -73,6 +75,7 @@ export function canShow(item, { cards = {}, merch = {} } = {}) {
   if (item.kind === 'card') return Boolean(cards[item.cardId]);
   if (item.kind === 'merch') return Boolean(merch[item.merchId]);
   if (item.kind === 'text') return Boolean(item.text?.trim());
+  if (item.kind === 'cd') return Boolean(item.cd) && typeof item.cd === 'object';
   return ['builtin', 'image', 'tape'].includes(item.kind);
 }
 
@@ -113,6 +116,16 @@ export function createPiece(item, things = {}) {
       el.dataset.name = polaroidName(thing);
     }
     el.firstElementChild.dataset.merchId = thing.id;
+  } else if (item.kind === 'cd') {
+    // A CD's case with its disc peeking out, as on the shelf (tap it in a box to play it)
+    const name = String(item.cd.name ?? '').trim() || 'CD';
+    const face = document.createElement('span');
+    face.className = 'piece__cd';
+    face.dataset.cdItem = item.id ?? '';
+    decorateCd(face, { name, pages: [], cover: { kind: 'cd', color: item.cd.color, art: item.cd.art, disc: item.cd.disc, stickers: [] } }, { stickers: false });
+    el.append(face);
+    el.dataset.width = WIDTH.cd;
+    el.dataset.name = `CD “${name}”`;
   } else if (item.kind === 'tape') {
     const tape = TAPES.find((t) => t.value === item.pattern) ?? TAPES[0];
     const strip = document.createElement('span');

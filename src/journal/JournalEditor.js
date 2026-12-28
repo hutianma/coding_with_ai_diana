@@ -1,6 +1,8 @@
 // Decorate a journal page: choose the paper, then add your cards, badges, polaroids,
 // stickers, washi tape and text, and move, resize and turn them on the page.
 // A live preview at the top; Save keeps it, Cancel doesn't.
+import { decorateCd } from '../cd/CdDesign.js';
+import { cdCopy } from '../cd/songs.js';
 import { createJournalSurface, createPiece, canShow, paperOf, alignOf, PAPERS, TAPES, TEXT_COLORS, TEXT_MAX, TEXT_ALIGNS } from './JournalPage.js';
 import { PENS, penOf } from '../decor/pens.js';
 import { colorWheel, showColor, onColorWheel } from '../decor/colorWheel.js';
@@ -18,7 +20,7 @@ import { createCardSleeve, sleeveName } from '../merch/CardSleeve.js';
 // onDelete(): delete the page (only offered for a page that's already in the binder).
 // box: it's the bottom of a box (no paper to choose: it's crinkle paper), or a letter in one.
 // box 'machine': the inside of a gacha machine (only cards and merch: each is a capsule).
-export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false, onSave, onDelete = null, box = null }) {
+export function openJournalEditor({ page, cards = {}, merch = {}, cds = [], isNew = false, onSave, onDelete = null, box = null }) {
   const things = { cards, merch };
   const thingsOnly = box === 'machine'; // (only cards and merch go in)
   const bottom = box === 'bottom' || thingsOnly; // (no paper to choose)
@@ -68,6 +70,10 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
             <legend>Your badges, polaroids &amp; sleeves</legend>
             <div class="journal-editor__things" data-list="merch"></div>
           </fieldset>
+          ${box === 'bottom' ? `<fieldset>
+            <legend>💿 A CD <small>(a copy of one on your shelf, with its songs)</small></legend>
+            <div class="journal-editor__things" data-list="cds"></div>
+          </fieldset>` : ''}
         </section>
         <section class="cover-editor__panel" data-tab="Stickers">
           <fieldset>
@@ -196,6 +202,16 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
     () => layer.add('merch', { merchId: item.id }),
   )));
   if (!merchList.length) merchBox.append(hint('Make a badge, polaroid or card sleeve first to put it here.'));
+
+  // A CD from your shelf (in a box only): a copy goes in, its look and songs (cd/songs.js)
+  const cdsBox = dialog.querySelector('[data-list="cds"]');
+  if (cdsBox) {
+    cdsBox.append(...cds.map((cd) => {
+      const face = decorateCd(document.createElement('span'), cd, { stickers: false });
+      return thingButton('cd', face, `the CD “${cd.name}”`, () => layer.add('cd', { cd: cdCopy(cd) }));
+    }));
+    if (!cds.length) cdsBox.append(hint('Make a CD player on your shelf first to put a copy of it here.'));
+  }
 
   // picture: an image URL, or a drawing (a sleeve)
   function thingButton(kind, picture, name, onClick) {
