@@ -13,10 +13,11 @@
 // A gacha machine is a box whose cover says kind: 'gacha' (so an older copy of the app, e.g. a
 // friend's sharing it, simply sees a box and keeps it as one): each card, merch and letter in
 // it is a capsule. Only how it's drawn is different. A CD player is one too (cover kind: 'cd'):
-// each card and piece of merch in it is a track, and its letters are the album's booklet.
+// its songs are kept on its bottom (cd/songs.js), and its letters are the album's booklet.
 import { get, getAll, writeMany } from './db.js';
 import { makeId } from './ids.js';
 import { emptySlots } from '../binder/layout.js';
+import { soundsById } from '../cd/songs.js';
 
 export const LAYOUTS = ['2x2', '3x3'];
 
@@ -315,13 +316,20 @@ export async function saveJournalPage(binder, page, insertAt = binder.pages.leng
 // still holds may not be readable any more. Those are read again from storage (cd/sound.js).
 const canRead = (blob) => blob.slice(0, 1).arrayBuffer().then(() => true, () => false);
 export async function reloadSounds(binder) {
-  const floor = binder.pages.find((page) => page.box);
+  const held = [];
+  for (const page of binder.pages) {
+    if (!isJournal(page)) continue;
+    for (const item of page.items) {
+      held.push(item);
+      if (item.kind === 'cd' && Array.isArray(item.cd?.songs)) held.push(...item.cd.songs); // (a CD in a box)
+    }
+  }
   let stored = null;
-  for (const item of floor?.items ?? []) {
-    if (!(item.sound?.audio instanceof Blob) || await canRead(item.sound.audio)) continue;
-    stored ??= (await get('binders', binder.id)) ?? {};
-    const again = stored.pages?.find((page) => page.box)?.items?.find((i) => i.id === item.id && i.id)?.sound?.audio;
-    if (again instanceof Blob && await canRead(again)) item.sound = { ...item.sound, audio: again };
+  for (const thing of held) {
+    if (!(thing?.sound?.audio instanceof Blob) || !thing.id || await canRead(thing.sound.audio)) continue;
+    stored ??= soundsById((await get('binders', binder.id))?.pages);
+    const again = stored.get(thing.id)?.audio;
+    if (again instanceof Blob && await canRead(again)) thing.sound = { ...thing.sound, audio: again };
   }
 }
 
