@@ -193,6 +193,14 @@ A milestone is finished only when **all** of these are true:
 5. ✅ **Check:** tests/together-test.html (two pretend phones react, comment, answer, delete), `node tests/push-test.mjs`, screenshots (dark theme too), code review, docs.
 6. **Setting it up (Diana, once, before it goes live):** run `supabase/together-talk.sql` in the SQL Editor, and deploy `together-push` again with the new `index.ts` (Edge Functions → together-push → Code → paste → Deploy). Until the SQL is run, the emojis say reactions aren't switched on yet.
 
+### M27: CD songs
+1. Song data (`src/cd/songs.js`): a song is a name and a sound on the CD's bottom; gifts carry songs (names cleaned); Together shares the names only, each phone keeps its own sounds (also for a CD in a box).
+2. ☰ Songs (`src/cd/CdPlayer.js`): play one, ＋ Add song (a file or your voice), ✎ rename, ↑ ↓ move, ♪ change its sound, 🗑 delete. Replaces ☰ Tracks and ＋ Fill.
+3. The player shows the album art and the song's name; a song without a sound on this phone says whose phone it's on.
+4. Old CDs: tracks with a sound become songs, the rest leave the CD, with a notice. In a shared CD nothing is taken out (that would take a friend's things off their phone): only tracks with a sound here become songs.
+5. A CD in a box: "💿 A CD" in Fill the box puts in a copy (look and songs), drawn as its case; tapping it opens a small player.
+6. ✅ **Check:** tests/cd-test.html, tests/cdbox-test.html (and the box, gift, journal, Together tests), screenshots, code review, docs. No Supabase setup needed.
+
 ### Later
 DIY card backs · share / export · unboxing mini-game · how all your things are shown in the app (e.g. a "my room" home screen) — to be designed with Diana.
 

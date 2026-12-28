@@ -22,6 +22,7 @@ import { BACK_TEXT_MAX } from '../cards/CardBack.js';
 import { LINE_MAX } from '../binder/CoverDesign.js';
 import { anyColor } from '../decor/colorWheel.js';
 import { isSoundBlob, dataUrlToSound } from '../cd/sound.js';
+import { SONG_NAME_MAX } from '../cd/songs.js';
 
 const BINDER_NAME_MAX = 40; // as in the cover editor
 
@@ -344,6 +345,22 @@ function looksLike(bytes, type) {
   return type !== 'image/webp' || String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
 }
 
+// A CD put in a box (cd/songs.js): its name and songs' names cleaned, songs with new ids
+function cleanCd(cd, newId) {
+  const from = isPlainObject(cd) ? cd : {};
+  return {
+    name: cleanText(from.name, BINDER_NAME_MAX) || 'CD',
+    color: typeof from.color === 'string' ? from.color : null,
+    art: from.art instanceof Blob ? from.art : null,
+    disc: typeof from.disc === 'string' ? from.disc : 'silver',
+    songs: (Array.isArray(from.songs) ? from.songs : []).filter(isPlainObject).map((song) => {
+      const copy = { id: newId('song', song.id) ?? makeId('song'), name: cleanText(song.name, SONG_NAME_MAX) || 'Song' };
+      if (isPlainObject(song.sound)) copy.sound = song.sound;
+      return copy;
+    }),
+  };
+}
+
 // New ids for everything, with the binder, cards and things pointing at each other again.
 // Cards the binder shows outside its pockets (on a journal page, in the cover window or in a
 // sleeve) get pockets of their own on a new page at the end, as every card lives in a pocket.
@@ -395,6 +412,8 @@ export function renumber(binder, cardList, merchList, { keep = false, binderId =
         if (item.kind === 'merch') return merchIds.has(item.merchId) ? [{ ...item, id, merchId: merchIds.get(item.merchId) }] : [];
         if (item.kind === 'image' && !(item.image instanceof Blob)) return [];
         if (item.kind === 'text') return [{ ...item, id, text: cleanText(item.text, JOURNAL_TEXT_MAX) }];
+        if (item.kind === 'song') return [{ ...item, id, name: cleanText(item.name, SONG_NAME_MAX) || 'Song' }];
+        if (item.kind === 'cd') return [{ ...item, id, cd: cleanCd(item.cd, newId) }]; // (a CD in a box)
         return [{ ...item, id }];
       });
       return { ...page, id: newId('page', page.id), kind: 'journal', items };

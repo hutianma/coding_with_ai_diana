@@ -13,7 +13,7 @@ import { countCards, plural } from './layout.js';
 import { builtinUrl } from '../decor/stickers.js';
 import { decorateBox, outsideOf, countThings } from '../box/BoxDesign.js';
 import { isBox, isGacha, isCd } from '../storage/collection.js';
-import { tracksOf } from '../cd/CdDesign.js';
+import { songsOf } from '../cd/songs.js';
 import { remember, recall } from '../storage/db.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -115,8 +115,8 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     const li = document.createElement('li');
     li.className = 'shelf__slot';
     const box = isBox(binder);
-    const number = isCd(binder) ? tracksOf(binder).length : box ? countThings(binder) : countCards(binder);
-    const count = plural(number, isCd(binder) ? 'track' : box ? 'thing' : 'card');
+    const number = isCd(binder) ? songsOf(binder).length : box ? countThings(binder) : countCards(binder);
+    const count = plural(number, isCd(binder) ? 'song' : box ? 'thing' : 'card');
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = box ? 'shelf__binder shelf__binder--box' : 'shelf__binder shelf__binder--book';
@@ -275,7 +275,7 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     const from = binder?.gift ? ` · ${binder.gift.from ? `a gift from ${binder.gift.from}` : 'a gift'}` : '';
     const friends = (binder?.shared?.members ?? []).filter((m) => m.id !== binder.shared.meId).map((m) => m.name);
     const shared = binder?.shared ? ` · ${friends.length ? `shared with ${friends.join(', ')}` : 'shared'}` : '';
-    const contents = binder && (isCd(binder) ? plural(tracksOf(binder).length, 'track') : isBox(binder) ? plural(countThings(binder), 'thing') : plural(countCards(binder), 'card'));
+    const contents = binder && (isCd(binder) ? plural(songsOf(binder).length, 'song') : isBox(binder) ? plural(countThings(binder), 'thing') : plural(countCards(binder), 'card'));
     $('.shelf__count').textContent = binder ? contents + from + shared : 'a binder or a box';
     const chosenOut = out && !!binder;
     $('.shelf__hint').hidden = chosenOut;

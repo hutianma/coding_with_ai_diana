@@ -1,10 +1,11 @@
-// A CD track's sound: choose an audio file from your phone, or record your voice; listen to
-// it, or take it off. onSave(sound or null) must save it (cd/sound.js says what a sound is).
+// A CD song's sound: choose an audio file from your phone, or record your voice; listen to
+// it, or (canRemove) take it off. onSave(sound or null) must save it (cd/sound.js says what a
+// sound is). title: the dialog's title (else "Sound for “trackName”").
 import { readSoundFile, canRecord, startRecording, RECORD_MAX_SECONDS } from './sound.js';
 
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
-export function openSoundEditor({ trackName, sound = null, onSave }) {
+export function openSoundEditor({ trackName, title = null, sound = null, canRemove = true, onSave }) {
   let draft = sound;
   let recording = null; // while recording: startRecording()'s answer
   let timer = 0;
@@ -38,7 +39,7 @@ export function openSoundEditor({ trackName, sound = null, onSave }) {
     </footer>
   `;
   const $ = (sel) => dialog.querySelector(sel);
-  $('.workshop__title').textContent = `Sound for “${trackName}”`; // plain text, never HTML
+  $('.workshop__title').textContent = title ?? `Sound for “${trackName}”`; // plain text, never HTML
   const player = $('.sound-editor__audio');
   const recordBtn = $('.sound-editor__record');
   const fileInput = $('.sound-editor__choose input');
@@ -52,8 +53,9 @@ export function openSoundEditor({ trackName, sound = null, onSave }) {
     player.hidden = !draft;
     $('.sound-editor__now').textContent = draft
       ? `${draft.recorded ? '🎙' : '♪'} ${draft.name}`
-      : 'No sound yet: this track shows its picture for a few seconds.';
-    $('.sound-editor__remove').hidden = !draft;
+      : 'No sound yet: choose a music file or record your voice.';
+    $('.sound-editor__remove').hidden = !draft || !canRemove;
+    $('.sound-editor__save').disabled = !draft && !canRemove; // (a song needs a sound)
     recordBtn.hidden = !canRecord();
   }
 

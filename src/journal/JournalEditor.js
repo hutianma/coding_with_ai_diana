@@ -1,6 +1,8 @@
 // Decorate a journal page: choose the paper, then add your cards, badges, polaroids,
 // stickers, washi tape and text, and move, resize and turn them on the page.
 // A live preview at the top; Save keeps it, Cancel doesn't.
+import { decorateCd } from '../cd/CdDesign.js';
+import { cdCopy } from '../cd/songs.js';
 import { createJournalSurface, createPiece, canShow, paperOf, alignOf, PAPERS, TAPES, TEXT_COLORS, TEXT_MAX, TEXT_ALIGNS } from './JournalPage.js';
 import { PENS, penOf } from '../decor/pens.js';
 import { colorWheel, showColor, onColorWheel } from '../decor/colorWheel.js';
@@ -18,10 +20,9 @@ import { createCardSleeve, sleeveName } from '../merch/CardSleeve.js';
 // onDelete(): delete the page (only offered for a page that's already in the binder).
 // box: it's the bottom of a box (no paper to choose: it's crinkle paper), or a letter in one.
 // box 'machine': the inside of a gacha machine (only cards and merch: each is a capsule).
-// box 'tracks': a CD player's (only cards and merch: each is a track).
-export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false, onSave, onDelete = null, box = null }) {
+export function openJournalEditor({ page, cards = {}, merch = {}, cds = [], isNew = false, onSave, onDelete = null, box = null }) {
   const things = { cards, merch };
-  const thingsOnly = box === 'machine' || box === 'tracks'; // (only cards and merch go in)
+  const thingsOnly = box === 'machine'; // (only cards and merch go in)
   const bottom = box === 'bottom' || thingsOnly; // (no paper to choose)
   // Work on a copy; nothing changes until Save. Things whose card / badge / polaroid can't
   // be found (e.g. they didn't load this time) are kept aside and saved again unchanged:
@@ -33,7 +34,10 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
     items: page.items.filter((item) => canShow(item, things))
       .map((item) => (item.kind === 'text' ? { align: alignOf(item), ...item } : { ...item })),
   };
-  const keptAside = page.items.filter((item) => !canShow(item, things) && (item.kind === 'card' || item.kind === 'merch'));
+  // Kept as they are: a card or thing that can't be shown now (e.g. it didn't load), and any
+  // kind of thing this copy of the app doesn't know (from a newer one, e.g. a friend's)
+  const KNOWN = ['builtin', 'image', 'tape', 'text', 'card', 'merch', 'cd'];
+  const keptAside = page.items.filter((item) => !canShow(item, things) && (item.kind === 'card' || item.kind === 'merch' || !KNOWN.includes(item.kind)));
   const startImages = new Set(stickerImages(page.items));
   const cardList = Object.values(cards).filter((c) => c.front).sort((a, b) => a.createdAt - b.createdAt);
   const merchList = Object.values(merch).filter((m) => m.image || m.kind === 'sleeve').sort((a, b) => a.createdAt - b.createdAt);
@@ -44,7 +48,7 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   dialog.setAttribute('aria-labelledby', 'journal-editor-title');
   dialog.innerHTML = `
     <header class="workshop__header">
-      <h2 id="journal-editor-title" class="workshop__title">${{ bottom: 'Fill the box', machine: 'Fill the gacha machine', tracks: 'Fill the CD', letter: isNew ? 'New letter' : 'Edit letter' }[box] ?? (isNew ? 'New journal page' : 'Edit journal page')}</h2>
+      <h2 id="journal-editor-title" class="workshop__title">${{ bottom: 'Fill the box', machine: 'Fill the gacha machine', letter: isNew ? 'New letter' : 'Edit letter' }[box] ?? (isNew ? 'New journal page' : 'Edit journal page')}</h2>
       <button class="workshop__close" type="button" aria-label="Close">✕</button>
     </header>
     <div class="cover-editor__body">
@@ -69,6 +73,10 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
             <legend>Your badges, polaroids &amp; sleeves</legend>
             <div class="journal-editor__things" data-list="merch"></div>
           </fieldset>
+          ${box === 'bottom' ? `<fieldset>
+            <legend>💿 A CD <small>(a copy of one on your shelf, with its songs)</small></legend>
+            <div class="journal-editor__things" data-list="cds"></div>
+          </fieldset>` : ''}
         </section>
         <section class="cover-editor__panel" data-tab="Stickers">
           <fieldset>
@@ -117,7 +125,7 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
     <footer class="workshop__footer">
       ${onDelete ? `<button class="workshop__secondary journal-editor__delete" type="button">${box === 'letter' ? 'Delete letter' : 'Delete page'}</button>` : ''}
       <button class="workshop__secondary journal-editor__cancel" type="button">Cancel</button>
-      <button class="workshop__primary" type="button">${{ bottom: 'Save box', machine: 'Save machine', tracks: 'Save CD', letter: 'Save letter' }[box] ?? 'Save page'}</button>
+      <button class="workshop__primary" type="button">${{ bottom: 'Save box', machine: 'Save machine', letter: 'Save letter' }[box] ?? 'Save page'}</button>
     </footer>
   `;
   const $ = (sel) => dialog.querySelector(sel);
@@ -125,7 +133,7 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
   const errorEl = $('.workshop__error');
   const textInput = $('textarea[name="text"]');
   let busy = false;
-  // A gacha machine or a CD holds only cards and merch: no stickers or text to add (kept out of sight)
+  // A gacha machine holds only cards and merch: no stickers or text to add (kept out of sight)
   if (thingsOnly) {
     const unused = document.createElement('div');
     unused.hidden = true;
@@ -197,6 +205,16 @@ export function openJournalEditor({ page, cards = {}, merch = {}, isNew = false,
     () => layer.add('merch', { merchId: item.id }),
   )));
   if (!merchList.length) merchBox.append(hint('Make a badge, polaroid or card sleeve first to put it here.'));
+
+  // A CD from your shelf (in a box only): a copy goes in, its look and songs (cd/songs.js)
+  const cdsBox = dialog.querySelector('[data-list="cds"]');
+  if (cdsBox) {
+    cdsBox.append(...cds.map((cd) => {
+      const face = decorateCd(document.createElement('span'), cd, { stickers: false });
+      return thingButton('cd', face, `the CD “${cd.name}”`, () => layer.add('cd', { cd: cdCopy(cd) }));
+    }));
+    if (!cds.length) cdsBox.append(hint('Make a CD player on your shelf first to put a copy of it here.'));
+  }
 
   // picture: an image URL, or a drawing (a sleeve)
   function thingButton(kind, picture, name, onClick) {

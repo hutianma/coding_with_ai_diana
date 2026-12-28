@@ -44,6 +44,7 @@ const FILES = [
   'src/cd/CdPlayer.js',
   'src/cd/SoundEditor.js',
   'src/cd/booklet.js',
+  'src/cd/songs.js',
   'src/cd/sound.js',
   'src/cloud.js',
   'src/config.js',

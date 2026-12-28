@@ -18,6 +18,7 @@ import { isJournal, isBox, placeInNextPocket, homeBinder } from '../storage/coll
 import * as api from './api.js';
 import { followBinder } from './live.js';
 import { applyTalk, talkEpoch } from './talk.js';
+import { soundsById, withSounds } from '../cd/songs.js';
 
 const DOC_FIELDS = ['name', 'shape', 'coverColor', 'layout', 'pages', 'cover'];
 const EMPTY_DOC = '{}';
@@ -323,11 +324,7 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
       else delete next[key];
     }
     // (a CD track's sound isn't shared: this phone keeps its own, on the same thing)
-    const sounds = new Map(binder.pages.flatMap((page) => (isJournal(page) ? page.items.filter((i) => i.id && i.sound).map((i) => [i.id, i.sound]) : [])));
-    if (sounds.size && Array.isArray(next.pages)) {
-      next.pages = next.pages.map((page) => (isJournal(page) && Array.isArray(page.items)
-        ? { ...page, items: page.items.map((i) => (sounds.has(i.id) ? { ...i, sound: sounds.get(i.id) } : i)) } : page));
-    }
+    if (Array.isArray(next.pages)) next.pages = withSounds(next.pages, soundsById(binder.pages));
     const designChanged = (await snapshot(next, {}, {}, folder)).docKey !== local.docKey;
     // You changed something while this was going on: start again (so it isn't lost)
     const meanwhile = await snapshot(binder, ctx.cards, ctx.merch, folder);

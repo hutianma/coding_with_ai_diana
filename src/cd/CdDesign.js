@@ -4,7 +4,7 @@
 //   color: the player's color (any #rrggbb)
 //   art: the album art, a picture (Blob: a copy of a card's front, or your own photo), or null
 //   disc: what's printed on the disc: 'art' (the album art), 'silver', 'rainbow' or 'pastel'
-// Each card and piece of merch in it is a track; its letters are the album's booklet.
+// Its songs are on its bottom (songs.js); its letters are the album's booklet.
 // All drawn in CSS (cd.css), our own design.
 import { createSticker } from '../decor/stickers.js';
 import { imageUrl } from '../cards/imageUrls.js';
@@ -42,13 +42,8 @@ export function cdOf(binder) {
   return cover;
 }
 
-// The tracks, in order: each card and piece of merch on its bottom, { id, item }
-export function tracksOf(binder) {
-  return floorOf(binder).items.filter((item) => item.kind === 'card' || item.kind === 'merch')
-    .map((item, i) => ({ id: item.id ?? `${item.kind}:${item.cardId ?? item.merchId}:${i}`, item }));
-}
-
-export const tracksLabel = (binder) => plural(tracksOf(binder).length, 'track');
+// How many songs, in words (cd/songs.js)
+export const tracksLabel = (binder) => plural(floorOf(binder).items.filter((item) => item.kind === 'song').length, 'song');
 
 export function bookletPages(binder) {
   return lettersOf(binder);
@@ -83,7 +78,7 @@ export function createArt(cd, name) {
 }
 
 // Fill an element (already sized, 1 : 1.45) with the album standing up: the disc peeking out
-// of the top of its case. count: show how many tracks (anything truthy), or null.
+// of the top of its case. count: show how many songs (anything truthy), or null.
 // stickers: false to leave them off (the editor draws them itself, so they can be moved).
 export function decorateCd(el, binder, { count = null, stickers = true } = {}) {
   const cd = cdOf(binder);
