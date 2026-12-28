@@ -15,8 +15,9 @@ export function setPollInterval(ms) {
 }
 
 // Follow one shared binder. onChange(): something changed (sync now). onState(state):
-// 'live' (connected) or 'polling' (checking every 30 s). Returns { close() }.
-export function followBinder(sharedId, { onChange, onState = () => {} }) {
+// 'live' (connected) or 'polling' (checking every 30 s). owns(table, id): is this reaction or
+// comment (a deleted one only says its id) in this binder? Returns { close() }.
+export function followBinder(sharedId, { onChange, onState = () => {}, owns = () => false }) {
   const topic = `realtime:together-${sharedId}`;
   let ws = null;
   let ref = 0;
@@ -78,10 +79,14 @@ export function followBinder(sharedId, { onChange, onState = () => {} }) {
           postgres_changes: [
             filter('together_binders', 'id'), filter('together_items', 'binder_id'), filter('together_members', 'binder_id'),
             filter('together_news', 'binder_id'), // (M25: a friend told you something)
+            filter('together_reactions', 'binder_id'), filter('together_comments', 'binder_id'), // (M26)
             // Deletes can't be filtered by the server: hear them all and keep this binder's
             // (they only carry ids). A friend leaving; the owner stopping sharing.
             { event: 'DELETE', schema: 'public', table: 'together_members' },
             { event: 'DELETE', schema: 'public', table: 'together_binders' },
+            // (M26: a friend took back a reaction or deleted a comment: only its id comes)
+            { event: 'DELETE', schema: 'public', table: 'together_reactions' },
+            { event: 'DELETE', schema: 'public', table: 'together_comments' },
           ],
           private: false,
         },
@@ -121,11 +126,12 @@ export function followBinder(sharedId, { onChange, onState = () => {} }) {
         const data = msg.payload?.data ?? {};
         if ((data.type ?? data.eventType) === 'DELETE') {
           const old = data.old_record ?? data.old ?? {};
-          if (old.binder_id === sharedId || old.id === sharedId) onChange();
+          if (old.binder_id === sharedId || old.id === sharedId || owns(data.table, Number(old.id))) onChange();
           return;
         }
         const record = data.record ?? data.new ?? {};
         if (record.updated_by && record.updated_by === api.myId()) return; // your own change
+        if (/^together_(reactions|comments)$/.test(data.table ?? '') && record.user_id === api.myId()) return; // (your own reaction or comment)
         onChange();
       } else if (msg.event === 'phx_error' || msg.event === 'phx_close' || (msg.event === 'system' && msg.payload?.status === 'error')) {
         ws.close();

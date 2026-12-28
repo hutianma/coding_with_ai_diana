@@ -9,6 +9,7 @@
 //   server.realtimeDown = true; server.dropSockets();   // the live connection stops working
 //   server.news, server.pushAddresses, server.pushCalls   // M25: news, phones' push addresses,
 //                                                         // calls to the together-push function
+//   server.reactions, server.comments   // M26 (server.talkOff = true: not set up on the server)
 export const URL_BASE = 'https://pretend.supabase.co';
 
 export function createServer() {
@@ -16,10 +17,12 @@ export function createServer() {
   let n = 0;
   const db = { binders: new Map(), members: [], items: new Map(), invites: new Map() }; // items: binderId → Map(id → row)
   let newsId = 0;
+  let talkId = 0;
   const photos = new Map(); // path → { bytes, type }
   const server = {
     db, photos, log: [], realCalls: [], offline: false, sockets: new Set(), realtimeDown: false,
     news: [], pushAddresses: [], pushCalls: [], newsGapMs: 0, pushKey: 'B' + 'A'.repeat(86), // (M25)
+    reactions: [], comments: [], talkOff: false, // (M26)
     beforePatch: null, // (binder) => {}: runs once before the next design save (to make a race)
     onPhotoGet: null, // (path) => status or undefined: runs before each photo download
     dropSockets() {
@@ -206,6 +209,9 @@ export function createServer() {
       if (method === 'DELETE') {
         const ids = decodeURIComponent(q.id).replace(/^in\.\(|\)$/g, '').split(',').map((x) => x.replace(/^"|"$/g, ''));
         for (const id of ids) db.items.get(b)?.delete(id);
+        // (its reactions and comments go too)
+        server.reactions = server.reactions.filter((r) => !(r.binder_id === b && ids.includes(r.target.slice(5)) && r.target.startsWith('item:')));
+        server.comments = server.comments.filter((c) => !(c.binder_id === b && ids.includes(c.target.slice(5)) && c.target.startsWith('item:')));
         notify(b, 'together_items', {});
         return { status: 204 };
       }
@@ -229,6 +235,48 @@ export function createServer() {
       rows.sort((x, y) => (q.order === 'id.desc' ? y.id - x.id : x.id - y.id));
       if (q.limit) rows = rows.slice(0, Number(q.limit));
       return ok(rows.map(({ id, from_user, message, counts }) => ({ id, from_user, message, counts })));
+    }
+    // ---------- Reactions and comments (M26, supabase/together-talk.sql) ----------
+    if (path === '/rest/v1/together_reactions' || path === '/rest/v1/together_comments') {
+      if (server.talkOff) return fail(404, `Could not find the table 'public.${path.slice(9)}' in the schema cache`, { code: 'PGRST205' });
+      const isComment = path.endsWith('comments');
+      const list = isComment ? server.comments : server.reactions;
+      const TARGET = /^(item|page):[A-Za-z0-9_-]{1,80}$/;
+      if (method === 'POST') {
+        const row = json();
+        if (!isMember(uid, row.binder_id)) return fail(403, 'new row violates row-level security policy');
+        if (!TARGET.test(row.target ?? '')) return fail(400, 'check constraint');
+        if (isComment) {
+          if (typeof row.text !== 'string' || [...row.text].length < 1 || [...row.text].length > 200) return fail(400, 'check constraint');
+          const c = { id: ++talkId, binder_id: row.binder_id, target: row.target, user_id: uid, text: row.text, created_at: new Date().toISOString() };
+          list.push(c);
+          notify(row.binder_id, 'together_comments', { id: c.id, binder_id: row.binder_id, user_id: uid });
+          return ok([{ id: c.id }], 201);
+        }
+        if (!['❤️', '😍', '😂', '🥺', '👏', '🔥'].includes(row.emoji)) return fail(400, 'check constraint');
+        if (!list.some((r) => r.binder_id === row.binder_id && r.target === row.target && r.user_id === uid && r.emoji === row.emoji)) {
+          const r = { id: ++talkId, binder_id: row.binder_id, target: row.target, user_id: uid, emoji: row.emoji };
+          list.push(r);
+          notify(row.binder_id, 'together_reactions', { id: r.id, binder_id: row.binder_id, user_id: uid });
+        }
+        return { status: 201 };
+      }
+      if (method === 'DELETE') {
+        const keep = (x) => !(x.user_id === uid && (q.id ? x.id === Number(q.id.replace('eq.', ''))
+          : x.binder_id === val(q.binder_id) && x.target === decodeURIComponent(val(q.target)) && x.emoji === decodeURIComponent(val(q.emoji))));
+        const gone = list.filter((x) => !keep(x));
+        if (isComment) server.comments = server.comments.filter(keep);
+        else server.reactions = server.reactions.filter(keep);
+        // (like Realtime: a delete only says its id)
+        for (const x of gone) notifyDelete(x.binder_id, path.slice(9), { id: x.id });
+        return { status: 204 };
+      }
+      const b = val(q.binder_id);
+      if (!isMember(uid, b)) return ok([]);
+      const rows = list.filter((x) => x.binder_id === b).sort((x, y) => (q.order === 'id.desc' ? y.id - x.id : x.id - y.id));
+      return ok(rows.map((x) => (isComment
+        ? { id: x.id, target: x.target, user_id: x.user_id, text: x.text, created_at: x.created_at }
+        : { id: x.id, target: x.target, user_id: x.user_id, emoji: x.emoji })));
     }
     if (path === '/rest/v1/together_push') {
       if (method === 'POST') {

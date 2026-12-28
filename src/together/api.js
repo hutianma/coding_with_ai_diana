@@ -425,3 +425,88 @@ export async function isMuted(id) {
     return false;
   }
 }
+
+// ---------- Reactions and comments (M26, supabase/together-talk.sql) ----------
+
+export const EMOJIS = ['❤️', '😍', '😂', '🥺', '👏', '🔥'];
+export const COMMENT_MAX = 200;
+// eslint-disable-next-line no-control-regex
+export const cleanComment = (text) => [...String(text ?? '').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').replace(/\n{3,}/g, '\n\n').trim()].slice(0, COMMENT_MAX).join('');
+export const TARGET = /^(item|page):[A-Za-z0-9_-]{1,80}$/;
+
+// All reactions and comments in a binder: { reactions: [{ id, target, user_id, emoji }],
+// comments: [{ id, target, user_id, text, created_at }] }, or null if they aren't set up on
+// the server yet (or couldn't be read just now)
+export async function fetchTalk(id) {
+  try {
+    const [reactions, comments] = await Promise.all([
+      // (the newest ones, if there are ever more than that)
+      call(table('together_reactions', `binder_id=${eq(id)}&select=id,target,user_id,emoji&order=id.desc&limit=3000`)).then((r) => r.json()),
+      call(table('together_comments', `binder_id=${eq(id)}&select=id,target,user_id,text,created_at&order=id.desc&limit=1000`)).then((r) => r.json()),
+    ]);
+    return { reactions: reactions.reverse(), comments: comments.reverse() };
+  } catch (err) {
+    if (err.offline) throw err;
+    return null;
+  }
+}
+
+// What the server said about talking (its limits), or a friendly line if it isn't set up
+function talkError(err) {
+  const said = (() => { try { return JSON.parse(err.body ?? '')?.message ?? ''; } catch { return ''; } })();
+  if (/^(Wait a moment|You've (commented|reacted) a lot)/.test(said)) return new TogetherError(said, { status: err.status });
+  if (err.status === 404 || /together_(reactions|comments)/.test(err.body ?? '')) return new TogetherError('Reactions and comments aren\'t switched on on the server yet.', { status: err.status });
+  return err;
+}
+
+export async function addReaction(id, target, emoji) {
+  try {
+    await call(table('together_reactions', 'on_conflict=binder_id,target,user_id,emoji'), {
+      method: 'POST',
+      body: { binder_id: id, target, emoji },
+      headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+    });
+  } catch (err) {
+    throw talkError(err);
+  }
+}
+
+export async function removeReaction(id, target, emoji) {
+  try {
+    await call(table('together_reactions', `binder_id=${eq(id)}&target=${eq(target)}&user_id=${eq(myId())}&emoji=${eq(emoji)}`), { method: 'DELETE' });
+  } catch (err) {
+    throw talkError(err);
+  }
+}
+
+// Resolves to the comment's id
+export async function addComment(id, target, text) {
+  try {
+    const response = await call(table('together_comments', 'select=id'), {
+      method: 'POST',
+      body: { binder_id: id, target, text: cleanComment(text) },
+      headers: { Prefer: 'return=representation' },
+    });
+    return (await response.json())[0]?.id ?? null;
+  } catch (err) {
+    throw talkError(err);
+  }
+}
+
+export async function deleteComment(commentId) {
+  try {
+    await call(table('together_comments', `id=eq.${Number(commentId)}&user_id=${eq(myId())}`), { method: 'DELETE' });
+  } catch (err) {
+    throw talkError(err);
+  }
+}
+
+// Ask the server to notify the people a comment is for (best effort)
+export async function pushComment(commentId) {
+  try {
+    await call('/functions/v1/together-push', { method: 'POST', body: { comment: commentId } });
+    return true;
+  } catch {
+    return false;
+  }
+}

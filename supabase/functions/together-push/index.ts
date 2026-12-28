@@ -9,6 +9,9 @@
 //   GET  → { publicKey }: the key phones need to ask for notifications (made the first time)
 //   POST { news: <id> } (signed in as the sender) → notifies the binder's other members about
 //        that news, once, if it's theirs and new (under 10 minutes old). → { sent }
+//   POST { comment: <id> } (M26, signed in as its writer) → notifies whoever added what it's
+//        on and earlier commenters there, once, if it's new. → { sent }
+//        (needs supabase/together-talk.sql)
 //
 // It uses the server's own key (SUPABASE_SERVICE_ROLE_KEY, which Supabase gives every
 // function: it's never written in this file) to read friends' push addresses, and the
@@ -200,6 +203,47 @@ async function sendOne(e: Env, sub: { endpoint: string; p256dh: string; auth: st
   }
 }
 
+// A new comment (M26): tell whoever added the thing (or page) it's on, and anyone who
+// commented there before, except the one who wrote it and anyone who turned this binder's
+// notifications off. Only once, only the writer's own, only if it's new. Resolves to how many
+// phones were told.
+async function notifyComment(e: Env, userId: string, commentId: number): Promise<number> {
+  const since = new Date(Date.now() - NEWS_MINUTES * 60000).toISOString();
+  const claimed = await db(e, `together_comments?id=eq.${commentId}&user_id=eq.${userId}&pushed_at=is.null&created_at=gt.${encodeURIComponent(since)}&select=binder_id,target,text`, {
+    method: 'PATCH',
+    body: JSON.stringify({ pushed_at: new Date().toISOString() }),
+    headers: { Prefer: 'return=representation' },
+  });
+  const comment = claimed?.[0];
+  if (!comment || !/^(item|page):[A-Za-z0-9_-]{1,80}$/.test(comment.target)) return 0;
+  const [kind, id] = [comment.target.slice(0, 4), comment.target.slice(5)];
+  const [binders, members, earlier, owner] = await Promise.all([
+    db(e, `together_binders?id=eq.${comment.binder_id}&select=owner,name:data->>name${kind === 'page' ? ',pages:data->pages' : ''}`),
+    db(e, `together_members?binder_id=eq.${comment.binder_id}&select=user_id,name,muted`),
+    db(e, `together_comments?binder_id=eq.${comment.binder_id}&target=eq.${encodeURIComponent(comment.target)}&id=lt.${commentId}&select=user_id&limit=200`),
+    kind === 'item' ? db(e, `together_items?binder_id=eq.${comment.binder_id}&id=eq.${encodeURIComponent(id)}&select=added_by`) : Promise.resolve([]),
+  ]);
+  const sender = members.find((m: any) => m.user_id === userId);
+  if (!sender) return 0;
+  const pages = Array.isArray(binders?.[0]?.pages) ? binders[0].pages : [];
+  // (a page made before the binder was shared has no addedBy: it's the owner's)
+  const page = pages.find((p: any) => p?.id === id);
+  const thing = kind === 'item' ? owner?.[0]?.added_by : page ? (page.addedBy ?? binders?.[0]?.owner) : null;
+  const wanted = new Set([thing, ...earlier.map((c: any) => c.user_id)]);
+  const people = members.filter((m: any) => wanted.has(m.user_id) && m.user_id !== userId && !m.muted).map((m: any) => m.user_id);
+  if (!people.length) return 0;
+  const subs = await db(e, `together_push?user_id=in.(${people.join(',')})&select=endpoint,p256dh,auth`);
+  if (!subs.length) return 0;
+  const payload = JSON.stringify({
+    title: String(binders?.[0]?.name ?? 'A shared binder').slice(0, 40),
+    body: `💬 ${sender.name}: ${String(comment.text).slice(0, 140)}`,
+    binder: comment.binder_id,
+  });
+  const keys = await signingKeys(e);
+  const results = await Promise.all(subs.slice(0, 60).map((sub: any) => sendOne(e, sub, payload, keys)));
+  return results.filter(Boolean).length;
+}
+
 export async function handle(request: Request): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const e = env();
@@ -214,7 +258,13 @@ export async function handle(request: Request): Promise<Response> {
     });
     if (!who.ok) return reply({ error: 'not signed in' }, 401);
     const userId = (await who.json())?.id;
-    const newsId = Number((await request.json().catch(() => ({})))?.news);
+    const body = await request.json().catch(() => ({}));
+    if (body?.comment != null) {
+      const commentId = Number(body.comment);
+      if (!userId || !Number.isSafeInteger(commentId) || commentId <= 0) return reply({ error: 'bad request' }, 400);
+      return reply({ sent: await notifyComment(e, userId, commentId) });
+    }
+    const newsId = Number(body?.news);
     if (!userId || !Number.isSafeInteger(newsId) || newsId <= 0) return reply({ error: 'bad request' }, 400);
 
     // Their news, new, and not sent yet: mark it sent (so it's only ever sent once)

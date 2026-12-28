@@ -627,6 +627,149 @@ try {
   check('tapping a notification opens that binder', !!docA.querySelector('.book') && /Up to date|Syncing/.test(status(docA)), status(docA));
   await toShelf(A);
 
+  // ---------- M26: reactions and comments ----------
+  const viewer = (d) => d.querySelector('dialog.viewer[open]');
+  const talkSheet = (d) => d.querySelector('dialog.talk-sheet[open]');
+  // Turn the pages until something matching `sel` shows (forwards, then back)
+  async function findIn(W, sel) {
+    const d = W.document;
+    for (const dir of ['next', 'prev']) {
+      for (let i = 0; i < 8 && !d.querySelector(sel); i++) { d.querySelector(`[data-dir="${dir}"]`)?.click(); await wait(700); }
+    }
+    return d.querySelector(sel);
+  }
+  await openFromShelf(A);
+  await until(() => /Up to date with Mina/.test(status(docA)), 5000);
+  const minasCard = await findIn(A, '.book .card[data-card-id] .added-by');
+  const talkCardId = minasCard.closest('.card').dataset.cardId;
+  const target = `item:${talkCardId}`;
+  minasCard.closest('.card').click();
+  await until(() => viewer(docA), 3000);
+  const bar = viewer(docA)?.querySelector('.talk-bar');
+  check('picking up a thing in a shared binder shows the six emojis and 💬 Comment', bar && [...bar.querySelectorAll('.talk-emoji')].map((b) => b.dataset.emoji).join('') === '❤️😍😂🥺👏🔥'
+    && bar.querySelector('.talk-bar__comments')?.textContent === '💬 Comment', bar?.textContent);
+  check('…and it fits a phone screen', viewer(docA).scrollWidth <= viewer(docA).clientWidth + 1);
+  bar.querySelector('[data-emoji="❤️"]').click();
+  await until(() => server.reactions.length === 1, 4000);
+  const deeId = server.members(sharedA.id)[0].user_id;
+  check('tapping ❤️ reacts (on the server, as you, on that card)', server.reactions[0]?.emoji === '❤️' && server.reactions[0].user_id === deeId && server.reactions[0].target === target, JSON.stringify(server.reactions));
+  await until(() => bar.querySelector('[data-emoji="❤️"]')?.getAttribute('aria-pressed') === 'true', 3000);
+  check('…and it shows as yours, with its count', bar.querySelector('[data-emoji="❤️"]').getAttribute('aria-pressed') === 'true' && bar.querySelector('[data-emoji="❤️"] .talk-emoji__count')?.textContent === '1');
+  bar.querySelector('.talk-bar__comments').click();
+  await until(() => talkSheet(docA), 3000);
+  check('💬 opens the comments (none yet), above the card', /No comments yet/.test(talkSheet(docA).textContent) && !talkSheet(docA).querySelector('.talk-sheet__empty').hidden);
+  check('…and the comments sheet fits a phone screen', talkSheet(docA).scrollWidth <= talkSheet(docA).clientWidth + 1);
+  const box = talkSheet(docA).querySelector('textarea');
+  box.value = '好可爱！so cute';
+  talkSheet(docA).querySelector('.talk-sheet__send').click();
+  await until(() => server.comments.length === 1 && talkSheet(docA).querySelector('.talk-comment:not(.is-pending)'), 4000);
+  check('Send: the comment goes to the server, and shows with your name', server.comments[0]?.text === '好可爱！so cute' && server.comments[0].target === target && server.comments[0].user_id === deeId
+    && /Dee \(you\)/.test(talkSheet(docA).querySelector('.talk-comment')?.textContent ?? '') && box.value === '', JSON.stringify(server.comments));
+  await until(() => server.pushCalls.some((c) => c.body?.comment === server.comments[0]?.id), 3000);
+  check('…and asks for the people it\'s for to be notified', server.pushCalls.some((c) => c.body?.comment === server.comments[0]?.id && c.uid === deeId), JSON.stringify(server.pushCalls.slice(-2)));
+  talkSheet(docA).querySelector('.workshop__close').click();
+  await until(() => !talkSheet(docA), 2000);
+  check('…and the card\'s bar says how many comments', bar.querySelector('.talk-bar__comments').textContent === '💬 1 comment');
+  viewer(docA).querySelector('.viewer__close').click();
+  await until(() => !viewer(docA), 3000);
+  await until(() => docA.querySelector(`.book [data-card-id="${talkCardId}"] .talk-chip`), 3000);
+  check('the card in the binder gets a little 💬1', docA.querySelector(`.book [data-card-id="${talkCardId}"] .talk-chip`)?.textContent === '💬1');
+
+  // Your friend hears about it (it's their card): the news bar, and the comment marked new
+  await until(() => /Dee: “好可爱！so cute”/.test(newsText(docB)), 10000);
+  check('your friend sees your comment on their card in their news bar', /Dee: “好可爱！so cute”/.test(newsText(docB)), newsText(docB));
+  check('…and your reaction (one line)', /Dee reacted ❤️ to something you added/.test(newsText(docB)), newsText(docB));
+  const chipB = await findIn(B, `.book [data-card-id="${talkCardId}"] .talk-chip`);
+  check('…and on their phone the card\'s 💬1 is marked new', chipB?.classList.contains('is-fresh') && chipB.textContent === '💬1', chipB?.outerHTML);
+  docB.querySelector(`.book .card[data-card-id="${talkCardId}"]`).click();
+  await until(() => viewer(docB), 3000);
+  check('…picking it up: “1 comment · new”', viewer(docB)?.querySelector('.talk-bar__comments')?.textContent === '💬 1 comment · new', viewer(docB)?.querySelector('.talk-bar')?.textContent);
+  viewer(docB).querySelector('.talk-bar__comments').click();
+  await until(() => talkSheet(docB), 3000);
+  check('…their comments sheet shows your comment in your color', /Dee/.test(talkSheet(docB).querySelector('.talk-comment')?.textContent ?? '') && talkSheet(docB).querySelector('.talk-comment').style.getPropertyValue('--who') === '#5fbf8f'
+    && !talkSheet(docB).querySelector('.talk-comment__delete'), talkSheet(docB)?.textContent);
+  await until(() => !docB.querySelector(`.book [data-card-id="${talkCardId}"] .talk-chip.is-fresh`), 3000);
+  check('…and once read, it isn\'t new any more', !docB.querySelector(`.book [data-card-id="${talkCardId}"] .talk-chip.is-fresh`));
+  talkSheet(docB).querySelector('textarea').value = 'thank you 🥹';
+  talkSheet(docB).querySelector('textarea').dispatchEvent(new B.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  await until(() => server.comments.length === 2, 4000);
+  check('Enter sends a comment too', server.comments[1]?.text === 'thank you 🥹');
+  talkSheet(docB).querySelector('.workshop__close').click();
+  viewer(docB).querySelector('.viewer__close').click();
+  // You commented there, so you hear about their answer
+  await until(() => /Mina: “thank you 🥹”/.test(newsText(docA)), 10000);
+  check('an answer where you commented comes to you as news', /Mina: “thank you 🥹”/.test(newsText(docA)), newsText(docA));
+
+  // Delete your own comment; take your reaction back
+  docA.querySelector(`.book .card[data-card-id="${talkCardId}"]`).click();
+  await until(() => viewer(docA), 3000);
+  viewer(docA).querySelector('.talk-bar__comments').click();
+  await until(() => talkSheet(docA)?.querySelectorAll('.talk-comment').length === 2, 3000);
+  const del = talkSheet(docA).querySelector('.talk-comment.is-mine .talk-comment__delete');
+  check('only your own comment has Delete', talkSheet(docA).querySelectorAll('.talk-comment__delete').length === 1 && !!del);
+  del.click();
+  check('…which asks once more first', del.textContent === 'Delete it?' && server.comments.length === 2);
+  del.click();
+  await until(() => server.comments.length === 1 && talkSheet(docA).querySelectorAll('.talk-comment').length === 1, 4000);
+  check('…then it\'s deleted (on the server too)', server.comments.length === 1 && server.comments[0].user_id !== deeId);
+  // A friend deletes theirs while you look: it goes from your screen by itself
+  docB.querySelector(`.book .card[data-card-id="${talkCardId}"]`).click();
+  await until(() => viewer(docB), 3000);
+  viewer(docB).querySelector('.talk-bar__comments').click();
+  await until(() => talkSheet(docB)?.querySelector('.talk-comment__delete'), 3000);
+  talkSheet(docB).querySelector('.talk-comment__delete').click();
+  talkSheet(docB).querySelector('.talk-comment__delete').click();
+  await until(() => server.comments.length === 0, 4000);
+  await until(() => talkSheet(docA)?.querySelectorAll('.talk-comment').length === 0, 6000);
+  check('a comment a friend deletes goes from your open comments by itself', server.comments.length === 0 && talkSheet(docA)?.querySelectorAll('.talk-comment').length === 0);
+  talkSheet(docB).querySelector('.workshop__close').click();
+  viewer(docB).querySelector('.viewer__close').click();
+  // Two quick taps on the same emoji don't cross on the way
+  talkSheet(docA).querySelector('[data-emoji="😍"]').click();
+  talkSheet(docA).querySelector('[data-emoji="😍"]').click();
+  await wait(1500);
+  const loves = server.reactions.filter((r) => r.emoji === '😍');
+  check('two quick taps on an emoji: the second waits (so the server and the screen agree)', loves.length === 1
+    && talkSheet(docA).querySelector('[data-emoji="😍"]').getAttribute('aria-pressed') === 'true', `${loves.length} / ${talkSheet(docA).querySelector('[data-emoji="😍"]').getAttribute('aria-pressed')}`);
+  talkSheet(docA).querySelector('[data-emoji="😍"]').click();
+  await until(() => !server.reactions.some((r) => r.emoji === '😍'), 3000);
+  talkSheet(docA).querySelector('[data-emoji="❤️"]').click();
+  await until(() => server.reactions.length === 0, 4000);
+  check('tapping ❤️ again takes it back', server.reactions.length === 0);
+  // Not set up on the server yet: it says so (and nothing changes)
+  server.talkOff = true;
+  talkSheet(docA).querySelector('[data-emoji="🔥"]').click();
+  await until(() => !talkSheet(docA).querySelector('.workshop__error').hidden, 3000);
+  check('reactions not switched on on the server: it says so', /aren't switched on on the server yet/.test(talkSheet(docA).querySelector('.workshop__error').textContent)
+    && talkSheet(docA).querySelector('[data-emoji="🔥"]').getAttribute('aria-pressed') === 'false', talkSheet(docA).querySelector('.workshop__error').textContent);
+  server.talkOff = false;
+  talkSheet(docA).querySelector('.workshop__close').click();
+  viewer(docA).querySelector('.viewer__close').click();
+  await until(() => !viewer(docA), 3000);
+
+  // A journal page has its own 💬
+  const pageTalk = await findIn(A, '.book .page--journal .page-talk');
+  check('a journal page in a shared binder has a 💬 button', !!pageTalk && pageTalk.dataset.talkPage === 'jr-live');
+  pageTalk.click();
+  await until(() => talkSheet(docA), 3000);
+  check('…which opens that page\'s comments', talkSheet(docA)?.querySelector('.workshop__title')?.textContent === 'Comments on this page');
+  talkSheet(docA).querySelector('textarea').value = 'nice page';
+  talkSheet(docA).querySelector('.talk-sheet__send').click();
+  await until(() => server.comments.some((c) => c.target === 'page:jr-live'), 4000);
+  check('…and a comment there is on the page', server.comments.some((c) => c.target === 'page:jr-live' && c.text === 'nice page'));
+  talkSheet(docA).querySelector('.workshop__close').click();
+  await until(() => docA.querySelector('.book .page-talk[data-talk-page="jr-live"] .page-talk__count')?.textContent === '1', 3000);
+  check('…and its 💬 shows the count', docA.querySelector('.book .page-talk[data-talk-page="jr-live"] .page-talk__count')?.textContent === '1');
+  const shown = (await A.eval("import('/src/together/News.js')")).newsLines({ members: [{ id: 'm', name: 'Mina', color: '#a68ae0' }] },
+    { inbox: [{ kind: 'reaction', from: 'm', target: 'item:a', emoji: '😍' }, { kind: 'reaction', from: 'm', target: 'item:b', emoji: '🔥' }, { kind: 'comment', from: 'm', target: 'item:a', text: 'hi' }] });
+  check('news: a friend\'s reactions make one line; comments one each', shown.map((l) => `${l.name} ${l.text}`).join(' | ') === 'Mina “hi” | Mina reacted 😍🔥 to 2 things you added', shown.map((l) => `${l.name} ${l.text}`).join(' | '));
+  const talkMod = await A.eval("import('/src/together/talk.js')");
+  const myIdA = (await A.eval("import('/src/together/api.js')")).myId();
+  const before = { id: 'x', pages: [{ id: 'old-page' }], shared: { id: crypto.randomUUID(), ownerId: myIdA, addedBy: {}, members: [], talkSeen: { c: 0, r: 0 } } };
+  const heard = talkMod.applyTalk(before, { reactions: [], comments: [{ id: 5, target: 'page:old-page', user_id: 'someone', text: 'pretty', created_at: new Date().toISOString() }] }, talkMod.talkEpoch(before));
+  check('a comment on a page made before sharing (no addedBy) is news for the owner', heard.length === 1 && heard[0].text === 'pretty');
+  await toShelf(A);
+
   // Can't delete a shared binder by accident; the friend can leave
   await toShelf(B);
   docB.querySelector('.shelf-view__together').click(); await wait(50);

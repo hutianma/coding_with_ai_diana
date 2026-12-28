@@ -1,5 +1,6 @@
 // What's new in a shared binder (M25), in a bar under the toolbar:
-//   • from friends: "✨ Mina added 2 cards", "📣 Mina: look at our new card!" (each in their color)
+//   • from friends: "✨ Mina added 2 cards", "📣 Mina: look at our new card!" (each in their color),
+//     and (M26) "💬 Mina: “so cute!”", "❤️ Mina reacted ❤️😂 to 2 things you added"
 //   • for you, after you added something: "📣 Tell Mina and Jun you added 2 cards?", with an
 //     optional message (it becomes their notification), Send or Not now.
 import * as api from './api.js';
@@ -28,18 +29,30 @@ export function newsLines(shared, { found = {}, inbox = [] } = {}) {
     const said = describeCounts(counts);
     if (said) lines.push({ icon: '✨', ...pick(person(id)), text: `added ${said}` });
   }
+  const reacted = new Map(); // friend → { emojis, targets } (M26: one line each)
   for (const news of inbox ?? []) {
-    if (news.message) lines.push({ icon: '📣', ...pick(person(news.from)), text: news.message });
+    if (news.kind === 'comment') lines.push({ icon: '💬', ...pick(person(news.from)), text: `“${news.text}”` });
+    else if (news.kind === 'reaction') {
+      const r = reacted.get(news.from) ?? { emojis: new Set(), targets: new Set() };
+      r.emojis.add(news.emoji);
+      r.targets.add(news.target);
+      reacted.set(news.from, r);
+    } else if (news.message) lines.push({ icon: '📣', ...pick(person(news.from)), text: news.message });
+  }
+  for (const [id, { emojis, targets }] of reacted) {
+    const what = targets.size === 1 ? 'something you added' : `${targets.size} things you added`;
+    lines.push({ icon: [...emojis][0], ...pick(person(id)), text: `reacted ${[...emojis].join('')} to ${what}` });
   }
   return lines;
 }
 const pick = ({ name, color }) => ({ name, color });
+const SAYS = ['📣', '💬']; // (lines that are someone's own words: "Mina: …")
 
 // One short sentence for a toast: "Mina added 2 cards" / "Mina: hi!" (+ "and more")
 export function newsSentence(lines) {
   if (!lines.length) return '';
   const [first] = lines;
-  const text = first.icon === '📣' ? `${first.name}: ${first.text}` : `${first.name} ${first.text}`;
+  const text = SAYS.includes(first.icon) ? `${first.name}: ${first.text}` : `${first.name} ${first.text}`;
   return lines.length > 1 ? `${text} (and more)` : text;
 }
 
@@ -77,7 +90,7 @@ export function createNewsBar() {
         li.style.setProperty('--who', line.color);
         const name = document.createElement('b');
         name.textContent = line.name;
-        li.append(`${line.icon} `, name, line.icon === '📣' ? `: ${line.text}` : ` ${line.text}`); // plain text
+        li.append(`${line.icon} `, name, SAYS.includes(line.icon) ? `: ${line.text}` : ` ${line.text}`); // plain text
         list.append(li);
       }
       const ok = document.createElement('button');

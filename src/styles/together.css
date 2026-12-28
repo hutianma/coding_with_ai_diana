@@ -255,3 +255,187 @@
 .notify-sheet__binder input { width: 22px; height: 22px; accent-color: var(--accent, #d9567f); }
 .notify-sheet__binder[hidden] { display: none; }
 .notify-sheet__off { justify-self: start; }
+
+/* ---------- Reactions and comments (M26) ---------- */
+
+/* Under a thing you picked up (or a letter): the emojis and "💬 Comment" */
+.talk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin: 8px auto 0;
+  padding: 0 12px;
+  max-width: 460px;
+}
+
+.talk-emojis {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.talk-emoji {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 4px 10px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 1.05rem;
+  color: #3a3437; /* (on its own light button, in every theme) */
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+}
+.talk-emoji[aria-pressed="true"] {
+  border-color: var(--accent, #d9567f);
+  color: #3a3437;
+  background: #ffeef4;
+}
+.talk-emoji__count { font-size: 0.8rem; font-weight: 700; }
+.talk-emoji.is-popping .talk-emoji__face { animation: talk-pop 0.35s ease; }
+@keyframes talk-pop {
+  40% { transform: scale(1.45); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .talk-emoji.is-popping .talk-emoji__face { animation: none; }
+}
+
+.talk-bar__comments {
+  min-height: 40px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 600;
+  color: #3a3437;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+}
+.talk-bar__comments.is-fresh { color: #fff; background: #e5394f; }
+
+.talk-bar__error {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.talk-bar__error[hidden] { display: none; }
+
+/* The comments sheet */
+.talk-sheet__body { display: grid; gap: 12px; align-content: start; }
+.talk-sheet .talk-emojis { justify-content: flex-start; }
+.talk-sheet .talk-emoji { color: inherit; background: rgba(128, 128, 128, 0.14); box-shadow: none; }
+.talk-sheet .talk-emoji[aria-pressed="true"] { color: #3a3437; background: #ffeef4; }
+
+.talk-sheet__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.talk-comment {
+  position: relative;
+  padding: 8px 12px;
+  border-left: 4px solid var(--who, #999);
+  border-radius: 12px;
+  background: rgba(128, 128, 128, 0.1);
+  overflow-wrap: anywhere;
+}
+.talk-comment.is-pending { opacity: 0.6; }
+.talk-comment__head { margin: 0 0 2px; font-size: 0.8rem; }
+.talk-comment__head b { color: var(--who, inherit); filter: brightness(0.8); }
+.talk-comment__head time { color: var(--muted, #6b6468); }
+.talk-comment__text { margin: 0; white-space: pre-wrap; }
+.talk-comment__delete {
+  margin-top: 4px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.8rem;
+  color: inherit;
+  background: rgba(128, 128, 128, 0.18);
+  cursor: pointer;
+}
+.talk-comment__delete.is-sure { color: #fff; background: #b0123f; }
+
+.talk-sheet__empty { margin: 0; color: var(--muted, #6b6468); }
+.talk-sheet__empty[hidden] { display: none; }
+
+.talk-sheet__form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 16px calc(12px + var(--safe-bottom, 0px));
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+.talk-sheet__form textarea {
+  flex: 1;
+  min-height: 44px;
+  max-height: 30vh;
+  padding: 10px 12px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 14px;
+  font: inherit;
+  font-size: 16px; /* (iPhone doesn't zoom in on 16px and up) */
+  resize: vertical;
+  color: #3a3437;
+  background: #fff;
+}
+.talk-sheet__send { flex: none; }
+
+/* The little counts on things and pages that have some */
+.talk-chip {
+  position: absolute;
+  z-index: 4;
+  bottom: 4%;
+  right: 4%;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1.5;
+  color: #3a3437;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.talk-chip.is-fresh { color: #fff; background: #e5394f; }
+
+/* A journal page's 💬 (next to ✎) */
+.page-talk {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 52px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.95rem;
+  color: #2b2230;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 1px 4px rgba(40, 10, 30, 0.25);
+  cursor: pointer;
+}
+.page-talk__count { font-size: 0.75rem; font-weight: 700; }
+.page-talk__count:empty { display: none; }
+.page-talk.is-fresh { color: #fff; background: #e5394f; }
+.leaf__face--back .page-talk { right: auto; left: 52px; }

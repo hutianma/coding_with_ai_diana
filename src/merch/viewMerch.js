@@ -12,7 +12,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 // note: a line under it (e.g. "Added by Mina").
 export function openMerchViewer(item, from, { cards = {}, merch = {}, note = '' } = {}) {
   if (item.kind === 'sleeve') return openSleeveViewer(item, from, cards[item.cardId], note);
-  if (item.kind === 'itabag') return openItaBagViewer(item, from, { cards, merch });
+  if (item.kind === 'itabag') return openItaBagViewer(item, from, { cards, merch }, note);
   if (item.kind === 'badge') {
     const front = createBadge(item, { live: !reducedMotion.matches });
     const shaker = front.shaker; // only badges with a 流麻 fill
@@ -23,6 +23,7 @@ export function openMerchViewer(item, from, { cards = {}, merch = {}, note = '' 
     const toCanvas = () => (scale ||= front.querySelector('.badge__fill').width / front.getBoundingClientRect().width);
     return openViewer({
       note,
+      talk: `item:${item.id}`,
       name: badgeName(item),
       shape: 'badge',
       front,
@@ -38,6 +39,7 @@ export function openMerchViewer(item, from, { cards = {}, merch = {}, note = '' 
 
   return openViewer({
     note,
+    talk: `item:${item.id}`,
     name: polaroidName(item),
     shape: 'polaroid',
     ratio: polaroidRatio(item),
@@ -57,6 +59,7 @@ function openSleeveViewer(item, from, card, note = '') {
   const swing = charms.length && !reducedMotion.matches ? createCharmSwing(charms) : null;
   return openViewer({
     note,
+    talk: `item:${item.id}`,
     name: sleeveName(item),
     shape: 'sleeve',
     ratio: sleeveRatio(item),
@@ -71,7 +74,7 @@ function openSleeveViewer(item, from, card, note = '') {
 
 // An ita bag: it hangs and sways a little (not with Reduce Motion: see itabag.css), its charms
 // swing when you tilt or shake it, and Flip shows the back
-function openItaBagViewer(item, from, things) {
+function openItaBagViewer(item, from, things, note = '') {
   const front = createItaBag(item, things);
   const back = createItaBag(item, things, { side: 'back' });
   front.removeAttribute('role');
@@ -79,6 +82,8 @@ function openItaBagViewer(item, from, things) {
   const charms = [front, back].flatMap((el) => [...el.querySelectorAll('.ita-bag__charm')]);
   const swing = charms.length && !reducedMotion.matches ? createCharmSwing(charms) : null;
   const dialog = openViewer({
+    note,
+    talk: `item:${item.id}`,
     name: front.getAttribute('aria-label') ?? itaBagName(item),
     shape: 'itabag',
     ratio: itaBagRatio(item),

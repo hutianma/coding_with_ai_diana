@@ -125,7 +125,19 @@ globalThis.fetch = async (address, init = {}) => {
       rows.forEach((n) => { n.pushed_at = JSON.parse(init.body).pushed_at; });
       return json(rows.map(({ binder_id, message: m, counts }) => ({ binder_id, message: m, counts })));
     }
-    if (table === 'together_binders') return json([{ name: 'Our binder' }]);
+    if (table === 'together_binders') return json([{ name: 'Our binder', ...(/pages/.test(q.get('select')) ? { owner: FRIEND, pages: [{ id: 'p1', addedBy: FRIEND }, { id: 'p2' }] } : {}) }]);
+    // (M26)
+    if (table === 'together_comments' && method === 'PATCH') {
+      const since = Date.parse(decodeURIComponent(q.get('created_at').replace('gt.', '')));
+      const rows = store.comments.filter((c) => `eq.${c.id}` === q.get('id') && `eq.${c.user_id}` === q.get('user_id') && c.pushed_at === null && c.created_at > since);
+      rows.forEach((c) => { c.pushed_at = JSON.parse(init.body).pushed_at; });
+      return json(rows.map(({ binder_id, target, text }) => ({ binder_id, target, text })));
+    }
+    if (table === 'together_comments') {
+      const before = Number(q.get('id').replace('lt.', ''));
+      return json(store.comments.filter((c) => `eq.${c.target}` === q.get('target') && c.id < before).map(({ user_id }) => ({ user_id })));
+    }
+    if (table === 'together_items') return json(q.get('id') === 'eq.card-1' ? [{ added_by: FRIEND }] : []);
     if (table === 'together_members') return json(store.members);
     if (table === 'together_push' && method === 'GET') {
       const ids = q.get('user_id').replace(/^in\.\(|\)$/g, '').split(',');
@@ -174,6 +186,34 @@ store.news.push({ id: 10, binder_id: BINDER, from_user: SENDER, message: null, c
 await call('POST', { news: 10 });
 const plain = JSON.parse(await decrypt(delivered[0].body, phonePublic, phonePrivate, phoneAuth));
 check('without a message, it says what was added', plain.body === 'Diana added a card and a journal page 🤝', plain.body);
+
+// ---------- Comments (M26) ----------
+const THIRD = '55555555-5555-5555-5555-555555555555';
+store.members.push({ user_id: THIRD, name: 'Jun 2', muted: false });
+store.push.push({ user_id: THIRD, endpoint: 'https://web.push.apple.com/third-phone', p256dh: phonePublic, auth: phoneAuth });
+store.comments = [
+  { id: 20, binder_id: BINDER, target: 'item:card-1', user_id: THIRD, text: 'love it', created_at: Date.now() - 5000, pushed_at: null },
+  { id: 21, binder_id: BINDER, target: 'item:card-1', user_id: SENDER, text: '好可爱！', created_at: Date.now() - 1000, pushed_at: null },
+  { id: 22, binder_id: BINDER, target: 'page:p1', user_id: SENDER, text: 'nice page', created_at: Date.now() - 1000, pushed_at: null },
+  { id: 23, binder_id: BINDER, target: 'item:card-1', user_id: SENDER, text: 'old', created_at: Date.now() - 3600000, pushed_at: null },
+];
+delivered.length = 0;
+const told = await (await call('POST', { comment: 21 })).json();
+check('a comment goes to whoever added the thing and to earlier commenters there (not you, not a muted friend)',
+  told.sent === 2 && delivered.map((d) => d.url.split('/').pop()).sort().join() === 'friend-phone,third-phone', delivered.map((d) => d.url).join(' '));
+const said = JSON.parse(await decrypt(delivered[0].body, phonePublic, phonePrivate, phoneAuth));
+check('…saying who wrote what, in which binder', said.title === 'Our binder' && said.body === '💬 Diana: 好可爱！' && said.binder === BINDER, JSON.stringify(said));
+delivered.length = 0;
+check('the same comment is never sent twice', (await (await call('POST', { comment: 21 })).json()).sent === 0 && !delivered.length);
+check('an old comment isn\'t sent', (await (await call('POST', { comment: 23 })).json()).sent === 0 && !delivered.length);
+check('nobody can send someone else\'s comment', (await (await call('POST', { comment: 20 })).json()).sent === 0 && !delivered.length);
+const onPage = await (await call('POST', { comment: 22 })).json();
+check('a comment on a journal page goes to whoever made the page', onPage.sent === 1 && delivered.length === 1 && delivered[0].url.endsWith('friend-phone'), delivered.map((d) => d.url).join(' '));
+store.comments.push({ id: 24, binder_id: BINDER, target: 'page:p2', user_id: SENDER, text: 'old page', created_at: Date.now() - 1000, pushed_at: null });
+delivered.length = 0;
+const oldPage = await (await call('POST', { comment: 24 })).json();
+check('a page made before sharing (no addedBy) counts as the owner\'s', oldPage.sent === 1 && delivered[0]?.url.endsWith('friend-phone'), JSON.stringify(oldPage));
+check('a nonsense comment request is refused', (await call('POST', { comment: 'x' })).status === 400);
 check('the browser can ask (CORS)', (await call('OPTIONS')).headers.get('Access-Control-Allow-Origin') === '*');
 const before = globalThis.Deno;
 globalThis.Deno = { env: { get: () => '' } };

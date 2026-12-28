@@ -17,6 +17,7 @@ import { writeMany, onWrite, get } from '../storage/db.js';
 import { isJournal, isBox, placeInNextPocket, homeBinder } from '../storage/collection.js';
 import * as api from './api.js';
 import { followBinder } from './live.js';
+import { applyTalk, talkEpoch } from './talk.js';
 
 const DOC_FIELDS = ['name', 'shape', 'coverColor', 'layout', 'pages', 'cover'];
 const EMPTY_DOC = '{}';
@@ -224,8 +225,12 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
   const found = {}; // friend's id → { cards, things, pages }
   let inbox = [];
   let newsSeen = binder.shared?.newsSeen ?? null;
+  let talkRows = null; // (M26: reactions and comments, taken in at the end)
+  let talkAt = 0;
   if (binder.shared) {
-    const rows = await api.fetchNews(binder.shared.id, newsSeen);
+    talkAt = talkEpoch(binder);
+    let rows;
+    [talkRows, rows] = await Promise.all([api.fetchTalk(binder.shared.id), api.fetchNews(binder.shared.id, newsSeen)]);
     if (rows) {
       if (newsSeen != null) inbox = rows.filter((n) => n.from_user !== api.myId()).map(newsEntry).filter(Boolean);
       newsSeen = Math.max(Number(newsSeen) || 0, ...rows.map((n) => Number(n.id) || 0));
@@ -410,6 +415,10 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
     binder.shared = {
       ...shared,
       unseen: mergeFound(live.unseen, found),
+      talk: live.talk,
+      talkSeen: live.talkSeen,
+      talkBase: live.talkBase,
+      talkRead: live.talkRead,
       untold: withFriends ? live.untold : undefined,
       inbox: [...(live.inbox ?? []), ...inbox].slice(-INBOX_MAX),
       newsSeen: newsSeen ?? undefined,
@@ -422,6 +431,7 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
       syncedAt: Date.now(),
       base: { docKey, items: hashes(now.items) },
     };
+    inbox.push(...applyTalk(binder, talkRows, talkAt)); // (friends' reactions and comments for you)
     await save([{ store: 'binders', value: binder }]);
     const news = Object.keys(found).length || inbox.length ? { found, inbox } : null;
     return { changed, ended: false, members, news };
@@ -627,7 +637,11 @@ export function watchShared({ ctx, current = () => null, onChanged = () => {}, o
     following?.connection.close();
     following = null;
     if (!binder?.shared) return;
-    following = { binder, id: binder.shared.id, connection: followBinder(binder.shared.id, { onChange: () => nudged(binder) }) };
+    const owns = (table, id) => {
+      const list = table === 'together_reactions' ? binder.shared?.talk?.reactions : table === 'together_comments' ? binder.shared?.talk?.comments : null;
+      return Boolean(list?.some((x) => x.id === id));
+    };
+    following = { binder, id: binder.shared.id, connection: followBinder(binder.shared.id, { onChange: () => nudged(binder), owns }) };
   }
 
   return {
