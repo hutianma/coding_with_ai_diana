@@ -24,9 +24,11 @@ import { openGiftWorkshop } from './gift/GiftWorkshop.js';
 import { openGiftFromFile, openGiftFromLink, inWeChat } from './gift/Unboxing.js';
 import { readGiftLink } from './gift/giftCloud.js';
 import { cloudReady } from './cloud.js';
-import { watchShared } from './together/sync.js';
-import { openShareSheet, openInviteSheet, openJoinSheet, openMembersSheet, openPasteSheet, readJoinLink, leaveOrStop, showToast, MAX_PEOPLE } from './together/Together.js';
-import { myId } from './together/api.js';
+import { watchShared, markSeen, untold, clearUntold, addCounts } from './together/sync.js';
+import { createNewsBar, newsLines, newsSentence } from './together/News.js';
+import { refreshPush, clearBadge } from './together/push.js';
+import { openShareSheet, openInviteSheet, openJoinSheet, openMembersSheet, openPasteSheet, openNotifySheet, readJoinLink, leaveOrStop, showToast, MAX_PEOPLE } from './together/Together.js';
+import { myId, tellFriends, pushNews } from './together/api.js';
 import { countCards } from './binder/layout.js';
 import { loadTheme, applyTheme, currentTheme, THEMES } from './decor/theme.js';
 import { useNoiseBitmaps } from './decor/noiseBitmaps.js';
@@ -97,6 +99,7 @@ async function start() {
 
   // Open a binder (and remember it, to open it next time)
   function openBinder(chosen, page = 0, fadeIn = true) {
+    if (chosen !== binder) newsShown = noNews();
     binder = chosen;
     remember('binder', binder.id);
     show(page, fadeIn);
@@ -106,6 +109,8 @@ async function start() {
   // Draw the open binder. Until you've made something (a card, a journal page or a second
   // binder), show the sample cards with a hint.
   function show(page, fadeIn = false) {
+    // (typing a message to friends: the keyboard comes back after the redraw)
+    const typing = newsBar?.el.contains(document.activeElement) ? document.activeElement : null;
     view?.destroy();
     onShelf = false;
     const hasCards = Object.keys(cards).length > 0 || binders.length > 1 || binders.some((b) => b.pages.some(isJournal));
@@ -122,19 +127,26 @@ async function start() {
     }
     // A binder shared with friends: how syncing is going, under the toolbar
     statusEl = null;
+    if (newsBarFor !== binder) {
+      newsBar = null;
+      newsBarFor = null;
+    }
     if (binder.shared && hasCards) {
       statusEl = createNotice('');
       statusEl.classList.add('notice--together');
       statusEl.setAttribute('role', 'status');
       showStatus();
-      if (notice) {
-        const both = document.createElement('div');
-        both.className = 'notice-stack';
-        both.append(notice, statusEl);
-        notice = both;
-      } else {
-        notice = statusEl;
+      // What's new from friends (seen now), and "Tell your friends" for what you added (M25)
+      if (!newsBar) {
+        newsBar = createNewsBar(); // (one for as long as this binder is open: your message stays)
+        newsBarFor = binder;
       }
+      takeNews(binder, { found: binder.shared.unseen, inbox: binder.shared.inbox });
+      renderNews({ keep: Boolean(typing) });
+      const stack = document.createElement('div');
+      stack.className = 'notice-stack';
+      stack.append(...(notice ? [notice] : []), statusEl, newsBar.el);
+      notice = stack;
     }
     // Until you've made a card, the sample cards are shown in your binder's own cover
     const shown = hasCards
@@ -155,6 +167,7 @@ async function start() {
         marks: marksFor(binder),
       });
       together.follow(binder.shared ? binder : null);
+      if (typing?.isConnected) typing.focus({ preventScroll: true });
       return;
     }
     if (hasCards && isBox(binder)) {
@@ -171,6 +184,7 @@ async function start() {
         marks: marksFor(binder),
       });
       together.follow(binder.shared ? binder : null);
+      if (typing?.isConnected) typing.focus({ preventScroll: true });
       return;
     }
     view = mountBinder(app, shown, {
@@ -191,6 +205,7 @@ async function start() {
       marks: hasCards ? marksFor(binder) : null,
     });
     together.follow(binder.shared ? binder : null); // friends' changes appear as they happen
+    if (typing?.isConnected) typing.focus({ preventScroll: true });
   }
 
   // ---------- The bookshelf ----------
@@ -233,6 +248,55 @@ async function start() {
     statusEl.classList.toggle('notice--warning', state === 'offline' || state === 'error');
   }
 
+  // ---------- What's new (M25) ----------
+
+  let newsBar = null; // the open shared binder's news bar
+  let newsBarFor = null; // (its binder)
+  // Friends' news shown in it (until OK, or another binder is opened): { found, inbox }
+  const noNews = () => ({ found: {}, inbox: [] });
+  let newsShown = noNews();
+
+  // Friends' news for the open binder: shown in its bar (one line per friend for what they
+  // added), and seen (so the shelf's dot goes)
+  function takeNews(which, { found = {}, inbox = [] } = {}) {
+    if (!which.shared) return;
+    for (const [who, counts] of Object.entries(found ?? {})) {
+      const sum = addCounts(newsShown.found[who], counts);
+      if (sum) newsShown.found[who] = sum;
+    }
+    newsShown.inbox = [...newsShown.inbox, ...(inbox ?? [])].slice(-6);
+    markSeen(which).catch(() => {});
+  }
+
+  function renderNews({ keep = false } = {}) {
+    if (!newsBar || !binder.shared) return;
+    const which = binder;
+    const friends = (which.shared.members ?? []).filter((m) => m.id !== which.shared.meId).map((m) => m.name);
+    newsBar.render({
+      lines: newsLines(which.shared, newsShown),
+      untold: untold(which),
+      friends,
+      keep,
+      onDismiss: () => {
+        newsShown = noNews();
+        renderNews();
+      },
+      onSkip: async () => {
+        await clearUntold(which, untold(which));
+        renderNews();
+      },
+      onSend: async (message) => {
+        const counts = untold(which);
+        if (!counts || !which.shared) return;
+        const id = await tellFriends(which.shared.id, { counts, message });
+        await clearUntold(which, counts); // (what you added meanwhile is still to tell)
+        renderNews();
+        showToast(`📣 Sent to ${friends.join(', ')}.`);
+        if (id != null) pushNews(id); // (their lock screens, where they turned it on)
+      },
+    });
+  }
+
   // Who added what in a shared binder (friends only: your own things have no dot)
   function marksFor(shown) {
     const shared = shown.shared;
@@ -250,8 +314,22 @@ async function start() {
     current: () => (onShelf ? null : binder),
     onStatus: (which, state, err) => {
       statuses.set(which.id, { state, err });
-      if (which === binder && !onShelf) showStatus();
+      if (which === binder && !onShelf) {
+        showStatus();
+        if (state === 'synced') renderNews(); // (you may have added something to tell about)
+      }
       else if (state === 'error') showToast(`Couldn't sync “${which.name}”. ${err?.message ?? ''} It tries again later.`.trim());
+    },
+    onNews: (which, news) => {
+      if (which === binder && !onShelf && newsBar) {
+        // (from the binder itself: a redraw for the same sync may have shown them already)
+        takeNews(which, { found: which.shared?.unseen, inbox: which.shared?.inbox });
+        renderNews();
+        return;
+      }
+      const sentence = newsSentence(newsLines(which.shared, news));
+      if (sentence) showToast(`New in “${which.name}”: ${sentence}`);
+      if (onShelf) refreshShelf(); // (its red dot)
     },
     onChanged: (changed) => {
       if (onShelf) refreshShelf();
@@ -294,6 +372,7 @@ async function start() {
         { value: 'invite', label: 'Invite a friend', note: `${people} of ${MAX_PEOPLE} people`, disabled: people >= MAX_PEOPLE },
         { value: 'who', label: 'Who\'s in', note: others.length ? `you and ${others.join(', ')}` : 'only you so far' },
         { value: 'sync', label: 'Sync now', note: 'changes also arrive by themselves' },
+        { value: 'notify', label: '🔔 Notifications', note: 'when friends tell you what they added' },
         shared.owner
           ? { value: 'leave', label: 'Stop sharing', note: 'everyone keeps their own copy' }
           : { value: 'leave', label: 'Leave', note: 'you keep your own copy' },
@@ -302,6 +381,7 @@ async function start() {
       onChoose: async (choice) => {
         if (choice === 'paste') pasteLink();
         else if (choice === 'invite') openInviteSheet({ binder: middle });
+        else if (choice === 'notify') openNotifySheet({ binder: middle });
         else if (choice === 'who') openMembersSheet({ binder: middle, onSaved: () => { showToast('Saved: your friends will see it.'); if (onShelf) showBookshelf(); } });
         else if (choice === 'sync') {
           showToast('Syncing…');
@@ -757,11 +837,30 @@ async function start() {
 
   // The app opens in the warehouse, behind its roller shutter (?page, ?open or ?binder: in
   // the binder you had open)
-  if (params.has('page') || params.has('open') || params.has('binder')) openBinder(binder, startPage);
-  else {
-    showBookshelf(true);
-    for (const b of binders.filter((x) => x.shared)) together.syncNow(b); // see what friends added
+  // A notification tapped (?together=<shared binder's id>, or a message from sw.js when the
+  // app was open already): open that binder
+  const sharedNamed = (id) => binders.find((b) => b.shared?.id === id) ?? null;
+  const tapped = sharedNamed(params.get('together'));
+  if (params.has('together')) {
+    const url = new URL(location.href);
+    url.searchParams.delete('together');
+    history.replaceState(history.state, '', url.href); // (not again on reload)
   }
+  navigator.serviceWorker?.addEventListener('message', (event) => {
+    const which = typeof event.data?.together === 'string' ? sharedNamed(event.data.together) : null;
+    if (!which) return;
+    // (in the middle of something — a workshop, an editor, a sheet: it isn't interrupted)
+    if (view?.isBusy?.() || document.querySelector('dialog[open]')) showToast(`New in “${which.name}”: open it to see.`);
+    else if (onShelf || which !== binder) openBinder(which, 0);
+  });
+  let opened = null; // (syncs by itself as it opens)
+  if (tapped) openBinder(opened = tapped, 0);
+  else if (params.has('page') || params.has('open') || params.has('binder')) openBinder(opened = binder, startPage);
+  else showBookshelf(true);
+  for (const b of binders.filter((x) => x.shared && x !== opened)) together.syncNow(b); // see what friends added
+  if (binders.some((b) => b.shared)) refreshPush();
+  clearBadge();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) clearBadge(); });
   openGiftInLink();
 }
 

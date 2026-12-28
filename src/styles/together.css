@@ -147,3 +147,111 @@
 /* How syncing is going (under the toolbar of a shared binder) */
 .notice--together { font-size: 0.85rem; }
 .notice-stack { display: grid; gap: 6px; justify-items: center; }
+
+/* ---------- What's new (M25) ---------- */
+
+/* On the shelf: a red dot at the top of a shared binder with something new from friends */
+.shelf__news {
+  position: absolute;
+  z-index: 4;
+  right: -3px;
+  bottom: calc(var(--beam-h) + var(--deck-h) * 0.35 + var(--book-h) - 7px);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #e5394f;
+  box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.shelf__slot.is-out .shelf__news,
+.shelf__slot.is-dragging .shelf__news { opacity: 0; }
+
+/* Under the toolbar of a shared binder: friends' news, and "Tell your friends" */
+.news-bar {
+  display: grid;
+  gap: 6px;
+  width: min(440px, calc(100vw - 24px));
+}
+
+.news-bar__news,
+.news-bar__tell {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 16px;
+  font-size: 0.85rem;
+  color: var(--ink, #3a3437);
+  background: var(--chip-bg, #fff);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+}
+
+.news-bar__news {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.news-bar__news ul {
+  flex: 1;
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.news-bar__news b { color: var(--who, inherit); }
+
+.news-bar__ok,
+.news-bar__skip,
+.news-bar__send {
+  flex: none;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.news-bar__ok,
+.news-bar__skip {
+  color: var(--muted, #6b6468);
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.news-bar__send {
+  color: #fff;
+  background: var(--accent, #d9567f);
+}
+
+.news-bar__tell { display: grid; gap: 8px; }
+.news-bar__question { margin: 0; font-weight: 600; }
+
+.news-bar__tell input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 12px;
+  font: inherit;
+  font-size: 16px; /* (iPhone doesn't zoom in on 16px and up) */
+  background: #fff;
+}
+
+.news-bar__buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.news-bar__error { margin: 0; color: #b0123f; }
+.news-bar__tell.is-busy { opacity: 0.7; }
+
+/* The Notifications sheet */
+.notify-sheet__binder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 600;
+}
+.notify-sheet__binder input { width: 22px; height: 22px; accent-color: var(--accent, #d9567f); }
+.notify-sheet__binder[hidden] { display: none; }
+.notify-sheet__off { justify-self: start; }

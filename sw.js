@@ -111,9 +111,11 @@ const FILES = [
   'src/styles/together.css',
   'src/styles/viewer.css',
   'src/styles/workshop.css',
+  'src/together/News.js',
   'src/together/Together.js',
   'src/together/api.js',
   'src/together/live.js',
+  'src/together/push.js',
   'src/together/sync.js',
   'src/version.js',
   'src/workshop/Cropper.js',
@@ -211,3 +213,34 @@ async function networkFirst(event, key, { ignoreSearch = false, wait = false } =
     throw new Error('offline');
   }
 }
+
+// ---------- Notifications from friends (M25, supabase/functions/together-push) ----------
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data?.json() ?? {}; } catch { /* plain text: the default words below */ }
+  const title = String(data.title || 'Pocket Fandom').slice(0, 60);
+  const body = String(data.body || 'Your friends added something.').slice(0, 200);
+  const binder = /^[0-9a-f-]{36}$/.test(data.binder ?? '') ? data.binder : null;
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(title, { body, icon: 'icons/icon-192.png', tag: binder ?? 'together', renotify: true, data: { binder } }), // (a newer one replaces it, and still alerts)
+    self.navigator.setAppBadge?.().catch(() => {}), // (a dot on the app's icon, where phones show one)
+  ]));
+});
+
+// Tapping it opens the app in that binder (or brings the open app forward and tells it)
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const binder = event.notification.data?.binder ?? null;
+  const scope = self.registration.scope;
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const app = open.find((client) => client.url.startsWith(scope));
+    if (app) {
+      await app.focus().catch(() => {});
+      app.postMessage({ together: binder });
+      return;
+    }
+    await self.clients.openWindow(binder ? `${scope}?together=${binder}` : scope);
+  })());
+});

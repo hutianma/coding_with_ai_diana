@@ -123,6 +123,14 @@ export function mountShelf(root, { binders: all, cards, current = null, onOpen, 
     if (isGacha(binder)) btn.classList.add('shelf__binder--gacha'); // (kept like a box, drawn as a machine)
     if (isCd(binder)) btn.classList.add('shelf__binder--cd'); // (kept like a box, drawn as an album)
     btn.dataset.label = `${binder.name}, ${count}`; // "Take out" or "Open" goes in front (updateNav)
+    // Something new from friends (a shared binder, M25): a red dot until you open it
+    if (binder.shared && (binder.shared.unseen || binder.shared.inbox?.length)) {
+      btn.dataset.label += ', new from friends';
+      const dot = document.createElement('span');
+      dot.className = 'shelf__news';
+      dot.setAttribute('aria-hidden', 'true');
+      li.append(dot);
+    }
     // More cards: a fatter binder (a wider spine)
     const fat = box ? 1 : Math.min(1, number / 60);
     sizes.set(binder, fat);

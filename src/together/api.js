@@ -335,3 +335,93 @@ async function listPhotos(id) {
     if (list.length < 1000) return names;
   }
 }
+
+// ---------- News and notifications (M25, supabase/together-notify.sql) ----------
+
+export const MESSAGE_MAX = 100;
+// eslint-disable-next-line no-control-regex
+export const cleanMessage = (text) => [...String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim()].slice(0, MESSAGE_MAX).join('');
+
+// Tell your friends what you added: counts { cards, things, pages }, message (or ''). Resolves
+// to the news' id.
+export async function tellFriends(id, { counts, message = '' }) {
+  const text = cleanMessage(message);
+  try {
+    const response = await call(table('together_news', 'select=id'), {
+      method: 'POST',
+      body: { binder_id: id, message: text || null, counts },
+      headers: { Prefer: 'return=representation' },
+    });
+    return (await response.json())[0]?.id ?? null;
+  } catch (err) {
+    const said = (() => { try { return JSON.parse(err.body ?? '')?.message ?? ''; } catch { return ''; } })();
+    if (/^(Wait a moment|You've told your friends a lot)/.test(said)) throw new TogetherError(said, { status: err.status });
+    if (err.status === 404 || /together_news/.test(err.body ?? '')) throw new TogetherError('Telling friends isn\'t switched on on the server yet.', { status: err.status });
+    throw err;
+  }
+}
+
+// News in a binder from others: after `afterId` (oldest first, at most 20), or with no
+// afterId only the newest one (to know where to start). [{ id, from_user, message, counts }]
+// Resolves to null if news isn't set up on the server yet (or couldn't be read just now).
+export async function fetchNews(id, afterId = null) {
+  const query = afterId == null
+    ? `binder_id=${eq(id)}&select=id,from_user,message,counts&order=id.desc&limit=1`
+    : `binder_id=${eq(id)}&id=gt.${Number(afterId)}&select=id,from_user,message,counts&order=id&limit=20`;
+  try {
+    return await (await call(table('together_news', query))).json();
+  } catch (err) {
+    if (err.offline) throw err;
+    return null; // (not set up yet, or a hiccup: news can wait)
+  }
+}
+
+// Ask the server to notify friends' phones about a news (best effort: false if it couldn't)
+export async function pushNews(newsId) {
+  try {
+    await call('/functions/v1/together-push', { method: 'POST', body: { news: newsId } });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The key phones need to ask for notifications, or null if they aren't set up on the server
+export async function pushKey() {
+  try {
+    const response = await timed(fetch(`${cloud().url}/functions/v1/together-push`, { headers: { apikey: cloud().anonKey }, cache: 'no-store' }));
+    if (!response.ok) return null;
+    const key = (await response.json())?.publicKey;
+    return typeof key === 'string' && /^[A-Za-z0-9_-]{80,100}$/.test(key) ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+// This phone's push address (a PushSubscription's JSON), kept on the server for friends' news
+export async function savePushAddress({ endpoint, keys }) {
+  await call(table('together_push', 'on_conflict=endpoint'), {
+    method: 'POST',
+    body: { endpoint, p256dh: keys.p256dh, auth: keys.auth },
+    headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+  });
+}
+
+export async function removePushAddress(endpoint) {
+  await call(table('together_push', `endpoint=${eq(endpoint)}`), { method: 'DELETE' });
+}
+
+// Notifications about this binder on or off (for you, on every phone)
+export async function setMuted(id, muted) {
+  await call(table('together_members', `binder_id=${eq(id)}&user_id=${eq(myId())}`), { method: 'PATCH', body: { muted } });
+}
+
+export async function isMuted(id) {
+  try {
+    const rows = await (await call(table('together_members', `binder_id=${eq(id)}&user_id=${eq(myId())}&select=muted`))).json();
+    return rows[0]?.muted === true;
+  } catch (err) {
+    if (err.offline) throw err;
+    return false;
+  }
+}

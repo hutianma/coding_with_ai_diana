@@ -4,6 +4,7 @@
 //   Join   — a friend taps the link: who invited them to what, their name and color, Join
 import * as api from './api.js';
 import { syncBinder, unshare } from './sync.js';
+import { pushState, turnOnPush, turnOffPush } from './push.js';
 import { randomId } from '../gift/giftCrypto.js';
 import { inWeChat } from '../gift/Unboxing.js';
 import { findLink, inIPhoneSafari, homeScreenTip } from '../app/links.js';
@@ -392,6 +393,100 @@ export function openMembersSheet({ binder, onSaved = () => {} }) {
     ui.close();
     onSaved(binder);
   });
+}
+
+// ---------- Notifications (M25) ----------
+
+const PUSH_NOTES = {
+  on: '🔔 On for this phone: friends\' news shows on your lock screen, even when the app is closed.',
+  off: 'Get a notification on this phone when a friend tells you what they added, even when the app is closed.',
+  blocked: 'Notifications are blocked for this app. You can allow them in your phone\'s Settings → Notifications.',
+  'home-screen': 'On iPhone, notifications only work in the app on your Home Screen (iOS 16.4 or newer). Add it first: Share → Add to Home Screen, then open it from there and come back here.',
+  unsupported: 'This browser can\'t show notifications.',
+};
+
+// Lock-screen notifications on this phone, and whether you want them for this binder.
+// (You see what's new when you open the app either way.)
+export async function openNotifySheet({ binder }) {
+  const ui = sheet('Notifications', 'notify-sheet');
+  ui.body.innerHTML = `
+    <p class="together-sheet__intro notify-sheet__state"></p>
+    <label class="notify-sheet__binder">
+      <input type="checkbox" name="binder" checked>
+      <span></span>
+    </label>
+    <p class="workshop__hint">Whatever you choose, what friends added shows when you open the app.</p>
+    <button class="workshop__secondary notify-sheet__off" type="button" hidden>Turn off on this phone</button>`;
+  ui.$('.notify-sheet__binder span').textContent = `Notify me about “${binder.name}”`;
+  const box = ui.$('input[name="binder"]');
+  let state = 'unsupported';
+  const draw = () => {
+    ui.$('.notify-sheet__state').textContent = PUSH_NOTES[state];
+    ui.primary.textContent = state === 'off' ? 'Turn on' : 'Done';
+    ui.$('.notify-sheet__off').hidden = state !== 'on';
+    ui.$('.notify-sheet__binder').hidden = !['on', 'off'].includes(state);
+  };
+  draw();
+  ui.busy(true);
+  ui.status('Checking…');
+  try {
+    state = await pushState();
+    box.checked = !(await api.isMuted(binder.shared.id));
+  } catch (err) {
+    ui.error(err.message ?? '');
+  }
+  ui.busy(false);
+  ui.status('');
+  draw();
+  const wanted = box.checked; // (as it was on the server)
+  const saveMuted = async () => {
+    if (box.checked === wanted || !binder.shared) return;
+    await api.setMuted(binder.shared.id, !box.checked);
+  };
+
+  ui.primary.addEventListener('click', async () => {
+    if (ui.isBusy) return;
+    ui.error('');
+    if (state !== 'off') {
+      ui.busy(true);
+      try {
+        await saveMuted();
+      } catch (err) {
+        ui.busy(false);
+        ui.error(`Couldn't save it. ${err.message ?? ''}`.trim());
+        return;
+      }
+      ui.close();
+      return;
+    }
+    ui.busy(true);
+    ui.status('Turning on…');
+    try {
+      await turnOnPush(); // (asks the phone first thing, while it's still your tap)
+      await saveMuted();
+      state = 'on';
+      ui.busy(false);
+      ui.status('');
+      draw();
+      showToast('🔔 Notifications are on for this phone.');
+    } catch (err) {
+      ui.busy(false);
+      ui.status('');
+      state = await pushState().catch(() => state);
+      draw();
+      ui.error(err.message ?? 'Couldn\'t turn them on.');
+    }
+  });
+  ui.$('.notify-sheet__off').addEventListener('click', async () => {
+    if (ui.isBusy) return;
+    ui.busy(true);
+    await turnOffPush();
+    state = await pushState().catch(() => 'off');
+    ui.busy(false);
+    draw();
+    showToast('Notifications are off for this phone.');
+  });
+  return ui;
 }
 
 // Paste a link a friend sent (an invite or a gift): on iPhone links open in Safari, which

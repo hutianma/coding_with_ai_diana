@@ -77,6 +77,7 @@ export function followBinder(sharedId, { onChange, onState = () => {} }) {
           presence: { key: '' },
           postgres_changes: [
             filter('together_binders', 'id'), filter('together_items', 'binder_id'), filter('together_members', 'binder_id'),
+            filter('together_news', 'binder_id'), // (M25: a friend told you something)
             // Deletes can't be filtered by the server: hear them all and keep this binder's
             // (they only carry ids). A friend leaving; the owner stopping sharing.
             { event: 'DELETE', schema: 'public', table: 'together_members' },

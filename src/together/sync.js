@@ -218,6 +218,19 @@ async function doSyncReading(binder, ctx, options) {
 
 async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}) {
   let changed = false;
+  // What's new (M25): friends' new things and pages (not on a first sync: everything is new
+  // then), and friends' news. (What you added, for "Tell your friends": noteTold.)
+  const firstTime = fresh || !binder.shared?.base;
+  const found = {}; // friend's id → { cards, things, pages }
+  let inbox = [];
+  let newsSeen = binder.shared?.newsSeen ?? null;
+  if (binder.shared) {
+    const rows = await api.fetchNews(binder.shared.id, newsSeen);
+    if (rows) {
+      if (newsSeen != null) inbox = rows.filter((n) => n.from_user !== api.myId()).map(newsEntry).filter(Boolean);
+      newsSeen = Math.max(Number(newsSeen) || 0, ...rows.map((n) => Number(n.id) || 0));
+    }
+  }
   for (let attempt = 0; attempt < 4; attempt++) {
     if (!binder.shared) return { changed, ended: true, members: [] };
     const shared = binder.shared;
@@ -341,6 +354,16 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
         delete ctx.merch[id];
       }
       if (arrived.length || gone.length || theirsChanged) changed = true;
+      if (!firstTime) {
+        for (const id of arrived) {
+          if (base.items[id] || local.items.has(id)) continue; // (changed, not new)
+          add(found, remoteItems.get(id)?.added_by, tidy.cards[id] ? 'cards' : 'things');
+        }
+        const before = new Set((local.doc.pages ?? []).map((page) => page?.id));
+        for (const page of next.pages ?? []) {
+          if (!before.has(page.id) && page.addedBy && page.addedBy !== api.myId()) add(found, page.addedBy, 'pages');
+        }
+      }
     }
 
     // Send what's different
@@ -356,6 +379,9 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
       await api.uploadPhoto(uploads[i], now.photos.get(uploads[i]));
     }
     await api.saveItems(shared.id, sending);
+    const withFriends = remote.members.length > 1 && !firstTime;
+    // (noted at once: once they're on the server, a later sync can't tell they're new)
+    if (withFriends) for (const item of sending) if (!remoteItems.has(item.id)) noteTold(binder, item.kind === 'card' ? 'cards' : 'things');
     // (Only what you took out: a friend's thing this phone couldn't use stays for the others)
     await api.removeItems(shared.id, [...takeOut].filter((id) => remoteItems.has(id) && !now.items.has(id)));
 
@@ -365,8 +391,12 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
       const saved = await api.saveDesign(shared.id, now.doc, remote.version);
       if (saved === null) {
         // Someone changed the design meanwhile: the things are sent; merge the design again
-        binder.shared = { ...shared, base: { docKey: remoteDocKey, items: hashes(now.items) } };
+        binder.shared = { ...binder.shared, base: { docKey: remoteDocKey, items: hashes(now.items) } };
         continue;
+      }
+      if (withFriends) {
+        const there = new Set((remoteOk && Array.isArray(remote.data.pages) ? remote.data.pages : []).map((page) => page?.id));
+        for (const page of now.doc.pages ?? []) if (page?.addedBy === api.myId() && !there.has(page.id)) noteTold(binder, 'pages');
       }
       version = saved;
       docKey = now.docKey;
@@ -376,8 +406,13 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
     // Who added each thing (for their color); what you just sent is yours
     const addedBy = {};
     for (const item of now.items.values()) addedBy[item.id] = remoteItems.get(item.id)?.added_by ?? api.myId();
+    const live = binder.shared; // (what's-new fields may have changed meanwhile: seen, sent)
     binder.shared = {
       ...shared,
+      unseen: mergeFound(live.unseen, found),
+      untold: withFriends ? live.untold : undefined,
+      inbox: [...(live.inbox ?? []), ...inbox].slice(-INBOX_MAX),
+      newsSeen: newsSeen ?? undefined,
       version,
       owner: remote.owner === api.myId(),
       ownerId: remote.owner,
@@ -388,9 +423,69 @@ async function doSync(binder, ctx, { fresh = false, onProgress = () => {} } = {}
       base: { docKey, items: hashes(now.items) },
     };
     await save([{ store: 'binders', value: binder }]);
-    return { changed, ended: false, members };
+    const news = Object.keys(found).length || inbox.length ? { found, inbox } : null;
+    return { changed, ended: false, members, news };
   }
   throw new api.TogetherError('This binder is changing a lot right now. Try again in a moment.');
+}
+
+// ---------- What's new (M25) ----------
+
+const INBOX_MAX = 20;
+const KINDS = ['cards', 'things', 'pages'];
+const addTo = (counts, kind) => { counts[kind] = (counts[kind] ?? 0) + 1; };
+const add = (byPerson, who, kind) => { if (who) addTo(byPerson[who] ??= {}, kind); };
+const count = (n) => Math.max(0, Math.min(999, Math.floor(Number(n) || 0)));
+export function addCounts(a = {}, b = {}) {
+  const out = {};
+  for (const kind of KINDS) if (count(a?.[kind]) + count(b?.[kind])) out[kind] = count(a?.[kind]) + count(b?.[kind]);
+  return Object.keys(out).length ? out : undefined;
+}
+function mergeFound(a = {}, b = {}) {
+  const out = {};
+  for (const who of new Set([...Object.keys(a ?? {}), ...Object.keys(b)])) {
+    const sum = addCounts(a?.[who], b[who]);
+    if (sum) out[who] = sum;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+// A news row from the server, checked (anything odd is left out)
+function newsEntry(row) {
+  if (!row || typeof row.from_user !== 'string' || !Number.isSafeInteger(Number(row.id))) return null;
+  const message = typeof row.message === 'string' ? api.cleanMessage(row.message) : '';
+  return { id: Number(row.id), from: row.from_user, message, counts: addCounts(row.counts && typeof row.counts === 'object' ? row.counts : {}) ?? {} };
+}
+
+// Is there anything new from friends in this binder (things, pages or news)?
+export const hasNews = (binder) => Boolean(binder.shared && (binder.shared.unseen || binder.shared.inbox?.length));
+
+// You've seen what's new (you opened the binder)
+export async function markSeen(binder) {
+  if (!hasNews(binder)) return;
+  const { unseen: _, inbox: __, ...rest } = binder.shared;
+  binder.shared = rest;
+  await save([{ store: 'binders', value: binder }]);
+}
+
+// What you added and haven't told your friends about yet ({ cards, things, pages } or null)
+export const untold = (binder) => binder.shared?.untold ?? null;
+
+// You added something new (sent to the server): one more to tell your friends about
+function noteTold(binder, kind) {
+  binder.shared = { ...binder.shared, untold: addCounts(binder.shared.untold, { [kind]: 1 }) };
+}
+
+// Told about `counts` (or you chose not to): those are taken off (what you added meanwhile stays)
+export async function clearUntold(binder, counts) {
+  if (!binder.shared?.untold) return;
+  const left = {};
+  for (const kind of KINDS) {
+    const n = count(binder.shared.untold[kind]) - count(counts?.[kind]);
+    if (n > 0) left[kind] = n;
+  }
+  const { untold: _, ...rest } = binder.shared;
+  binder.shared = Object.keys(left).length ? { ...rest, untold: left } : rest;
+  await save([{ store: 'binders', value: binder }]);
 }
 
 // Does this phone's copy differ from what the server had last time? (No need to sync if not.)
@@ -465,7 +560,8 @@ async function getPhoto(path) {
 // friend changes it. ctx: { binders, cards, merch }. current(): the open binder.
 // onChanged(binder): friends' changes arrived (draw it again). onEnded(binder, why): it isn't
 // shared any more. onStatus(binder, state): 'syncing' | 'synced' | 'offline' | 'error' (err).
-export function watchShared({ ctx, current = () => null, onChanged = () => {}, onEnded = () => {}, onStatus = () => {} }) {
+// onNews(binder, { found, inbox }): friends added things or told you something (M25).
+export function watchShared({ ctx, current = () => null, onChanged = () => {}, onEnded = () => {}, onStatus = () => {}, onNews = () => {} }) {
   let timer = null;
   let following = null; // { binder, connection }
   // quiet: a sync started by itself (not by you): "Syncing…" isn't shown for it
@@ -481,6 +577,7 @@ export function watchShared({ ctx, current = () => null, onChanged = () => {}, o
       else {
         onStatus(binder, 'synced');
         if (result.changed) onChanged(binder);
+        if (result.news) onNews(binder, result.news);
       }
       return result;
     } catch (err) {
