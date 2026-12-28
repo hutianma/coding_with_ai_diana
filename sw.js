@@ -139,7 +139,8 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const name of await caches.keys()) if (name !== CACHE) await caches.delete(name);
+    // (old copies of the app go; the number on the app's icon stays: 'pf-badge', see oneMore)
+    for (const name of await caches.keys()) if (name !== CACHE && name !== 'pf-badge') await caches.delete(name);
     await self.clients.claim();
   })());
 });
